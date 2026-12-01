@@ -16,7 +16,7 @@ entradas traen el post-mortem del bug que las provocó.
 ### Cambios
 
 - **Un mensaje de CFBAMX a una persona, para el premio de quien ganó el ranking de
-  predicciones de ONEFA 2026; construido y verificado el 2026-12-01.**
+  predicciones de ONEFA 2026; construido y en producción el 2026-12-01.**
   Lo pidió Alfredo al terminar la temporada: que a la ganadora del ranking (120 puntos, uno
   más que el segundo lugar) le llegara un aviso que la felicitara, le dijera que se ganó los
   guantes que se prometieron y cuándo sale la publicación, y le diera un WhatsApp para
@@ -52,6 +52,24 @@ entradas traen el post-mortem del bug que las provocó.
 
   De paso se corrigió una cifra del README: decía que 27 de los 29 avisos salen *solo* por la
   bandeja, y 27 eran los que salen *por* ella. Ahora son 28 de 30.
+
+  En producción desde el 2026-12-01 (`bfc05b7`):
+  - CI verde.
+  - Vercel: el despliegue del commit terminó, y el JS publicado trae "Para ti", el logo y
+    `platform_message`.
+  - Render: la base de producción, leída en solo lectura, ya tiene el CHECK con `'user'`,
+    que solo cambia cuando arranca el código nuevo.
+  - El ranking de ONEFA, idéntico en sus 38 filas (API pública).
+
+  El aviso salió primero a la cuenta de Alfredo, como vista previa. Con su OK se mandó a la
+  campeona y se quitó la vista previa. En producción queda un solo mensaje a una persona, el
+  de ella (2026-12-01, 08:05 UTC), y su bandeja lo enseñará como nuevo: la abrió por última
+  vez el 28 de noviembre.
+
+  Lo que encontró el envío: el script imprimía las fechas corridas cinco horas. Leía
+  `created_at` —TIMESTAMP sin zona, guardado en UTC— con la zona de esta máquina, y decía
+  "13:00 UTC" de un aviso de las 08:00. Era solo lo que imprimía, no lo que guarda. Se
+  corrigió con `AT TIME ZONE 'UTC'`, como lo hace la bandeja.
 
 ## Noviembre 2026
 

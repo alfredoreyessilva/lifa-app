@@ -96,8 +96,12 @@ try {
     salir('Esta base todavía no acepta mensajes a una persona: falta que arranque aquí el backend con la migración del 2026-12-01. No se escribió nada.');
   }
 
+  // `created_at` de `users` y de `notifications` es TIMESTAMP sin zona, guardado
+  // en UTC: se convierte antes de salir, como en routes/notifications.js. Sin
+  // eso, `pg` lo lee en la zona de esta máquina y la fecha sale corrida (en
+  // Cancún, cinco horas).
   const { rows: [cuenta] } = await client.query(`
-    SELECT u.id, u.name, u.role, u.created_at,
+    SELECT u.id, u.name, u.role, u.created_at AT TIME ZONE 'UTC' AS created_at,
            (SELECT COUNT(*)::int FROM predictions p WHERE p.user_id = u.id) AS predicciones
     FROM users u
     WHERE u.id = $1
@@ -105,7 +109,7 @@ try {
   if (!cuenta) salir(`No existe la cuenta ${PARA}. No se escribió nada.`);
 
   const { rows: previos } = await client.query(`
-    SELECT id, title, created_at
+    SELECT id, title, created_at AT TIME ZONE 'UTC' AS created_at
     FROM notifications
     WHERE recipient_type = 'user' AND recipient_id = $1
       AND type = 'platform_message' AND data->>'clave' = $2
