@@ -11,6 +11,14 @@
 //
 // Se crea sus propios datos y se puede correr varias veces. Instrucciones en
 // tests/README.md (backend en :4100 con la DATABASE_URL de una rama de Neon).
+//
+// La sección 10 corre scripts/mandar-mensaje.mjs de verdad, contra la misma
+// base: un mensaje de CFBAMX a una persona también llega a esta bandeja.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 
 const API = 'http://localhost:4100/api';
@@ -376,6 +384,106 @@ const filaP = (await pool.query(
 ok(filaP?.is_draft === false && filaP?.eventos === 1, 'y deja su evento published', JSON.stringify(filaP));
 const otraVezTodos = await call(`/manage/tournaments/${TRNP}/publish-drafts`, { method: 'PATCH', token: LIGA });
 ok(otraVezTodos.status === 200 && otraVezTodos.data.published === 0, 'sin borradores no publica nada ni deja eventos', JSON.stringify(otraVezTodos.data));
+
+console.log('\n=== 10. Un mensaje de CFBAMX a una persona ===');
+// README, "Un mensaje de CFBAMX a una persona". No lo manda la app sino
+// scripts/mandar-mensaje.mjs, y aquí se corre el script de verdad, contra la
+// misma base que el backend. Va en esta suite porque es la bandeja del
+// aficionado: le llega a quien predice, que no administra nada.
+const SCRIPT = fileURLToPath(new URL('../scripts/mandar-mensaje.mjs', import.meta.url));
+const BACKEND = fileURLToPath(new URL('..', import.meta.url));
+const archivos = [];
+const mensajeJson = (cambios = {}) => {
+  const ruta = path.join(os.tmpdir(), `mensaje-e2e-${stamp}-${archivos.length}.json`);
+  fs.writeFileSync(ruta, JSON.stringify({
+    clave: `prueba-${stamp}`,
+    icono: '🏆',
+    titulo: '¡Felicidades! Ganaste el ranking',
+    cuerpo: 'Te llevas el premio.\n\nEscríbenos por WhatsApp.',
+    boton: { texto: 'Escribir por WhatsApp →', url: 'https://wa.me/5215512345678?text=Hola' },
+    ...cambios,
+  }));
+  archivos.push(ruta);
+  return ruta;
+};
+const mandar = (ruta, ...flags) => spawnSync(process.execPath, [SCRIPT, ruta, ...flags], {
+  cwd: BACKEND, env: process.env, encoding: 'utf8',
+});
+const filasDe = async (id) => (await pool.query(
+  `SELECT id, title, created_at FROM notifications WHERE recipient_type = 'user' AND recipient_id = $1 ORDER BY id`, [id]
+)).rows;
+const mensajesEn = async (token) => deTipo(await bandeja(token), 'platform_message');
+
+// Una cuenta de admin, para el catálogo y para borrar una cuenta: la de la
+// liga de la suite, que al final regresa a su rol.
+const ID_LIGA = await idDe('LigaPred');
+const rolDeLaLiga = (await pool.query('SELECT role FROM users WHERE id = $1', [ID_LIGA])).rows[0]?.role;
+await pool.query("UPDATE users SET role = 'admin' WHERE id = $1", [ID_LIGA]);
+const ADMIN = (await call('/auth/login', {
+  method: 'POST', body: { email: `ligapred${stamp}@example.com`, password: 'prueba123' },
+})).data.token;
+ok(!!ADMIN, 'una cuenta de admin de la plataforma, solo en esta rama');
+
+const MSJ = mensajeJson();
+let corrida = mandar(MSJ, '--para', String(ID1));
+ok(corrida.status === 0 && /SIMULACIÓN/.test(corrida.stdout) && (await filasDe(ID1)).length === 0,
+  'sin --apply el script simula y no escribe nada', `${corrida.status} ${corrida.stderr}`);
+
+await call('/notifications/mine/seen', { method: 'POST', token: F1 });
+ok((await nuevas(F1)) === 0, 'F1 abre su bandeja: el balón en cero', `=${await nuevas(F1)}`);
+
+corrida = mandar(MSJ, '--para', String(ID1), '--apply');
+ok(corrida.status === 0 && (await filasDe(ID1)).length === 1, 'con --apply se lo manda a F1', `${corrida.status} ${corrida.stderr}`);
+let mensaje = (await mensajesEn(F1))[0];
+ok(mensaje?.origin === 'platform' && mensaje?.title === '¡Felicidades! Ganaste el ranking'
+  && mensaje?.body === 'Te llevas el premio.\n\nEscríbenos por WhatsApp.',
+  'le llega a su bandeja, de CFBAMX y con su texto', JSON.stringify(mensaje));
+ok(mensaje?.icon === '🏆' && mensaje?.url === 'https://wa.me/5215512345678?text=Hola' && mensaje?.cta === 'Escribir por WhatsApp →',
+  'con su ícono y su botón de WhatsApp', JSON.stringify(mensaje));
+ok(mensaje?.is_new === true && (await nuevas(F1)) === 1, 'como nuevo, y prende el balón', `=${await nuevas(F1)}`);
+ok((await mensajesEn(F2)).length === 0 && (await mensajesEn(LIGA)).length === 0 && (await mensajesEn(ADMIN)).length === 0,
+  'a nadie más le llega: ni a otro aficionado, ni a una liga, ni al admin');
+
+const catalogo = await call('/admin/notifications', { token: ADMIN });
+const enCatalogo = catalogo.data.avisos?.find((a) => a.tipo === 'platform_message');
+ok(enCatalogo?.envios?.ultimos_30 >= 1 && !catalogo.data.desconocidos?.some((d) => d.tipo === 'platform_message'),
+  'Panel Admin → Notificaciones lo conoce y lo cuenta', JSON.stringify(enCatalogo?.envios));
+
+await call('/notifications/mine/seen', { method: 'POST', token: F1 });
+const antes = (await filasDe(ID1))[0];
+corrida = mandar(mensajeJson({ titulo: '¡Felicidades! Eres la campeona' }), '--para', String(ID1), '--apply');
+const despues = await filasDe(ID1);
+ok(corrida.status === 0 && despues.length === 1 && despues[0].id === antes.id && despues[0].title === '¡Felicidades! Eres la campeona',
+  'la misma clave corrige el texto: el mismo aviso, no otro', JSON.stringify(despues));
+ok(despues[0].created_at.getTime() === antes.created_at.getTime() && (await nuevas(F1)) === 0,
+  'con su fecha de antes: no vuelve a salir como nuevo', `=${await nuevas(F1)}`);
+
+for (const [cambios, flags, que] of [
+  [{ boton: { texto: 'Abrir', url: 'javascript:alert(1)' } }, ['--para', String(ID1), '--apply'], 'un botón con javascript:'],
+  [{ usuario: ID1 }, ['--para', String(ID1), '--apply'], 'la cuenta dentro del .json'],
+  [{}, ['--para', '999999999', '--apply'], 'una cuenta que no existe'],
+]) {
+  const fallo = mandar(mensajeJson({ clave: `otra-${stamp}`, ...cambios }), ...flags);
+  ok(fallo.status === 1, `no manda nada con ${que}`, `${fallo.status} ${fallo.stdout}`);
+}
+ok((await filasDe(ID1)).length === 1, 'y ninguno de esos tres escribió nada');
+
+corrida = mandar(MSJ, '--para', String(ID1), '--quitar');
+ok(corrida.status === 0 && (await filasDe(ID1)).length === 1, '--quitar sin --apply solo simula', `${corrida.status} ${corrida.stderr}`);
+corrida = mandar(MSJ, '--para', String(ID1), '--quitar', '--apply');
+ok(corrida.status === 0 && (await filasDe(ID1)).length === 0 && (await mensajesEn(F1)).length === 0,
+  'con --apply lo quita, y sale de su bandeja', `${corrida.status} ${corrida.stderr}`);
+
+// Borrar una cuenta se lleva sus mensajes: `recipient_id` no tiene llave
+// foránea, y sin esto se quedarían huérfanos con datos personales.
+corrida = mandar(MSJ, '--para', String(ID3), '--apply');
+ok(corrida.status === 0 && (await filasDe(ID3)).length === 1, 'el mismo mensaje a F3', `${corrida.status} ${corrida.stderr}`);
+const borrada = await call(`/admin/users/${ID3}`, { method: 'DELETE', token: ADMIN });
+ok(borrada.status === 200 && (await filasDe(ID3)).length === 0, 'borrar la cuenta de F3 se lleva su mensaje',
+  `=${borrada.status} ${JSON.stringify(borrada.data)}`);
+
+await pool.query('UPDATE users SET role = $2 WHERE id = $1', [ID_LIGA, rolDeLaLiga ?? 'user']);
+for (const ruta of archivos) fs.rmSync(ruta, { force: true });
 
 console.log(`\n========  ${pass} ok, ${fail} fallas  ========`);
 await pool.end();

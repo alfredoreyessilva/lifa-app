@@ -26,10 +26,17 @@ import { PERMISO_POR_AVISO } from '../../src/utils/bandeja.js';
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const SRC = path.join(RAIZ, 'backend/src');
+// Un mensaje de CFBAMX a una persona no lo escribe la app sino un script
+// (scripts/mandar-mensaje.mjs): los scripts también cuentan como quien escribe.
+const SCRIPTS = path.join(RAIZ, 'backend/scripts');
 const leer = (relativo) => fs.readFileSync(path.join(RAIZ, relativo), 'utf8');
 
 const deTipo = (como) => CATALOGO_DE_AVISOS.filter((a) => a.como === como).map((a) => a.tipo);
 const ordenado = (lista) => [...lista].sort();
+
+// Un guardado le llega a una liga o a un equipo, o a una persona: el mensaje de
+// CFBAMX (README, "Un mensaje de CFBAMX a una persona").
+const esAPersona = (a) => a.para.length === 1 && a.para[0] === 'aficionado';
 
 function archivosJs(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -37,6 +44,10 @@ function archivosJs(dir) {
     return e.isDirectory() ? archivosJs(p) : e.name.endsWith('.js') ? [p] : [];
   });
 }
+
+const archivosDeScripts = () => fs.readdirSync(SCRIPTS)
+  .filter((nombre) => nombre.endsWith('.mjs') || nombre.endsWith('.js'))
+  .map((nombre) => path.join(SCRIPTS, nombre));
 
 // ── Leer una llamada sin un parser de JS ──────────────────────────────────
 //
@@ -178,7 +189,7 @@ function tiposEscritosEn(nombre, texto) {
 function tiposEscritos() {
   const tipos = new Map();
   const sinComprobar = [];
-  for (const archivo of archivosJs(SRC)) {
+  for (const archivo of [...archivosJs(SRC), ...archivosDeScripts()]) {
     const nombre = path.relative(RAIZ, archivo).replaceAll('\\', '/');
     const deEste = tiposEscritosEn(nombre, fs.readFileSync(archivo, 'utf8'));
     for (const [tipo, lugares] of deEste.tipos) tipos.set(tipo, [...(tipos.get(tipo) ?? []), ...lugares]);
@@ -238,7 +249,11 @@ test('cada aviso dice lo que la pantalla necesita', () => {
     assert.ok(Object.keys(a.fuentes ?? {}).length > 0, `${quien}: falta en qué archivo vive`);
 
     if (a.como === 'guardado') {
-      assert.ok(a.para.every((p) => p === 'liga' || p === 'equipo'), `${quien}: un guardado le llega a una liga o a un equipo`);
+      assert.ok(
+        esAPersona(a) || a.para.every((p) => p === 'liga' || p === 'equipo'),
+        `${quien}: un guardado le llega a una liga, a un equipo o a una persona`
+      );
+      if (esAPersona(a)) assert.ok(a.quien, `${quien}: a una persona, dice a quién`);
       assert.ok(a.muestra?.de && a.muestra?.titulo && a.muestra?.cuerpo, `${quien}: la muestra necesita de, titulo y cuerpo`);
     }
     if (a.como === 'calculado') {
@@ -287,8 +302,12 @@ test('los correos son las funciones send…Email de utils/email.js', () => {
 
 test('los avisos de una organización son exactamente los que tienen permiso en la bandeja', () => {
   // Un tipo sin permiso lo leen solo los dueños (falla cerrado). El catálogo
-  // dice quién lo ve con esa misma tabla, así que tienen que ser los mismos.
-  assert.deepEqual(ordenado(deTipo('guardado')), ordenado(Object.keys(PERMISO_POR_AVISO)));
+  // dice quién lo ve con esa misma tabla, así que tienen que ser los mismos. El
+  // mensaje a una persona no pasa por ningún permiso: lo lee solo ella.
+  const guardados = CATALOGO_DE_AVISOS.filter((a) => a.como === 'guardado');
+  const deOrganizacion = guardados.filter((a) => !esAPersona(a)).map((a) => a.tipo);
+  assert.deepEqual(ordenado(deOrganizacion), ordenado(Object.keys(PERMISO_POR_AVISO)));
+  assert.deepEqual(guardados.filter(esAPersona).map((a) => a.tipo), ['platform_message']);
 });
 
 test('cada aviso de la bandeja tiene su ícono y su etiqueta en el frontend', () => {

@@ -539,14 +539,18 @@ export function sinMarcadorRepetido(deLoQueSigue, dePredicciones) {
 //     abriste (`vistos`, un Set de `key`). Su hora es la de lo que pasó, no la
 //     de cuándo empezó a existir: una jornada que se destraba días después
 //     nace con la hora de su cierre, y la marca sola la daba por vista.
-// Los de organización son filas que nacen a la hora que dicen, así que les
-// basta la marca. `vistos` en null: la persona no ha abierto la bandeja desde
-// que se guardan, y cuenta solo la marca.
+// Los de organización y los mensajes de CFBAMX a una persona son filas que
+// nacen a la hora que dicen, así que les basta la marca: su `key` nunca está en
+// `vistos`, que solo guarda los calculados, y sin esto contarían como nuevos
+// para siempre. `vistos` en null: la persona no ha abierto la bandeja desde que
+// se guardan, y cuenta solo la marca.
+const ORIGENES_GUARDADOS = new Set(['organization', 'platform']);
+
 export function esNuevo(aviso, { vistoHasta, vistos = null }, ahora) {
   const t = new Date(aviso.at).getTime();
   if (t > ahora.getTime()) return false;
   if (t > new Date(vistoHasta).getTime()) return true;
-  return aviso.origin !== 'organization' && vistos != null && !vistos.has(aviso.key);
+  return !ORIGENES_GUARDADOS.has(aviso.origin) && vistos != null && !vistos.has(aviso.key);
 }
 
 export function contarNuevos(avisos, marca, ahora) {

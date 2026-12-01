@@ -116,7 +116,7 @@ async function settleIfPaid(teamId, memberId) {
 }
 
 // Aviso a la bandeja del EQUIPO. No existe bandeja de jugador: la tabla
-// notifications tiene CHECK (recipient_type IN ('league','team')) y los
+// notifications le llega a una liga, a un equipo o a una cuenta, y los
 // jugadores no tienen cuenta. Al papá se le avisa por WhatsApp desde el panel.
 async function notifyTeam(teamId, type, title, body, extra = {}) {
   await db.prepare(`

@@ -16,6 +16,7 @@ import {
 import {
   MATCH_GRADABLE_AT_SQL, MATCH_IS_EXHIBITION_SQL, PREDICTION_CORRECT_SQL, PREDICTION_POINTS_SQL,
 } from '../utils/scoring.js';
+import { linkDelBoton } from '../utils/mensajeDeCfbamx.js';
 
 const router = express.Router();
 
@@ -538,7 +539,8 @@ router.post('/trigger', asyncHandler(async (req, res) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // "Mis notificaciones": una bandeja por persona (README, "Notificaciones: la
 // bandeja y el push"). Junta lo de sus organizaciones —filtrado por lo que su
-// rol puede leer— con lo de los partidos y equipos que sigue. Las reglas son
+// rol puede leer— con lo de los partidos y equipos que sigue, lo de sus
+// predicciones y los mensajes que CFBAMX le escribe a ella. Las reglas son
 // puras y viven en utils/bandeja.js; aquí solo se junta lo que necesitan.
 //
 // Reemplaza a GET /league/:id y GET /team/:id, que leían la bandeja de una
@@ -629,6 +631,51 @@ async function avisosDeOrganizaciones(organizaciones, desde = null) {
       url: data?.url ?? null,
       at: n.at,
       org: org ? { kind: org.tipo, id: org.id, name: org.name, logo_url: org.logo_url } : null,
+    };
+  });
+}
+
+// Los mensajes de CFBAMX a esta persona (README, "Un mensaje de CFBAMX a una
+// persona"): filas de `notifications` con recipient_type 'user', que escribe
+// scripts/mandar-mensaje.mjs. Los lee solo su destinatario: ni sus
+// organizaciones ni el admin de CFBAMX los ven en su bandeja. Con `desde`, solo
+// los posteriores, igual que los de organización. El link del botón se vuelve
+// a revisar aquí: se pinta como `href`, y lo que no sea WhatsApp o una
+// pantalla de la app no sale aunque haya llegado a la base.
+async function avisosParaTi(userId, desde = null) {
+  const params = [userId];
+  let soloDesde = '';
+  if (desde) {
+    soloDesde = `AND (n.created_at AT TIME ZONE 'UTC') > ?`;
+    params.push(desde);
+  }
+
+  const filas = await db.prepare(`
+    SELECT n.id, n.type, n.title, n.body, n.data,
+           n.created_at AT TIME ZONE 'UTC' AS at
+    FROM notifications n
+    WHERE n.recipient_type = 'user' AND n.recipient_id = ?
+      ${soloDesde}
+    ORDER BY n.created_at DESC
+    LIMIT ${LIMITE_DE_BANDEJA}
+  `).all(...params);
+
+  return filas.map((n) => {
+    let data = n.data;
+    if (typeof data === 'string') {
+      try { data = JSON.parse(data); } catch { data = null; }
+    }
+    const url = linkDelBoton(data?.url);
+    return {
+      key: `n-${n.id}`,
+      origin: 'platform',
+      type: n.type,
+      title: n.title,
+      body: n.body,
+      icon: data?.icon ?? null,
+      url,
+      cta: url ? (data?.cta ?? null) : null,
+      at: n.at,
     };
   });
 }
@@ -841,12 +888,15 @@ async function armarBandeja(userId, { soloNuevos = false } = {}) {
   };
 
   const organizaciones = await organizacionesDe(userId);
-  const [deOrganizaciones, { deLoQueSigue, dePredicciones }] = await Promise.all([
-    avisosDeOrganizaciones(organizaciones, soloNuevos ? marca.vistoHasta : null),
+  const desde = soloNuevos ? marca.vistoHasta : null;
+  const [deOrganizaciones, paraTi, { deLoQueSigue, dePredicciones }] = await Promise.all([
+    avisosDeOrganizaciones(organizaciones, desde),
+    avisosParaTi(userId, desde),
     avisosCalculados(userId, ahora),
   ]);
   const items = juntarBandeja([
     deOrganizaciones,
+    paraTi,
     sinMarcadorRepetido(deLoQueSigue, dePredicciones),
     dePredicciones,
   ]);

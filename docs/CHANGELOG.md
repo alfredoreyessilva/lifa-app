@@ -11,6 +11,48 @@ entradas traen el post-mortem del bug que las provocó.
 
 ---
 
+## Diciembre 2026
+
+### Cambios
+
+- **Un mensaje de CFBAMX a una persona, para el premio de quien ganó el ranking de
+  predicciones de ONEFA 2026; construido y verificado el 2026-12-01.**
+  Lo pidió Alfredo al terminar la temporada: que a la ganadora del ranking (120 puntos, uno
+  más que el segundo lugar) le llegara un aviso que la felicitara, le dijera que se ganó los
+  guantes que se prometieron y cuándo sale la publicación, y le diera un WhatsApp para
+  recibirlos en su casa o en la paquetería que prefiera. La bandeja no tenía cómo:
+  `notifications` solo guardaba avisos para una liga o un equipo, y a un aficionado solo le
+  llegaban los que se calculan solos. Decisiones suyas: le llega solo a ella, y **nada lo
+  manda solo** en otros torneos, porque cada premio y cada forma de contacto serán
+  distintos; el aviso no nombra patrocinador, proveedor ni tienda. En el ranking hay dos
+  cuentas con su nombre: se manda por número de cuenta.
+
+  Lo que hay (README, "Un mensaje de CFBAMX a una persona"):
+  - `notifications` acepta `recipient_type = 'user'`, con una migración al final de `db.js`.
+  - La bandeja trae esos mensajes con `origin: 'platform'`: "PARA TI", de CFBAMX, con su
+    ícono y un botón que solo puede llevar a WhatsApp o a una pantalla de la app.
+  - Cuentan como nuevos por la marca, como los de organización.
+  - Borrar una cuenta los borra.
+  - El tipo `platform_message` está en el catálogo, con su tema "Mensajes de CFBAMX".
+  - Se mandan con `backend/scripts/mandar-mensaje.mjs`, que simula por defecto, manda con
+    `--apply` y quita con `--quitar`. La validación vive en `utils/mensajeDeCfbamx.js`.
+  - El texto va en un `.json` fuera del repositorio, porque lleva datos de contacto.
+
+  Verificado contra `desarrollo-local`:
+  - 872 unitarias (448 + 424).
+  - La migración, dentro de una transacción con `ROLLBACK`: entra `'user'`, siguen entrando
+    `'league'` y `'team'`, no entra otro valor y no se movió nada.
+  - `predicciones.e2e.mjs`, 95/0. Su sección 10, nueva, corre el script de verdad: simular,
+    mandar, corregir sin duplicar, rechazar un `javascript:`, una cuenta dentro del archivo y
+    una cuenta que no existe, quitar, y que borrar la cuenta se lleve su mensaje.
+  - `invites-roles.e2e.mjs`, 380/0.
+  - En el navegador, con la bandeja simulada: la tarjeta a 360, 390 y 1280 px sin desborde;
+    el balón con 1, que se va al abrir la bandeja; el botón que abre WhatsApp en otra pestaña
+    con el texto escrito; y la entrada en Panel Admin → Notificaciones.
+
+  De paso se corrigió una cifra del README: decía que 27 de los 29 avisos salen *solo* por la
+  bandeja, y 27 eran los que salen *por* ella. Ahora son 28 de 30.
+
 ## Noviembre 2026
 
 ### Cambios

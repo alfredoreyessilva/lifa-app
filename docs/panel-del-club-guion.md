@@ -768,8 +768,9 @@ volvería inservible la bandeja; y quien lo lee es el tesorero, que necesita
 saber a quién perseguir hoy, no el detalle fila por fila — ese ya está en el
 panel.
 
-**El aviso nunca le llega al papá.** La tabla `notifications` tiene
-`CHECK (recipient_type IN ('league','team'))` y los jugadores no tienen cuenta.
+**El aviso nunca le llega al papá.** La tabla `notifications` le llega a una
+liga, a un equipo o a una cuenta (`'user'`, desde el 2026-12-01), y los
+jugadores no tienen cuenta.
 
 Tipos de notificación de este dominio: `player_payment_reported`,
 `player_billing_due_soon`, `player_billing_overdue`. Se pintan en

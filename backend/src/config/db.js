@@ -1141,7 +1141,8 @@ export async function initSchema() {
     // frontend (liga/equipo), para poder listar ambos tipos sin dos tablas.
     // "data" queda como JSONB libre para que futuros tipos de notificación
     // (además de 'team_claimed') puedan cargar lo que necesiten sin volver
-    // a alterar el esquema.
+    // a alterar el esquema. Desde el 2026-12-01 también acepta 'user' (un
+    // mensaje de CFBAMX a una persona): ver la migración del final.
     await run(`
       CREATE TABLE IF NOT EXISTS notifications (
         id SERIAL PRIMARY KEY,
@@ -2767,6 +2768,16 @@ export async function initSchema() {
     `);
     await run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_store_stock_moves_salida ON store_order_stock_moves (item_id) WHERE kind <> 'back'`);
     await run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_store_stock_moves_regreso ON store_order_stock_moves (item_id) WHERE kind = 'back'`);
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Un mensaje de CFBAMX a una persona (README, "Un mensaje de CFBAMX a una
+    // persona", 2026-12-01): la bandeja ya era de cada persona, pero solo
+    // guardaba avisos para una liga o un equipo. 'user' es una cuenta:
+    // `recipient_id` es users.id. Lo escribe scripts/mandar-mensaje.mjs y lo lee
+    // routes/notifications.js. Mismo patrón que `match_events`: el CHECK se rehace
+    // con DROP + ADD, con el nombre que Postgres le dio al nacer en la columna.
+    await run(`ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_recipient_type_check`);
+    await run(`ALTER TABLE notifications ADD CONSTRAINT notifications_recipient_type_check CHECK (recipient_type IN ('league', 'team', 'user'))`);
 
     await client.query('COMMIT');
   } catch (err) {

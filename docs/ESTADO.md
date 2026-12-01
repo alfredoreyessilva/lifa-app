@@ -4,7 +4,7 @@ Una foto de qué productos hay y a qué nivel está cada uno, para no tener que
 reconstruirla leyendo el README. Lo que falta vive en
 [`PENDIENTES.md`](PENDIENTES.md), con ID y prioridad; aquí solo se nombra.
 
-**Actualizado: 2026-11-26.** Cuando un producto cambia de nivel, su renglón se
+**Actualizado: 2026-12-01.** Cuando un producto cambia de nivel, su renglón se
 mueve en el mismo commit que lo movió.
 
 ## Los niveles
@@ -57,6 +57,7 @@ respaldos se resolvieron el 2026-09-23.
 | Avisos push de partido | **En pausa** | Funcionaban de punta a punta (verificado 2026-09-23), pero con **0 dispositivos** con push y un cron que atrapa casi ninguna ventana. Apagados desde el 2026-09-24 | PD-02 |
 | Avisos de tus predicciones en Mis notificaciones (resultado, lugar al cerrar la jornada, te falta votar, partidos nuevos para predecir) | 4 | "Partidos nuevos para predecir" se desplegó el 2026-11-09 (`f87b910`): CI verde; Vercel sirve el aviso en los archivos publicados; en la base de producción, leída en solo lectura con permiso de Alfredo, ya está la migración del tipo `published`, que solo corre al arrancar Render con el código nuevo; el ranking de ONEFA, idéntico antes y después en sus 38 filas; y en el sitio público, con la bandeja simulada, la tarjeta en celular y escritorio y "Votar →" hasta la jornada PLAYOFF, sin errores ni escrituras a la API. Sin probar con una cuenta real. Antes de subirlo, verificado contra `desarrollo-local` (`predicciones.e2e.mjs` con 76 ok y 0 fallas, 20 de ellas nuevas en la sección 9, e `invites-roles.e2e.mjs` con 322 ok y 0 fallas), la consulta en solo lectura (las columnas de antes, idénticas en 3 usuarios), la función con los 151 partidos reales de ONEFA de la API pública (un aviso con los seis que se agregaron el 7 de noviembre, y ya no el recordatorio de PLAYOFFS fechado el 5), y en el navegador con la bandeja simulada, en 1280 y 360 px, con el clic a la jornada PLAYOFF. Sin probar en un teléfono real. Los otros tres: verificado el 2026-09-27 contra `desarrollo-local` (`predicciones.e2e.mjs` y recorrido en el navegador, escritorio y celular) y contra el concurso real de ONEFA en solo lectura: la tabla que calculan los avisos coincide con el ranking público en las 36 personas. Desplegado ese día (`1d531dd`): el ranking de ONEFA en producción ya responde `position`, con un solo lugar compartido (el 33.º) | — |
 | Mis notificaciones (una bandeja por persona) y seguir partidos | 4 | Verificado el 2026-09-24 contra `desarrollo-local` (`invites-roles.e2e.mjs` y recorrido en el navegador, escritorio y celular) y desplegado ese día: `push-status` responde `enabled: false`, las rutas viejas dan 404 y la página de un partido de ONEFA dice "Seguir este partido" | — |
+| Un mensaje de CFBAMX a una persona (el primero: el premio de quien ganó el ranking de ONEFA 2026) | 3 | Construido y verificado el 2026-12-01 contra `desarrollo-local`, **todavía no en producción**: la migración dentro de una transacción con `ROLLBACK`; `predicciones.e2e.mjs` (95 ok, 0 fallas, 19 de ellas en su sección 10, que corre el script de verdad) e `invites-roles.e2e.mjs` (380 ok, 0 fallas); y en el navegador, con la bandeja simulada, la tarjeta a 360, 390 y 1280 px, el balón y el botón de WhatsApp | — |
 | Afiliados de viaje | Vuelo 4 · Hotel 2 | Hotel no genera comisión | Siguiente alcance |
 
 ### Para ligas y equipos
@@ -85,7 +86,7 @@ respaldos se resolvieron el 2026-09-23.
 | Disponibilidad | ⚠️ Render gratuito: **41.5 s** en frío (medido 2026-09-23) | PD-03 |
 | Cron | ⚠️ Una llamada cada ~4 h (GitHub). El externo de antes ya no llama. Alcanza para la cobranza, no para los avisos de partido | PD-02 (P2) |
 | Monitoreo | Sentry en frontend y backend ✅ · caída del servicio ❌ | PD-12 |
-| Pruebas | **860 unitarias** (438 backend + 422 frontend) en el CI ✅ · **9 suites e2e** que se corren a mano | PD-11, PD-25 |
+| Pruebas | **872 unitarias** (448 backend + 424 frontend) en el CI ✅ · **9 suites e2e** que se corren a mano | PD-11, PD-25 |
 | Despliegue | Push a `main` = producción, sin protección ni espera al CI | PD-11 |
 | Seguridad | JWT obligatorio, límite de intentos en login y en el estado de cuenta público, CORS con lista, SQL parametrizado, candado contra producción, invitaciones que caducan a los 7 días ✅ · Recuperar la contraseña con un código por correo, que cierra las sesiones abiertas: verificado el 2026-10-17 contra `desarrollo-local` (`recuperar-contrasena.e2e.mjs` y navegador) y desplegado ese día (`ff73a8b`), pero **apagado en producción**: Render no tiene Resend y la ruta contesta 503 | PD-38, PD-20, PD-21 |
 | Páginas legales | ✅ Completas desde el 2026-09-19 | — |

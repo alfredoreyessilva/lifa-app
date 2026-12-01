@@ -221,6 +221,10 @@ dos orígenes:
 - **Lo que sigues**: los avisos de los partidos y equipos que sigues, según las
   cuatro casillas del menú de "Seguir".
 
+Después se sumaron los avisos de tus predicciones (abajo, "Los avisos de tus
+predicciones") y, desde el 2026-12-01, lo que CFBAMX le escribe a una sola
+persona ("Un mensaje de CFBAMX a una persona").
+
 Se van la cuadrícula de logos de esa pantalla y la sección "Partidos que sigo".
 La barra de logos de los paneles (`OrgLogoBar`) se queda: esa sirve para
 navegar, no para leer avisos.
@@ -543,6 +547,9 @@ entre esos. Tres detalles:
 - **Los de organización siguen solo con la marca.** La única forma de que uno
   aparezca tarde es ganar un permiso —entrar a una organización, subir de
   rol—, y eso no debe prender el balón con toda la historia de la organización.
+  Un mensaje de CFBAMX a una persona, también: es una fila que nace a la hora
+  que dice, y su `key` nunca está entre los calculados guardados, así que sin
+  esta regla contaría como nuevo para siempre.
 - **`NULL` es "no has abierto la bandeja desde este cambio"**: cuenta solo la
   marca, como antes. Llenarla al migrar habría costado calcular la bandeja de
   todos los usuarios, y dejarla vacía (`{}`) habría contado como nuevos todos
@@ -597,6 +604,59 @@ dispositivos con push activado.
   edita. Antes de encenderlo está la lista de `PD-02` en `docs/PENDIENTES.md`.
 - **Cuando vuelva, leerá del mismo registro** que la bandeja: un aviso se guarda
   una vez y cada canal lo entrega.
+
+### Un mensaje de CFBAMX a una persona
+
+Definido el 2026-12-01. Con la temporada 2026 de ONEFA terminó su ranking de
+predicciones, y Alfredo quiso que a quien lo ganó le llegara un aviso: que la
+felicitara, que se ganó los guantes que se prometieron, cuándo sale la
+publicación y a qué WhatsApp escribir para recibirlos. La bandeja ya era de cada
+persona, pero no tenía cómo: `notifications` solo guardaba avisos para una liga o
+un equipo, y a un aficionado solo le llegaban los que se calculan solos.
+
+**Nada lo manda solo.** Es decisión de Alfredo: cada premio será distinto, y
+también la forma de contacto, así que no hay un aviso de "ganaste el ranking" que
+salga al cerrar cada torneo. Lo que se agregó es genérico —un mensaje de CFBAMX a
+una cuenta— y el texto lo escribe quien lo manda, cada vez.
+
+- **Dónde vive.** Una fila de `notifications` con `recipient_type = 'user'` y
+  `recipient_id` igual a la cuenta (`users.id`), tipo `platform_message`. Se sumó
+  `'user'` al CHECK en vez de hacer otra tabla: es el mismo registro de avisos, y
+  Panel Admin → Notificaciones lo cuenta sin nada más.
+- **Quién lo lee.** Solo esa persona. La bandeja lo trae con `origin: 'platform'`,
+  de "CFBAMX" y con su logo. Ni sus organizaciones ni el admin de CFBAMX lo ven en
+  la suya.
+- **Cómo se ve.** "PARA TI" (📣, oro), con su propio ícono si lo trae (🏆 en el
+  del premio) y, si lo trae, un botón con su texto. El botón solo puede llevar a
+  `https://wa.me/…` o a una pantalla de la app, porque se vuelve `href` en la
+  bandeja de alguien. Se revisa tres veces: al mandarlo (`utils/mensajeDeCfbamx.js`),
+  al leerlo y al pintarlo. El de WhatsApp abre en otra pestaña, como "Enviar por
+  WhatsApp" de las invitaciones.
+- **Lo nuevo.** Cuenta por la marca, como los de organización (ver "Lo nuevo y el
+  numerito del balón").
+- **Cómo se manda.** Con `backend/scripts/mandar-mensaje.mjs <mensaje.json> --para <id>`.
+  - Simula por defecto (regla 3): dice cómo se ve y a quién le llega, con su
+    nombre, su fecha de alta y cuántas predicciones tiene. Así no se confunden dos
+    cuentas con el mismo nombre, que en ONEFA las hay.
+  - Con `--apply` lo manda; con `--quitar --apply` lo quita.
+  - La cuenta va en `--para` y no en el archivo. Así el mismo texto le llega
+    primero a quien lo escribe, que lo revisa en su celular, y después a quien es.
+  - No escribe nada si la base todavía no acepta `'user'`.
+- **Una clave por mensaje.** La misma clave a la misma persona es el mismo
+  mensaje: mandarlo otra vez corrige el texto y conserva su fecha, así que no
+  vuelve a salir como nuevo.
+- **El texto no va en el repositorio**, que es público: lleva datos de contacto.
+  Va en un `.json` fuera del repo —el primero vive en `cfbamx/premios/`— y en la
+  base solo queda en el aviso.
+- **Borrar la cuenta lo borra** (`DELETE /admin/users/:id`). `recipient_id` no
+  tiene llave foránea, y sin eso quedaría huérfano con datos personales.
+
+Fuera de esta versión:
+
+- **Escribirlo desde el Panel Admin.** Hoy se manda con el script; un formulario
+  tendría sentido si se vuelve frecuente.
+- **Que avise por push o por correo.** Le llega cuando abre la app: el push está
+  en pausa (PD-02) y el correo, apagado en producción (PD-38).
 
 ### Endpoints — `routes/notifications.js`
 
@@ -2301,8 +2361,9 @@ Un equipo de 40 jugadores generaría 40 avisos idénticos y volvería inservible
 bandeja; y quien lo lee es el tesorero, que necesita saber a quién perseguir
 hoy, no el detalle fila por fila (ese ya está en el panel).
 
-**El aviso nunca le llega al papá**: `notifications` tiene
-`CHECK (recipient_type IN ('league','team'))` y los jugadores no tienen cuenta.
+**El aviso nunca le llega al papá**: `notifications` le llega a una liga, a un
+equipo o a una cuenta (`'user'`, desde el 2026-12-01: ver "Un mensaje de CFBAMX
+a una persona"), y ni el jugador ni su familia tienen cuenta.
 Tipos nuevos: `player_payment_reported`, `player_billing_due_soon`,
 `player_billing_overdue`. Los tres piden `cuotas_club` para leerse — dueño,
 administrador y tesorero del equipo, nunca el coach; ver "Notificaciones".
@@ -6678,9 +6739,10 @@ que crea la columna, que en ese mismo paso queda `NOT NULL DEFAULT FALSE`.
 
 - **Que la organización pida publicarse**, que el admin rechace la solicitud
   con un motivo, y los avisos de publicada y verificada, como en las ligas.
-  Falta dónde avisarle: `notifications` solo acepta `recipient_type` `'league'`
-  y `'team'`, así que un medio o una tienda no tienen bandeja. Anotado en
-  "Siguiente alcance" de `docs/PENDIENTES.md`.
+  Falta dónde avisarle: `notifications` acepta como `recipient_type` una liga,
+  un equipo o una cuenta (`'user'`, desde el 2026-12-01), pero no un medio ni
+  una tienda, así que no tienen bandeja. Anotado en "Siguiente alcance" de
+  `docs/PENDIENTES.md`.
 - **Que el dueño la oculte solo.** Una liga puede ("Ocultar mi liga"); una
   organización, hoy no.
 
@@ -7408,16 +7470,17 @@ es una bandeja: es el **catálogo** de lo que la app le avisa a alguien —qué 
 cuándo sale, a quién le llega y cuántos han salido—, para que antes de crear uno se vea si ya
 hay otro que lo diga.
 
-Al 2026-11-09 son **29**: 19 que se guardan como fila en `notifications` (los que le llegan a
-una liga o a un equipo), 8 que se calculan al abrir la bandeja (los de lo que sigues y los de
-tus predicciones; cuatro tienen además su versión de push, en pausa) y 2 correos con un
-código.
+Al 2026-12-01 son **30**: 20 que se guardan como fila en `notifications` (19 que le llegan a
+una liga o a un equipo, y el mensaje de CFBAMX a una persona), 8 que se calculan al abrir la
+bandeja (los de lo que sigues y los de tus predicciones; cuatro tienen además su versión de
+push, en pausa) y 2 correos con un código.
 
 **La forma es la de las demás secciones.** El marcador cuenta avisos —no envíos— y filtra por
 a quién le llegan: al aficionado, a la liga, al equipo o por correo. El de un miembro nuevo le
 llega a la liga o al equipo y cuenta en las dos celdas, así que suman más que "Todos". Abajo,
 una tabla agrupada por tema —los partidos que sigues, predicciones, marcadores por capturar,
-cobranza, cuotas del club, la liga en CFBAMX, quién entra y quién transmite, los correos—, con
+cobranza, cuotas del club, la liga en CFBAMX, quién entra y quién transmite, los mensajes de
+CFBAMX, los correos—, con
 una línea que dice a quién le llegan los de ese tema. Cada renglón trae el nombre y el ícono
 del aviso como salen en la bandeja, su título de muestra, cuándo sale, a quién le llega y
 quién de adentro lo ve, y cuántos salieron en los últimos 30 días. La búsqueda mira el nombre,
@@ -7434,7 +7497,7 @@ predicción»"), los otros textos del mismo tipo, su versión de push, y su tipo
 Es lo único que hace un renglón: no hay menú `⋯`, porque en el catálogo no hay nada que
 decidir.
 
-**No hay columna de canal.** 27 de los 29 salen solo por la bandeja: la columna repetía
+**No hay columna de canal.** 28 de los 30 salen por la bandeja: la columna repetía
 "Bandeja" en cada renglón y le quitaba ancho al nombre, que a 1280 px salía cortado. Debajo
 del nombre se dice solo el canal que no es la bandeja, con su estado en ese servidor: "Push en
 pausa", en gris, porque se apagó a propósito, o "Correo apagado", en rojo, porque es un hueco
@@ -7481,8 +7544,10 @@ interrogación, y corre en el CI:
   una variable hace fallar la prueba: no se podría comprobar.
 - Los calculados son exactamente los que arma `utils/bandeja.js`, y los correos, las funciones
   `send…Email` de `utils/email.js`.
-- Los guardados son exactamente los de `PERMISO_POR_AVISO`, y cada aviso de la bandeja tiene su
-  `TYPE_META`. Antes nada pedía lo segundo: uno sin él salía en la bandeja como "📢 Aviso".
+- Los guardados de una organización son exactamente los de `PERMISO_POR_AVISO`, y cada aviso de
+  la bandeja tiene su `TYPE_META`. Antes nada pedía lo segundo: uno sin él salía en la bandeja
+  como "📢 Aviso". El mensaje de CFBAMX a una persona es el único guardado que no pasa por un
+  permiso, y lo escribe un script: por eso la prueba lee también `backend/scripts/`.
 - **Los textos siguen en su archivo.** Cada entrada dice en qué archivo vive y qué pedazos de su
   texto —y de su cadencia: "cada 3 días, hasta 4 veces"— tienen que aparecer ahí. Si alguien
   cambia "Cargo vencido 🔴" en el código, la prueba pide cambiarlo también en el catálogo.
@@ -7490,7 +7555,7 @@ interrogación, y corre en el CI:
 Lleva control: cambiar el tipo de una entrada la hace fallar con el archivo y la línea donde se
 escribe (`broadcasts.js:215`), y cambiar un texto, con el pedazo que ya no está. Del lado del
 frontend, `tests/unit/adminNotifications.test.mjs` arma el catálogo real del backend —es puro y
-vive en el mismo repositorio— y comprueba que los 29 se lean completos con las funciones de la
+vive en el mismo repositorio— y comprueba que los 30 se lean completos con las funciones de la
 bandeja, sin un "undefined": si el backend cambia el nombre de un dato de muestra, sale ahí.
 
 Por eso **un aviso nuevo se agrega al catálogo en el mismo commit**, o el CI no pasa.
@@ -7511,8 +7576,8 @@ Por eso **un aviso nuevo se agrega al catálogo en el mismo commit**, o el CI no
   del primer cuarto: lo que la bandeja corrigió el 2026-09-27 con `gradable_at`. Se sumó a la
   lista de PD-02, para cuando el push se encienda.
 - **A un medio o una tienda no le llega nada**: ni que la publicaron o verificaron, ni quién
-  aceptó una invitación a su equipo de trabajo. La bandeja solo recibe avisos de ligas y
-  equipos; ya estaba en "Siguiente alcance" de `docs/PENDIENTES.md`.
+  aceptó una invitación a su equipo de trabajo. De una organización, la bandeja solo recibe
+  avisos de ligas y equipos; ya estaba en "Siguiente alcance" de `docs/PENDIENTES.md`.
 
 ### Fuera de esta versión
 

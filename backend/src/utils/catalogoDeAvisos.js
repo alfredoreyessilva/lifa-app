@@ -80,6 +80,11 @@ export const TEMAS = [
     nota: 'Quién se suma al equipo de trabajo de una liga o un equipo, y qué medio se suma a un partido.',
   },
   {
+    clave: 'cfbamx',
+    nombre: 'Mensajes de CFBAMX',
+    nota: 'Lo que CFBAMX le escribe a una persona en particular, con un texto distinto cada vez. Nada lo manda solo: lo manda un script.',
+  },
+  {
     clave: 'cuenta',
     nombre: 'Correos de la cuenta',
     nota: 'Lo único que sale por correo: un código de seis dígitos que vence en 10 minutos.',
@@ -112,6 +117,7 @@ const ADMIN = 'backend/src/routes/admin.js';
 const INVITACIONES = 'backend/src/routes/invites.js';
 const TRANSMISIONES = 'backend/src/routes/broadcasts.js';
 const CORREO = 'backend/src/utils/email.js';
+const MENSAJES = 'backend/scripts/mandar-mensaje.mjs';
 
 const UNO_POR_PARTIDO = 'Uno por partido, aunque lo sigas directo y además a uno de sus equipos o a su liga.';
 const DESDE_QUE_SIGUES = 'Solo de lo que pasó después de que empezaste a seguir, y de los últimos 30 días.';
@@ -758,6 +764,36 @@ export const CATALOGO_DE_AVISOS = [
     },
     fuentes: {
       [TRANSMISIONES]: ["'broadcast_added'", 'Nuevo medio transmitiendo tu partido 🎥', 'se sumó a transmitir el partido'],
+    },
+  },
+
+  // ── Mensajes de CFBAMX ──────────────────────────────────────────────────
+  {
+    tipo: 'platform_message',
+    tema: 'cfbamx',
+    como: 'guardado',
+    para: ['aficionado'],
+    canales: ['bandeja'],
+    quien: 'Una persona en particular',
+    cuando: 'Cuando CFBAMX le escribe a alguien en particular, con backend/scripts/mandar-mensaje.mjs. Nada lo manda solo: el primero fue el premio de quien ganó el ranking de predicciones de ONEFA 2026.',
+    sinRepetir: ['Uno por persona y clave: mandarlo otra vez con la misma clave corrige el texto, no manda otro.'],
+    ojo: [
+      'El texto no vive en el código: lo escribe quien lo manda, en un .json fuera del repositorio, porque lleva datos de contacto. Cada mensaje es distinto.',
+      'Lo lee solo esa persona: ni sus organizaciones ni el admin de CFBAMX lo ven en su bandeja. Borrar la cuenta lo borra.',
+      'El botón solo puede llevar a WhatsApp o a una pantalla de la app.',
+    ],
+    muestra: {
+      de: 'CFBAMX',
+      icono: '🏆',
+      titulo: '¡Felicidades! Ganaste el ranking de predicciones',
+      cuerpo: 'Te llevas el premio de la temporada. Escríbenos por WhatsApp para coordinar la entrega.',
+      boton: 'Escribir por WhatsApp →',
+    },
+    fuentes: {
+      [MENSAJES]: ["VALUES ('user', $1, 'platform_message', $2, $3, $4)", 'validarMensaje('],
+      [CRON]: ["WHERE n.recipient_type = 'user' AND n.recipient_id = ?", "origin: 'platform'"],
+      'backend/src/utils/mensajeDeCfbamx.js': ['export function linkDelBoton('],
+      'backend/src/routes/admin.js': ["DELETE FROM notifications WHERE recipient_type = 'user' AND recipient_id = ?"],
     },
   },
 

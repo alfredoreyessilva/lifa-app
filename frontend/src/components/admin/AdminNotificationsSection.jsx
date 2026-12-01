@@ -131,7 +131,7 @@ function NotificationRow({ aviso, canales, onOpen }) {
   const { meta, texto } = aviso;
   const lectores = notificationReaders(aviso);
   const alcance = reachLabel(aviso);
-  // 27 de 29 salen solo por la bandeja: el canal se dice cuando es otro.
+  // 28 de 30 salen por la bandeja: el canal se dice cuando es otro.
   const otrosCanales = channelStates(aviso, canales).filter((estado) => estado.canal !== 'bandeja');
 
   return (

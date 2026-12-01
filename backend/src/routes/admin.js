@@ -706,6 +706,13 @@ router.delete('/users/:id', authRequired, adminRequired, asyncHandler(async (req
     WHERE t.owner_user_id = ?
   `).run(user.id, user.id);
 
+  // Los mensajes de CFBAMX a esta persona (README, "Un mensaje de CFBAMX a una
+  // persona") se van con su cuenta: `recipient_id` no tiene llave foránea, y sin
+  // esto se quedarían huérfanos con datos personales. Va antes del DELETE de la
+  // cuenta: si ese fallara, la cuenta sigue sin sus mensajes, y se le pueden volver
+  // a mandar con el mismo script.
+  await db.prepare(`DELETE FROM notifications WHERE recipient_type = 'user' AND recipient_id = ?`).run(user.id);
+
   await db.prepare('DELETE FROM users WHERE id = ?').run(user.id);
   res.json({ ok: true });
 }));

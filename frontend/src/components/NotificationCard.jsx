@@ -55,6 +55,29 @@ function Origen({ item }) {
       </span>
     );
   }
+  // Un mensaje de CFBAMX a esta persona (README, "Un mensaje de CFBAMX a una
+  // persona").
+  if (item.origin === 'platform') {
+    return (
+      <span className="notification-origin">
+        <span className="notification-origin-logo"><img src="/cfbamx.jpg" alt="" /></span>
+        CFBAMX
+      </span>
+    );
+  }
+  return null;
+}
+
+// El botón del aviso. Casi siempre lleva a una pantalla de la app. Un mensaje de
+// CFBAMX puede llevar a WhatsApp: ese sale en otra pestaña, como "Enviar por
+// WhatsApp" de las invitaciones. Cualquier otra cosa no se pinta; el backend ya
+// la filtra, y esto se vuelve `href`. Con `preview` no lleva a ningún lado.
+function Boton({ url, texto, preview }) {
+  if (preview) return <span className="nt-card-cta">{texto}</span>;
+  if (/^https:\/\//.test(url)) {
+    return <a href={url} className="nt-card-cta" target="_blank" rel="noopener noreferrer">{texto}</a>;
+  }
+  if (url.startsWith('/')) return <Link to={url} className="nt-card-cta">{texto}</Link>;
   return null;
 }
 
@@ -102,7 +125,8 @@ export default function NotificationCard({ item, indice = 0, preview = false }) 
     item.is_new ? 'nt-card--new' : '',
     item.type === 'live' ? 'nt-card--live' : '',
   ].filter(Boolean).join(' ');
-  const boton = meta.cta || 'Abrir →';
+  // Un mensaje de CFBAMX trae el texto de su botón; los demás, el de su tipo.
+  const boton = item.cta || meta.cta || 'Abrir →';
 
   return (
     <article className={clases} style={{ '--nt-i': Math.min(indice, 12) }}>
@@ -118,9 +142,7 @@ export default function NotificationCard({ item, indice = 0, preview = false }) 
         {item.data?.prizes?.length > 0 && <PremiosDelAviso prizes={item.data.prizes} preview={preview} />}
         <div className="nt-card-foot">
           <Origen item={item} />
-          {item.url && (preview
-            ? <span className="nt-card-cta">{boton}</span>
-            : <Link to={item.url} className="nt-card-cta">{boton}</Link>)}
+          {item.url && <Boton url={item.url} texto={boton} preview={preview} />}
         </div>
       </div>
     </article>

@@ -8,7 +8,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { etiquetaDelContador, textoDeSeguimiento, textoDePrediccion, nombreDeJornada } from '../../src/utils/misNotificaciones.js';
+import {
+  etiquetaDelContador, textoDeAviso, textoDeSeguimiento, textoDePrediccion, nombreDeJornada,
+} from '../../src/utils/misNotificaciones.js';
 
 const partido = {
   home_team: 'HALCONES', away_team: 'TIGRES',
@@ -25,6 +27,22 @@ test('el balón: nada en cero, el número hasta 9, y "9+" de ahí para arriba', 
   assert.equal(etiquetaDelContador(9), '9');
   assert.equal(etiquetaDelContador(10), '9+');
   assert.equal(etiquetaDelContador(250), '9+');
+});
+
+// Un mensaje de CFBAMX a una persona trae su texto guardado, como los de
+// organización, y puede traer su ícono (README, "Un mensaje de CFBAMX a una
+// persona"). Un aviso de organización no trae ícono: se queda el de su tipo.
+test('un mensaje de CFBAMX dice su texto y su ícono; uno de organización, solo su texto', () => {
+  const cuerpo = 'Ganaste.\n\nEscríbenos por WhatsApp.';
+  assert.deepEqual(
+    textoDeAviso({ origin: 'platform', title: '¡Felicidades!', body: cuerpo, icon: '🏆' }),
+    { title: '¡Felicidades!', body: cuerpo, icon: '🏆' },
+  );
+  assert.deepEqual(textoDeAviso({ origin: 'platform', title: 'Hola', body: 'Texto', icon: null }), { title: 'Hola', body: 'Texto' });
+  assert.deepEqual(textoDeAviso({ origin: 'organization', title: 'Cargo vencido 🔴', body: 'Ya venció.' }), {
+    title: 'Cargo vencido 🔴',
+    body: 'Ya venció.',
+  });
 });
 
 test('"próximo" dice la hora en la zona del partido, no en UTC', () => {

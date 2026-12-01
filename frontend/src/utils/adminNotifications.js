@@ -11,6 +11,12 @@ import { formatNumber, pluralize, toNumber } from './adminPanel.js';
 // las mismas funciones que la bandeja (utils/misNotificaciones.js), a partir de los
 // datos de muestra del catálogo. Así lo que enseña el panel es lo que lee la gente.
 
+// Un guardado que no le llega a una organización sino a una persona: el mensaje de
+// CFBAMX (README, "Un mensaje de CFBAMX a una persona"). Los calculados también son
+// del aficionado, pero no se guardan ni se cuentan.
+const esMensajeAPersona = (aviso) =>
+  aviso.como === 'guardado' && aviso.para.length === 1 && aviso.para[0] === 'aficionado';
+
 // Las celdas del marcador: a quién le llega cada aviso. El de un miembro nuevo le
 // llega a la liga o al equipo y cuenta en las dos, así que las celdas suman más que
 // "Todos".
@@ -43,6 +49,22 @@ export function notificationMeta(aviso) {
 export function notificationPreview(aviso, variante = null, at = new Date().toISOString()) {
   const base = { key: `muestra-${aviso.tipo}`, type: aviso.tipo, at, is_new: false };
   const muestra = aviso.muestra ?? {};
+
+  // Un mensaje de CFBAMX a una persona: sale de CFBAMX, no de una organización, y
+  // trae su ícono y el texto de su botón (README, "Un mensaje de CFBAMX a una
+  // persona").
+  if (esMensajeAPersona(aviso)) {
+    const texto = variante ?? muestra;
+    return {
+      ...base,
+      origin: 'platform',
+      title: texto.titulo,
+      body: texto.cuerpo,
+      icon: muestra.icono ?? null,
+      url: typeof muestra.boton === 'string' ? '#' : null,
+      cta: typeof muestra.boton === 'string' ? muestra.boton : null,
+    };
+  }
 
   if (aviso.como === 'guardado') {
     const texto = variante ?? muestra;
@@ -98,7 +120,7 @@ const DESTINO = { liga: 'La liga', equipo: 'El equipo' };
 // A quién le llega, en palabras. De una liga o un equipo, la organización; quién
 // de adentro lo ve va aparte (`notificationReaders`).
 export function notificationAudience(aviso) {
-  if (aviso.como !== 'guardado') return aviso.quien ?? '';
+  if (aviso.como !== 'guardado' || esMensajeAPersona(aviso)) return aviso.quien ?? '';
   const partes = aviso.para.map((p) => DESTINO[p]).filter(Boolean);
   if (partes.length < 2) return partes[0] ?? '';
   return `${partes[0]} o ${partes.slice(1).join(' o ').toLowerCase()}`;
@@ -117,7 +139,7 @@ export function notificationReaders(aviso) {
 
 // A cuántos le llegaron en 30 días: ligas, equipos, organizaciones o personas.
 export function recipientsLabel(aviso, count) {
-  if (aviso.como === 'correo') return pluralize(count, 'persona');
+  if (aviso.como === 'correo' || esMensajeAPersona(aviso)) return pluralize(count, 'persona');
   if (aviso.para.length > 1) return pluralize(count, 'organización', 'organizaciones');
   return aviso.para[0] === 'liga' ? pluralize(count, 'liga') : pluralize(count, 'equipo');
 }

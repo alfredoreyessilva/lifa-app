@@ -96,6 +96,26 @@ test('la muestra se arma con la forma de la API de la bandeja', () => {
   assert.equal(cancelado.org.name, 'Halcones');
 });
 
+// El mensaje de CFBAMX a una persona (README, "Un mensaje de CFBAMX a una
+// persona"): se guarda como los de organización, pero sale de CFBAMX y trae su
+// ícono y el texto de su botón, como lo manda routes/notifications.js.
+test('la muestra de un mensaje de CFBAMX sale de CFBAMX, con su ícono y su botón', () => {
+  const mensaje = notificationPreview(de('platform_message'), null, '2026-12-01T18:00:00.000Z');
+  assert.equal(mensaje.origin, 'platform');
+  assert.equal(mensaje.org, undefined, 'no es de ninguna organización');
+  assert.equal(mensaje.icon, '🏆');
+  assert.equal(mensaje.cta, 'Escribir por WhatsApp →');
+  assert.equal(mensaje.url, '#');
+  assert.match(mensaje.title, /Felicidades/);
+  assert.deepEqual(notificationMeta(de('platform_message')), { icon: '📣', label: 'Para ti', tone: 'oro' });
+
+  assert.equal(notificationAudience(de('platform_message')), 'Una persona en particular');
+  assert.equal(notificationReaders(de('platform_message')), null, 'no lo ve nadie más');
+  assert.equal(recipientsLabel(de('platform_message'), 1), '1 persona');
+  assert.equal(recipientsLabel(de('platform_message'), 2), '2 personas');
+  assert.ok(NOTIFICATION_FILTERS.find((f) => f.key === 'aficionado').test(de('platform_message')));
+});
+
 test('un correo trae su ícono, su etiqueta y su asunto', () => {
   const correo = de('sendPasswordResetEmail');
   assert.deepEqual(notificationMeta(correo), { icon: '🔑', label: 'Cambiar la contraseña', tone: 'cal' });
@@ -107,13 +127,13 @@ test('las celdas del marcador cuentan a quién le llega cada aviso', () => {
   const cuenta = Object.fromEntries(
     NOTIFICATION_FILTERS.map((f) => [f.key, catalogo.avisos.filter(f.test).length]),
   );
-  assert.deepEqual(cuenta, { todos: 29, aficionado: 8, liga: 11, equipo: 9, correo: 2 });
+  assert.deepEqual(cuenta, { todos: 30, aficionado: 9, liga: 11, equipo: 9, correo: 2 });
 });
 
 test('los temas salen en su orden, y uno sin avisos no sale', () => {
   const grupos = groupNotifications(catalogo.avisos, catalogo.temas);
   assert.deepEqual(grupos.map((g) => g.tema.clave), catalogo.temas.map((t) => t.clave));
-  assert.equal(grupos.reduce((n, g) => n + g.avisos.length, 0), 29);
+  assert.equal(grupos.reduce((n, g) => n + g.avisos.length, 0), 30);
 
   const soloCorreos = groupNotifications(catalogo.avisos.filter((a) => a.como === 'correo'), catalogo.temas);
   assert.deepEqual(soloCorreos.map((g) => g.tema.clave), ['cuenta']);

@@ -618,6 +618,18 @@ test('uno de organización con hora del pasado no cuenta: ganar un permiso no pr
   assert.equal(esNuevo({ key: 'n-5', origin: 'organization', at: antes(24) }, marca, AHORA), false);
 });
 
+// Un mensaje de CFBAMX a una persona es una fila, como los de organización: su
+// `key` nunca está entre los calculados que se guardan al abrir la bandeja, y
+// sin la marca saldría como nuevo para siempre (README, "Un mensaje de CFBAMX a
+// una persona").
+test('un mensaje de CFBAMX cuenta solo por la marca, como una fila', () => {
+  const marca = { vistoHasta: antes(2), vistos: new Set(['prediction-1']) };
+  const mensaje = (at) => ({ key: 'n-900', origin: 'platform', at });
+  assert.equal(esNuevo(mensaje(antes(1)), marca, AHORA), true, 'llegó después de la última vez que abriste la bandeja');
+  assert.equal(esNuevo(mensaje(antes(24)), marca, AHORA), false, 'ya lo viste, aunque su key no esté en vistos');
+  assert.equal(esNuevo(mensaje(despues(1)), marca, AHORA), false);
+});
+
 test('sin claves guardadas (no ha abierto la bandeja desde el cambio) cuenta solo la marca', () => {
   const marca = { vistoHasta: antes(2), vistos: null };
   assert.equal(esNuevo({ key: 'round-rama-17-J:4', origin: 'prediction', at: antes(24) }, marca, AHORA), false);

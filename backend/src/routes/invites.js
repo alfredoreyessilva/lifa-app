@@ -469,7 +469,8 @@ router.post('/:token/claim', authRequired, asyncHandler(async (req, res) => {
   if (organization) {
     // Mismo aviso que arriba pero para el nuevo administrador de una
     // organización: se manda a la bandeja de la liga o del equipo detrás
-    // de ella (notifications solo acepta esos dos recipient_type hoy).
+    // de ella (de una organización, notifications solo acepta esos dos
+    // recipient_type; el tercero, 'user', es una cuenta).
     const league = await db.prepare('SELECT id FROM leagues WHERE organization_id = ?').get(organization.id);
     const orgTeam = league ? null : await db.prepare('SELECT id FROM teams WHERE organization_id = ?').get(organization.id);
     if (league || orgTeam) {

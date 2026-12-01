@@ -10,7 +10,8 @@ import { getMatchParts, jornadaLabel, MESES } from './matchDisplay.js';
 // Los de lo que sigues son cuatro: marcador final y cambio de fecha o sede
 // (de `match_events`, config/db.js) más los dos que el backend calcula con la
 // hora del partido (utils/bandeja.js). Los de tus predicciones, cuatro, van
-// abajo. Un tipo nuevo se agrega en los tres lados o en ninguno (regla 6), y
+// abajo. Los mensajes de CFBAMX a una persona traen su texto, como los de
+// organización. Un tipo nuevo se agrega en los tres lados o en ninguno (regla 6), y
 // en el catálogo del backend (utils/catalogoDeAvisos.js): su prueba revisa
 // que cada aviso de la bandeja tenga aquí su TYPE_META.
 
@@ -62,19 +63,25 @@ export const TYPE_META = {
   // La liga agregó partidos a un calendario donde votas (README, "Partidos
   // nuevos para predecir").
   prediction_new_matches: { icon: '📣', label: 'Partidos nuevos', tone: 'oro', cta: 'Votar →' },
+  // Un mensaje de CFBAMX a una persona (README, "Un mensaje de CFBAMX a una
+  // persona"). Trae su propio texto y, si quiere, su ícono y su botón: cada
+  // mensaje es distinto.
+  platform_message: { icon: '📣', label: 'Para ti', tone: 'oro' },
 };
 
 // Un tipo sin TYPE_META sale así en la bandeja. La prueba del catálogo cuida
 // que no pase.
 export const SIN_META = { icon: '📢', label: 'Aviso', tone: 'gris' };
 
-// El texto de un aviso como lo enseña la bandeja: los de organización traen el
-// suyo guardado; los de lo que sigues y los de tus predicciones se arman al
-// leer, con los datos de hoy.
+// El texto de un aviso como lo enseña la bandeja: los de organización y los
+// mensajes de CFBAMX traen el suyo guardado; los de lo que sigues y los de tus
+// predicciones se arman al leer, con los datos de hoy.
 export function textoDeAviso(item) {
   if (item?.origin === 'follow') return textoDeSeguimiento(item);
   if (item?.origin === 'prediction') return textoDePrediccion(item);
-  return { title: item?.title ?? '', body: item?.body ?? '' };
+  const texto = { title: item?.title ?? '', body: item?.body ?? '' };
+  // Un mensaje de CFBAMX puede traer su ícono (un premio, 🏆); sin él, el del tipo.
+  return item?.icon ? { ...texto, icon: item.icon } : texto;
 }
 
 // Lo que enseña el balón de la barra de arriba.

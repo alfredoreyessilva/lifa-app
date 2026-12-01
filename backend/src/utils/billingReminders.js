@@ -164,9 +164,9 @@ export async function runBillingReminders(db) {
 //     tienes que perseguir a estos", no el detalle movimiento por movimiento
 //     (ese ya lo tiene en el panel de Finanzas).
 //
-// El aviso NO le llega al papá: la tabla notifications tiene
-// CHECK (recipient_type IN ('league','team')) y los jugadores no tienen cuenta
-// en la plataforma. Al papá lo contacta el tesorero por WhatsApp desde el
+// El aviso NO le llega al papá: la tabla notifications le llega a una liga, a
+// un equipo o a una cuenta, y los jugadores no tienen cuenta en la
+// plataforma. Al papá lo contacta el tesorero por WhatsApp desde el
 // panel, con el mensaje y el link ya armados.
 //
 // Las banderas por fila (reminded_due_soon / overdue_reminder_count) se siguen

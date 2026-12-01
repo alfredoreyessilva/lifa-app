@@ -789,13 +789,15 @@ no bloquea nada de lo de arriba.
 - **Comisión de Hotel**: configurar `VITE_HOTEL_AFFILIATE_ID` en Vercel con un
   ID de afiliado directo de Booking.com. Ver "Monetización".
 - **Bandeja propia del jugador o tutor**, y que el recordatorio de cobranza
-  **salga** de la plataforma (correo al tutor). Hoy es imposible:
-  `notifications` tiene `CHECK (recipient_type IN ('league','team'))` y los
-  jugadores no tienen cuenta.
+  **salga** de la plataforma (correo al tutor). Hoy es imposible: ni el
+  jugador ni su familia tienen cuenta. `notifications` ya acepta una cuenta
+  (`'user'`, desde el 2026-12-01; README, "Un mensaje de CFBAMX a una
+  persona"), pero ellos no la tienen.
 - **Que un medio, tienda, clínica o marca pida publicarse**, que el admin
   rechace la solicitud con un motivo, y que le llegue el aviso de publicada o
-  verificada, como a una liga. Choca con el mismo `CHECK`: esas organizaciones
-  no tienen bandeja. Quedó fuera a propósito el 2026-10-29; ver README,
+  verificada, como a una liga. Choca con el `CHECK` de `notifications`, que
+  acepta una liga, un equipo o una cuenta, pero no esas organizaciones: no
+  tienen bandeja. Quedó fuera a propósito el 2026-10-29; ver README,
   "Organizaciones: publicar y verificar".
 - **Permisos de colaboración entre organizaciones**: punto 2 de "Roadmap — en
   construcción".
