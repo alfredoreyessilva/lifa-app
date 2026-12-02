@@ -54,6 +54,14 @@ entradas traen el post-mortem del bug que las provocó.
   existe, «No encontramos este jugador»; y una respuesta sin el campo nuevo, como
   antes. A 1366 y 360 px, sin desplazamiento de lado.
 
+  **En producción** desde ese día (`6bebca6`): CI verde, Vercel publica el aviso
+  nuevo de la tarjeta, y Render contestó 404 —«Jugador no encontrado», el mismo de
+  un jugador que no existe— a menos de un minuto del push, en la tarjeta de ONEFA
+  que hasta ese momento contestaba 200 sin sesión (se buscó por la ruta pública,
+  leyendo, antes del push). La API y la página de un partido siguieron contestando.
+  Sin probar con una cuenta real en producción: lo que ve la liga con su sesión lo
+  cubre la suite.
+
   **De paso, en esa revisión de los P0:** PD-38 sigue igual (producción contestó
   503 a recuperar la contraseña de un correo sin cuenta, antes de buscarla) y PD-03
   también (14 de las últimas 20 corridas del cron tardaron de 31 a 58 s); y el cron
