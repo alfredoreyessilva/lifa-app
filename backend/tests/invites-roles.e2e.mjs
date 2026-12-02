@@ -1021,6 +1021,73 @@ const estadosOculta = [];
 for (const ruta of lecturasVP) estadosOculta.push((await call(ruta)).status);
 ok(estadosOculta.every((s) => s === 404), 'oculta otra vez: el público vuelve al 404', JSON.stringify(estadosOculta));
 
+console.log('\n=== 21b. La tarjeta de un jugador sigue a su roster (PD-37) ===');
+// README, "Qué se publica de un roster, y qué no". Hasta el 2026-12-02 la
+// tarjeta salía en público aunque su roster fuera privado o su liga no
+// estuviera publicada. Ahora en público existe solo si su roster de hoy lo es,
+// y quien ve ese roster en su panel la sigue viendo, con `is_public: false`.
+// Sin cuentas nuevas: el limitador de /auth ya va casi lleno a estas alturas.
+// Pedro juega en la categoría con roster público de la 21, con el equipo de
+// REP; Juan (sección 15) juega con el de REP2 en la rama de la 14, que nunca
+// publicó su roster.
+const altaPedro = await call(`/players/branches/${BRVP}/teams/${TEAM}/roster`, {
+  method: 'POST', token: LIGA, body: { first_name: 'Pedro', last_name: 'Tarjeta', jersey_number: 12, position: 'WR' },
+});
+const PEDRO = altaPedro.data.player?.id;
+ok(!!PEDRO && !!JUAN, 'Pedro en el roster de la categoría pública, Juan en el de la rama privada',
+  JSON.stringify({ PEDRO, JUAN, s: altaPedro.status }));
+const tarjeta = (id, token) => call(`/players/${id}/card`, { token });
+const CON_ACCESO_A_PEDRO = [['el dueño de la liga', LIGA], ['el administrador de la liga', NUEVO], ['el admin de la plataforma', PLAT2], ['el dueño de su equipo', REP]];
+const SIN_ACCESO_A_PEDRO = [['sin sesión', undefined], ['un aficionado con sesión', FAN], ['el visor de la liga', VISOR], ['el tesorero de la liga', TESOLIGA], ['el editor de roster de otro equipo', ROSTER2]];
+
+// La liga sigue sin publicar (la 21 la dejó oculta): roster público, liga privada.
+for (const [quien, token] of SIN_ACCESO_A_PEDRO) {
+  const r = await tarjeta(PEDRO, token);
+  ok(r.status === 404 && r.data.error === 'Jugador no encontrado',
+    `liga sin publicar, ${quien}: 404, el mismo de un jugador que no existe`, `=${r.status} ${JSON.stringify(r.data).slice(0, 80)}`);
+}
+for (const [quien, token] of CON_ACCESO_A_PEDRO) {
+  const r = await tarjeta(PEDRO, token);
+  ok(r.status === 200 && r.data.is_public === false && r.data.team?.id === TEAM,
+    `liga sin publicar, ${quien}: la ve, y le dice que no es pública`, `=${r.status} ${JSON.stringify({ p: r.data.is_public, t: r.data.team?.id })}`);
+  ok(!JSON.stringify(r.data).includes('curp') && !JSON.stringify(r.data).includes('birth_date') && !('user_id' in (r.data.player ?? {})),
+    `${quien}: sin curp, fecha de nacimiento ni cuenta, como al público`);
+}
+ok((await tarjeta(99999999)).status === 404, 'control: un id que no existe también es 404');
+
+// Juan: su rama nunca publicó el roster. Lo ve su equipo, no el de Pedro.
+ok((await tarjeta(JUAN)).status === 404, 'Juan, sin sesión: 404');
+ok((await tarjeta(JUAN, ROSTER2)).status === 200, 'Juan, el editor de roster de su equipo: la ve');
+ok((await tarjeta(JUAN, REP2)).status === 200, 'Juan, el dueño de su equipo: la ve');
+ok((await tarjeta(JUAN, REP)).status === 404, 'Juan, el dueño de OTRO equipo: 404');
+
+// Publicada la liga, la de Pedro la ve cualquiera, y ya es pública.
+await call(`/admin/leagues/${LEAGUE}/publish`, { method: 'PUT', token: PLAT2 });
+for (const [quien, token] of [['sin sesión', undefined], ['un aficionado con sesión', FAN], ['el dueño de la liga', LIGA]]) {
+  const r = await tarjeta(PEDRO, token);
+  ok(r.status === 200 && r.data.is_public === true && r.data.player?.first_name === 'Pedro',
+    `liga publicada, ${quien}: la ve, y es pública`, `=${r.status} ${r.data.is_public}`);
+}
+ok((await tarjeta(JUAN)).status === 404, 'Juan sigue en 404: publicar la liga no publica un roster privado');
+
+// La categoría deja de publicar su roster: la tarjeta se va con él.
+await pool.query('UPDATE categories SET roster_public = FALSE WHERE id=$1', [CATVP]);
+ok((await tarjeta(PEDRO)).status === 404, 'categoría sin roster público: Pedro vuelve al 404');
+const pedroPrivado = await tarjeta(PEDRO, LIGA);
+ok(pedroPrivado.status === 200 && pedroPrivado.data.is_public === false, 'y la liga la sigue viendo, con is_public en false');
+await pool.query('UPDATE categories SET roster_public = TRUE WHERE id=$1', [CATVP]);
+
+// Dado de baja de su último roster: lo decide ese último, que es público.
+const bajaPedro = await call(`/players/branches/${BRVP}/teams/${TEAM}/roster/${PEDRO}`, { method: 'DELETE', token: LIGA });
+const pedroDeBaja = await tarjeta(PEDRO);
+ok(bajaPedro.status === 200 && pedroDeBaja.status === 200 && pedroDeBaja.data.team === null && pedroDeBaja.data.is_public === true,
+  'de baja: su último roster era público, así que conserva la tarjeta, sin equipo',
+  `=${bajaPedro.status} ${pedroDeBaja.status} ${JSON.stringify({ t: pedroDeBaja.data.team, p: pedroDeBaja.data.is_public })}`);
+
+ok((await call(`/leagues/${LEAGUE}/unpublish`, { method: 'PUT', token: LIGA })).status === 200, 'la liga se oculta otra vez, como la dejó la 21');
+ok((await tarjeta(PEDRO)).status === 404, 'y la tarjeta de Pedro vuelve al 404');
+
+
 console.log('\n=== 22. El panel de un medio: sus transmisiones y lo que se juega ===');
 // README, "El panel de un medio" (2026-11-08). El medio de la 18 terminó oculto
 // y sin verificar; aquí se le devuelven las dos, y al final se le quitan.

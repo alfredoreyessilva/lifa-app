@@ -31,7 +31,8 @@ el uso en producción, no que sea cero.
 comprobado; los dos más grandes (cobranza y cuotas del club) están en
 producción con cero uso; y lo más nuevo (el día del partido) está en producción
 sin haberse probado donde se usa. Lo que falla no es el código sino la
-operación: un servidor que se duerme y un cron que pasa cada 4 horas. Los
+operación: un servidor que se duerme y un cron que pasa cada 9 a 12 horas
+(medido el 2026-12-02). Los
 respaldos se resolvieron el 2026-09-23.
 
 ## Productos
@@ -72,7 +73,7 @@ respaldos se resolvieron el 2026-09-23.
 | Playbook del equipo (imágenes de jugadas del cuerpo técnico) | 4 | Verificado el 2026-10-08 contra `desarrollo-local`: `invites-roles.e2e.mjs` (sección 15b, con una subida real a Cloudinary) y recorrido en el navegador, escritorio y celular. Desplegado ese día (`2d88ce5`): Render responde `/api/playbook` (401 sin sesión) y el bundle de Vercel ya trae la pestaña | — |
 | Cobranza liga → equipo (varias ligas) | 4 | **0 movimientos** en producción | PD-06; cobro en línea |
 | Cuotas del club y estado de cuenta del papá | 4 | **0 filas de padrón** en producción | PD-16, PD-17, PD-27 |
-| Roster (Excel, foto, altas y bajas) | 4 | Sin medir. La tarjeta pública ya no lleva el historial de equipos: desplegado el 2026-10-17 (`ff73a8b`), y en producción `GET /players/:id/card` responde `team` y no `trajectory` | PD-37 |
+| Roster (Excel, foto, altas y bajas) | 4 | Sin medir. La tarjeta pública ya no lleva el historial de equipos: desplegado el 2026-10-17 (`ff73a8b`), y en producción `GET /players/:id/card` responde `team` y no `trajectory`. Desde el 2026-12-02 la tarjeta sale en público solo si su roster lo es (cierra PD-37; el censo de solo lectura de ese día encontró en producción 1 tarjeta pública, y era de un roster privado): verificado contra `desarrollo-local` con `invites-roles.e2e.mjs` (408 ok, 0 fallas, 28 de ellas en su sección 21b) y en el navegador con la tarjeta simulada, a 1366 y 360 px; **sin desplegar todavía** | — |
 | Roster público y pase de lista | 4 | Sin medir | PD-25 |
 | Estadísticas por jugada y captura sin señal | 4, **sin validar en cancha** | Solo Chromium con red apagada | PD-09, PD-10 |
 | El panel de una tienda (Resumen, Productos, Perfil y Staff) | 4 | Rehecho el 2026-11-08 y verificado en el navegador sin backend: la tienda real de producción (Deportes Cancún, leída en solo lectura) y un inventario inventado en la memoria de la ventana; 31 comprobaciones de los botones de Productos, 19 de rutas, 9 casos y 12 anchos de 1440 a 320 px. Desplegado ese día (`edf0866`): CI verde, Vercel sirve la misma hoja que la compilación revisada, y en el sitio público salen las cuatro secciones en escritorio y en tamaño de celular, sin errores ni escrituras a la API. Sin probar con una cuenta real ni en un teléfono. Desde PD-46 (2026-11-08) la página pública ya no manda el plan: el botón de WhatsApp lo decide el backend | — |

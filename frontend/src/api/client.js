@@ -621,8 +621,10 @@ export const api = {
   // Jugadores / roster. El roster vive SIEMPRE a nivel rama, así que aquí solo
   // hay funciones con branchId; las tres que pegaban a /players/teams/:id/roster
   // y /move-to-team se borraron junto con sus endpoints (ver README).
-  getPlayerCard: (playerId) =>
-    request(`/players/${playerId}/card`),
+  // Con sesión, para que la liga y el equipo vean la tarjeta de un roster
+  // privado (README, "Qué se publica de un roster, y qué no", PD-37).
+  getPlayerCard: (playerId, token) =>
+    request(`/players/${playerId}/card`, { token }),
   getMatchStats: (matchId, token) =>
     request(`/players/matches/${matchId}/stats`, { token }),
   savePlayerMatchStats: (matchId, playerId, payload, token) =>

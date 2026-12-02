@@ -105,7 +105,9 @@ tiene su regla:
   **equipo** puede apagar su propia foto pero nunca encenderla. `curp` y
   `birth_date` no salen nunca. Por eso `GET /players/:id/card` nombra sus
   columnas una por una en vez de `SELECT *`, y responde 404 —no 403— a quien
-  nunca estuvo en un roster de torneo.
+  nunca estuvo en un roster de torneo, y en público también a quien juega en
+  un roster privado o de una liga sin publicar; esa la sigue viendo, con su
+  sesión, quien ve ese roster en su panel.
 - **Roster completo**, con CURP y fecha de nacimiento: la liga, y el equipo que
   lo tiene o lo tuvo en su roster. Un roster es el registro histórico de ese
   equipo y no caduca.

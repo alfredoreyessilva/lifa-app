@@ -22,6 +22,7 @@ import {
   fotoSePublicaSql,
   interruptoresDeCategoria,
   visibilidadDeRoster,
+  tarjetaEsPublica,
 } from '../../src/utils/rosterVisibility.js';
 
 // Una categoría como la crea el esquema: las dos columnas en FALSE.
@@ -135,4 +136,48 @@ test('visibilidadDeRoster manda los tres valores crudos y la conclusión', () =>
     show_photos: null,
     photos_visible: false,
   });
+});
+
+// ── La tarjeta del jugador (PD-37) ────────────────────────────────────────
+//
+// Antes de esta regla la tarjeta salía en público aunque el roster del jugador
+// fuera privado. Las membresías llegan en el orden en que la tarjeta las lee:
+// la activa más reciente primero; si no hay activas, la última que tuvo.
+
+const publica = { roster_public: true, league_is_public: true };
+
+test('la tarjeta sale en público solo si su roster lo es: la categoría lo publica y la liga está publicada', () => {
+  assert.equal(tarjetaEsPublica([{ activa: true, ...publica }]), true);
+  assert.equal(tarjetaEsPublica([{ activa: true, roster_public: false, league_is_public: true }]), false,
+    'roster privado, como nacen todas las categorías');
+  assert.equal(tarjetaEsPublica([{ activa: true, roster_public: true, league_is_public: false }]), false,
+    'liga sin publicar');
+});
+
+test('cuenta el roster de hoy, y si juega en varios, todos tienen que ser públicos', () => {
+  const privada = { activa: true, roster_public: false, league_is_public: true };
+  assert.equal(tarjetaEsPublica([{ activa: true, ...publica }, privada]), false,
+    'un veto que se salta entrando por otra rama no es un veto');
+  assert.equal(tarjetaEsPublica([privada, { activa: true, ...publica }]), false, 'sin importar el orden');
+  assert.equal(tarjetaEsPublica([{ activa: true, ...publica }, { activa: true, ...publica }]), true);
+  assert.equal(tarjetaEsPublica([{ activa: true, ...publica }, { activa: false, roster_public: false, league_is_public: true }]), true,
+    'un roster privado de antes no esconde la tarjeta de la temporada que juega en uno público');
+});
+
+test('a quien ya no juega en ningún roster lo decide el último que tuvo', () => {
+  const ultimaPublica = { activa: false, ...publica };
+  const ultimaPrivada = { activa: false, roster_public: false, league_is_public: true };
+  assert.equal(tarjetaEsPublica([ultimaPublica, ultimaPrivada]), true);
+  assert.equal(tarjetaEsPublica([ultimaPrivada, ultimaPublica]), false);
+});
+
+test('la tarjeta falla cerrado: sin membresías, sin rama o con un campo a medias no sale', () => {
+  assert.equal(tarjetaEsPublica([]), false);
+  assert.equal(tarjetaEsPublica(undefined), false);
+  assert.equal(tarjetaEsPublica(null), false);
+  assert.equal(tarjetaEsPublica([{ activa: true, roster_public: null, league_is_public: null }]), false,
+    'una membresía sin rama llega sin categoría ni liga');
+  assert.equal(tarjetaEsPublica([{ activa: true, roster_public: true }]), false, 'falta saber si la liga está publicada');
+  assert.equal(tarjetaEsPublica([{ activa: true, roster_public: 'true', league_is_public: 'true' }]), false,
+    'solo `true` publica');
 });

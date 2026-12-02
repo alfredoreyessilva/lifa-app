@@ -29,12 +29,11 @@ del README y ninguna tenía prioridad; así fue como un pendiente cerrado el
 | **P1** | Hoy no daña, pero frena el siguiente paso: la primera liga que cobre, la prueba en cancha, el siguiente cliente |
 | **P2** | Deuda y pulido. Se toma cuando hay tiempo o cuando se toca ese archivo |
 
-## Índice (2026-11-26)
+## Índice (2026-12-02)
 
 | ID | P | Qué | Tipo |
 |-|-|-|-|
 | PD-03 | P0 | La API tarda ~40 s en despertar | dinero |
-| PD-37 | P0 | La tarjeta pública del jugador no mira si su roster es público | decisión |
 | PD-38 | P0 | Producción no puede mandar correos: recuperar la contraseña está apagado | configuración |
 | PD-06 | P1 | `DELETE /admin/leagues/:id` borra el libro liga↔equipo | decisión |
 | PD-07 | P1 | `teams.league_id` todavía da permisos | decisión |
@@ -86,6 +85,10 @@ a Render desde cero.
 
 Con la cadencia real del cron (PD-02), nada lo mantiene despierto.
 
+**Sigue igual el 2026-12-02**, medido con lo que tarda cada corrida de
+`cron.yml`, que despierta a Render: de las últimas 20, 14 tardaron de 31 a 58 s
+(lo encontraron dormido) y 6, de 8 a 10 s.
+
 Salidas:
 
 - **El plan de pago más bajo de Render.** Es la solución de fondo y es decisión
@@ -95,42 +98,6 @@ Salidas:
   en plan gratuito. Antes de apoyarse en eso, verificar cuántas horas de
   instancia al mes incluye el plan gratuito de Render: un servicio despierto 24/7
   son ~744 h.
-
-### PD-37 · La tarjeta pública del jugador no mira si su roster es público
-
-**Nació P0 el 2026-10-17** por ser un hueco que nadie sabía que existía. Salió
-al cerrar PD-05: el CHANGELOG del 2026-09-20 decía que la tarjeta no decía
-"quién está en un roster", y sí lo dice.
-
-`GET /players/:id/card` responde a cualquiera que haya estado alguna vez en el
-roster de un torneo, sin mirar `categories.roster_public` ni
-`leagues.is_public`. Un jugador de una categoría con el roster privado —como
-nacen todas, y como CFBAMX le recomienda dejar una categoría de menores— tiene
-su tarjeta pública igual: nombre, número, posición y el equipo con el que juega.
-Los ids son consecutivos, así que recorrerlos arma el roster de cualquier
-equipo. Y es justo lo que `BranchRosterModal` le promete a la liga que no pasa:
-*"Roster privado. … nada de lo que captures aquí sale en público"*, en la misma
-pantalla que enlaza el nombre de cada jugador a su tarjeta.
-
-La foto sí respeta el interruptor (`fotoSePublicaSql` exige `roster_public`);
-el resto de la tarjeta, no.
-
-Medido en `desarrollo-local` en solo lectura (la copia del 2026-09-19 más lo que
-dejan las suites): 55 de las 67 tarjetas con roster activo son de categorías
-privadas, casi todas de las suites. **En producción no se ha medido.** Si un
-censo de solo lectura no encuentra ninguna tarjeta así, puede bajar a P1 con
-datos, como PD-34.
-
-Alfredo lo dejó para después el 2026-10-17, por ser un cambio estructural más
-grande. Lo que hay que decidir antes del código:
-
-- Si la tarjeta de un roster privado responde 404 en público, igual que el
-  roster público, o si la siguen viendo la liga y su equipo con sesión (hoy la
-  tarjeta no lee sesión).
-- Qué pasa con la imagen para compartir de esos jugadores y con el link de cada
-  nombre en el panel del roster.
-- Si cuenta solo la membresía activa, o también la de quien estaba en el roster
-  de un partido ya jugado.
 
 ### PD-38 · Producción no puede mandar correos: recuperar la contraseña está apagado
 
@@ -375,6 +342,10 @@ Lo que se midió ese día (solo lectura contra producción):
   del 19 al 23 de septiembre, y coinciden una por una, a la misma hora, con las
   corridas de `cron.yml`. **El cron externo de antes ya no llama**, así que el
   viejo "falta apagar el cron viejo" se cerró solo: no hay nada que apagar.
+  **Medido otra vez el 2026-12-02, pasa todavía menos: cada 9 a 12 horas**
+  (2 o 3 corridas por día del 21 de noviembre al 1 de diciembre), y la última
+  había sido 19 horas antes. Alcanza para la cobranza, que es diaria e
+  idempotente; no cambia la prioridad mientras el push siga en pausa.
 - **Con eso, las ventanas no se atrapan.** De 29 partidos de ONEFA en 14 días,
   el aviso de "próximo" (ventana de 1 h antes) salió en **0** y el de "en vivo"
   (3 h después del inicio) en **5**.

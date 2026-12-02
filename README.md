@@ -2708,10 +2708,35 @@ publicar la trayectoria no resuelve nada y sí expone de más.
 > histórica y no de tarjeta de temporada. Se resuelve cuando se diseñe
 > "recolectar tarjeta", no antes.
 >
-> **Lo que sigue abierto (`PD-37`)**: la tarjeta no mira `roster_public`. Un
-> jugador de una categoría con el roster privado —como nacen todas— tiene su
-> tarjeta pública igual, con nombre, número, posición y equipo, y los ids son
-> consecutivos. Es justo lo que el panel le promete a la liga que no pasa.
+> **La tarjeta sigue al roster desde el 2026-12-02** (`PD-37`). Hasta ese día
+> no miraba `roster_public`: un jugador de una categoría con el roster privado
+> —como nacen todas— tenía su tarjeta pública igual, con nombre, número,
+> posición y equipo, y como los ids son consecutivos, recorrerlos armaba el
+> roster de cualquier equipo. Era justo lo que el panel le promete a la liga que
+> no pasa ("nada de lo que captures aquí sale en público"). El censo de solo
+> lectura de ese día encontró en producción una sola tarjeta así, de ONEFA.
+> Decidido con Alfredo, en tres partes:
+>
+> - **En público, la tarjeta existe solo si su roster es público**: la categoría
+>   publica su roster y la liga está publicada, las dos preguntas del roster
+>   público del partido. Si no, 404, con la misma respuesta que a quien nunca
+>   estuvo en un roster: desde afuera no se distingue "es privada" de "no existe".
+> - **Cuenta el roster en el que juega hoy**, porque la tarjeta es de la temporada
+>   que está jugando: si está en varios, **todos** tienen que ser públicos —un
+>   veto que se salta entrando por otra rama no es un veto, igual que con la
+>   foto—, y a quien ya no juega en ninguno lo decide el último que tuvo, que es
+>   la membresía que la tarjeta lee. Una membresía sin rama (anterior a
+>   `branch_id`) no tiene categoría que la publique: falla cerrado. La regla vive
+>   pura en `tarjetaEsPublica()` (`utils/rosterVisibility.js`).
+> - **La sigue viendo, con su sesión, quien ve ese roster en su panel**: la liga
+>   (`estructura`) y el equipo que lo tiene o lo tuvo (`roster`), con los mismos
+>   respaldos por `owner_user_id` que `branchTeamOwnerRequired`, y el admin de la
+>   plataforma. Es lo que deja vivo el enlace del nombre de cada jugador en el
+>   panel del roster: quien lo ve ahí es justo quien puede abrirla. A esa persona
+>   la tarjeta le dice que no es pública y **no le ofrece la imagen para
+>   compartir**: la imagen sale de la tarjeta, y si la tarjeta no se ve en
+>   público, su imagen tampoco debe circular. Por eso la respuesta trae
+>   `is_public`, que el frontend lee y no recalcula.
 
 ### Administrarse solo y participar son dos preguntas distintas
 

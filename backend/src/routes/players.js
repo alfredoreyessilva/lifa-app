@@ -3,7 +3,8 @@ import multer from 'multer';
 import * as XLSX from 'xlsx';
 import ExcelJS from 'exceljs';
 import db from '../config/db.js';
-import { authRequired } from '../middleware/auth.js';
+import { authRequired, optionalAuth } from '../middleware/auth.js';
+import { rolesConPermiso } from '../utils/orgRoles.js';
 import {
   teamViewRequired, matchStatsRequired, branchTeamOwnerRequired, branchTeamPhotoRequired,
   matchAttendanceViewRequired, matchAttendanceRequired, branchTeamAttendanceRequired,
@@ -17,7 +18,7 @@ import { MATCH_GRADABLE_SQL, PREDICTION_CORRECT_SQL } from '../utils/scoring.js'
 // México quedaba fechada al día siguiente. No es dinero, pero sí es la
 // trayectoria del jugador — y el día que se corta mal es el mismo.
 import { HOY_MX, fechaDelPartidoMx } from '../utils/sqlDates.js';
-import { visibilidadDeRoster, fotoSePublicaSql } from '../utils/rosterVisibility.js';
+import { visibilidadDeRoster, fotoSePublicaSql, tarjetaEsPublica } from '../utils/rosterVisibility.js';
 import { rosterDelPartidoSql, normalizarPaseDeLista, resumenDeAsistencia } from '../utils/attendance.js';
 
 const router = express.Router();
@@ -853,7 +854,47 @@ router.get('/branches/:branchId/teams/:teamId/attendance', authRequired, branchT
 // nada más. Su historial de equipos no sale. Juntar una carrera en un solo
 // lugar es otra función —la "tarjeta histórica", que el jugador recolectaría
 // en su propia cuenta— y esa no existe ni está diseñada.
-router.get('/:id/card', asyncHandler(async (req, res) => {
+//
+// Y solo es pública si su roster lo es (PD-37, tarjetaEsPublica en
+// utils/rosterVisibility.js). La de un roster privado la sigue viendo, con su
+// sesión, quien ve ese roster en su panel (veElRosterDelJugador, abajo).
+
+// Quien ve el roster de este jugador en su panel: la liga de alguna de sus
+// membresías (`estructura`) o el equipo que lo tiene o lo tuvo (`roster`), con
+// los mismos respaldos por `owner_user_id` que branchTeamOwnerRequired, y el
+// admin de la plataforma. Es la puerta del panel del roster preguntada desde el
+// jugador: quien ve su nombre en ese panel es quien puede abrir su tarjeta.
+async function veElRosterDelJugador(user, playerId) {
+  if (!user) return false;
+  if (user.role === 'admin') return true;
+  const fila = await db.prepare(`
+    SELECT 1
+    FROM player_team_memberships ptm
+    JOIN teams t           ON t.id = ptm.team_id
+    LEFT JOIN branches b   ON b.id = ptm.branch_id
+    LEFT JOIN categories c ON c.id = b.category_id
+    LEFT JOIN leagues l    ON l.id = c.league_id
+    WHERE ptm.player_id = ?
+      AND (
+        t.owner_user_id = ? OR l.owner_user_id = ?
+        OR EXISTS (
+          SELECT 1 FROM organization_members om
+          WHERE om.user_id = ? AND om.status = 'active'
+            AND (
+              (om.organization_id = t.organization_id AND om.role = ANY(?::text[]))
+              OR (om.organization_id = l.organization_id AND om.role = ANY(?::text[]))
+            )
+        )
+      )
+    LIMIT 1
+  `).get(
+    playerId, user.id, user.id, user.id,
+    rolesConPermiso('team', 'roster'), rolesConPermiso('league', 'estructura'),
+  );
+  return Boolean(fila);
+}
+
+router.get('/:id/card', optionalAuth, asyncHandler(async (req, res) => {
   const playerId = Number(req.params.id);
 
   // Solo los campos que la tarjeta pinta, nunca `SELECT *`: en `players` también
@@ -866,18 +907,25 @@ router.get('/:id/card', asyncHandler(async (req, res) => {
   `).get(playerId);
   if (!row) return res.status(404).json({ error: 'Jugador no encontrado' });
 
-  // De todas sus membresías se lee UNA: la activa más reciente, o si ya no le
-  // queda ninguna activa, la última que tuvo. El resto del historial no sale
-  // de la base: lo que el backend no manda no se puede pintar ni compartir.
-  const membresia = await db.prepare(`
+  // Sus membresías, con si el roster de cada una es público: las necesita
+  // tarjetaEsPublica. De aquí la tarjeta PINTA una sola, la primera —la activa
+  // más reciente, o si ya no le queda ninguna activa, la última que tuvo—; el
+  // resto del historial no sale en la respuesta: lo que el backend no manda no
+  // se puede pintar ni compartir. Una membresía sin rama (anterior a
+  // `branch_id`) llega sin categoría ni liga, y la regla la cuenta como privada.
+  const membresias = await db.prepare(`
     SELECT ptm.end_date IS NULL AS activa,
-           t.id AS team_id, t.name AS team_name, t.logo_url AS team_logo_url
+           t.id AS team_id, t.name AS team_name, t.logo_url AS team_logo_url,
+           c.roster_public, l.is_public AS league_is_public
     FROM player_team_memberships ptm
-    JOIN teams t ON t.id = ptm.team_id
+    JOIN teams t           ON t.id = ptm.team_id
+    LEFT JOIN branches b   ON b.id = ptm.branch_id
+    LEFT JOIN categories c ON c.id = b.category_id
+    LEFT JOIN leagues l    ON l.id = c.league_id
     WHERE ptm.player_id = ?
     ORDER BY (ptm.end_date IS NULL) DESC, ptm.start_date DESC, ptm.id DESC
-    LIMIT 1
-  `).get(playerId);
+  `).all(playerId);
+  const [membresia] = membresias;
 
   // Una tarjeta pública existe SOLO para quien ha estado en el roster de algún
   // torneo. Sin este corte, cualquier fila de `players` era consultable
@@ -886,6 +934,15 @@ router.get('/:id/card', asyncHandler(async (req, res) => {
   // menores de edad. Se responde 404 y no 403 a propósito: desde afuera no se
   // debe poder distinguir "existe pero no te lo muestro" de "no existe".
   if (!membresia) return res.status(404).json({ error: 'Jugador no encontrado' });
+
+  // Y en público, solo si su roster de hoy es público (PD-37). Con el mismo 404:
+  // desde afuera, "su roster es privado" tampoco se distingue de "no existe".
+  // Quien ve ese roster en su panel la sigue viendo, y la respuesta le dice que
+  // no es pública para que la pantalla no le ofrezca la imagen para compartir.
+  const esPublica = tarjetaEsPublica(membresias);
+  if (!esPublica && !(await veElRosterDelJugador(req.user, playerId))) {
+    return res.status(404).json({ error: 'Jugador no encontrado' });
+  }
 
   // A quien se le dio de baja de su último roster le queda la tarjeta, pero sin
   // equipo: el equipo del que salió ya no es con quién juega hoy, y ponerlo
@@ -982,6 +1039,9 @@ router.get('/:id/card', asyncHandler(async (req, res) => {
   res.json({
     player,
     team,
+    // Si el público la puede ver. False solo le llega a quien ve el roster en
+    // su panel; el frontend lo lee y no lo recalcula (regla 6).
+    is_public: esPublica,
     stats: {
       gamesPlayed: Number(statsRow.games_played),
       passCompletions: Number(statsRow.pass_completions),

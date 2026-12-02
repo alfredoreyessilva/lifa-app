@@ -39,6 +39,28 @@ export function fotoSePublica(categoria, branchTeam) {
   return branchTeam?.show_photos !== false;
 }
 
+// ¿La tarjeta de este jugador sale en público? (README, "Qué se publica de un
+// roster, y qué no", PD-37.) Antes de esta regla la tarjeta no miraba el
+// roster: la de un jugador de una categoría privada salía igual, y recorriendo
+// ids se armaba el roster de cualquier equipo.
+//
+// `membresias` son TODAS las de la persona, en el orden en que la tarjeta las
+// lee —la activa más reciente primero; si no le queda ninguna activa, la última
+// que tuvo—, cada una con `activa`, el `roster_public` de su categoría y el
+// `league_is_public` de su liga. Cuenta el roster en el que juega hoy, porque la
+// tarjeta es de la temporada que está jugando: si está en varios, TODOS tienen
+// que ser públicos —un veto que se salta entrando por otra rama no es un veto,
+// igual que con la foto—, y si ya no juega en ninguno, lo decide el último.
+//
+// Falla cerrado como las demás: sin membresías, una membresía sin rama (no
+// tiene categoría que la publique) o un campo a medias, no sale.
+export function tarjetaEsPublica(membresias) {
+  if (!Array.isArray(membresias) || membresias.length === 0) return false;
+  const deHoy = membresias.filter((m) => m?.activa === true);
+  const cuentan = deHoy.length > 0 ? deHoy : [membresias[0]];
+  return cuentan.every((m) => rosterEsPublico(m) && m?.league_is_public === true);
+}
+
 // La misma regla, del lado de Postgres, para las consultas que la tienen que
 // aplicar sobre muchas filas (hoy: la foto de la tarjeta del jugador). Se
 // generan los alias en vez de escribir la expresión a mano en cada consulta:

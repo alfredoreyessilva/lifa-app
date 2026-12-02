@@ -6,6 +6,8 @@
 //
 // Quién lo ve lo decide el backend (`preview: true` en la respuesta), no esta
 // pantalla: el admin de la plataforma no trae en su sesión las ligas que revisa.
+// Lo usa también la tarjeta de un jugador de un roster privado (`is_public:
+// false`), que solo ve quien tiene ese roster en su panel (PD-37).
 // Va en el azul informativo de los paneles y no en amarillo: es un mensaje de la
 // herramienta, no parte de la página que verá el público.
 export default function PreviewBanner({ children }) {

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '../api/client.js';
+import { useAuth } from '../context/AuthContext.jsx';
 import Loading from '../components/Loading.jsx';
 import PlayerShareButton from '../components/PlayerShareButton.jsx';
+import PreviewBanner from '../components/PreviewBanner.jsx';
 
 // Traduce las claves de "stats" (camelCase, del backend) a lo que se ve en
 // pantalla. Solo se muestra un bloque si al menos una de sus stats tiene
@@ -58,14 +60,17 @@ function groupHasData(stats, group) {
 
 export default function PlayerCardPage() {
   const { playerId } = useParams();
+  const { token } = useAuth();
   const [card, setCard] = useState(null);
   const [error, setError] = useState('');
 
+  // Con la sesión: la tarjeta de un roster privado solo existe para quien ve
+  // ese roster en su panel (PD-37); a los demás les responde 404.
   useEffect(() => {
     setCard(null);
     setError('');
-    api.getPlayerCard(playerId).then(setCard).catch((e) => setError(e.message));
-  }, [playerId]);
+    api.getPlayerCard(playerId, token).then(setCard).catch((e) => setError(e.message));
+  }, [playerId, token]);
 
   useEffect(() => {
     if (card) document.title = `${card.player.first_name} ${card.player.last_name} · CFBAMX`;
@@ -91,9 +96,22 @@ export default function PlayerCardPage() {
   // temporada, no de una carrera (regla 7 de CLAUDE.md).
   const { player, team, stats, predictions, pools } = card;
   const visibleGroups = STAT_GROUPS.filter((g) => groupHasData(stats, g));
+  // Lo decide el backend (`is_public`), no esta pantalla. Si el público no la ve,
+  // su imagen tampoco debe circular: no se ofrece. Se pregunta por `false` y no
+  // por `true` para el rato del despliegue: Vercel publica antes que Render, y
+  // un backend anterior a PD-37 no manda el campo —ni esconde nada—; sin esto,
+  // toda tarjeta pública diría "no es pública" mientras Render termina.
+  const esPublica = card.is_public !== false;
 
   return (
     <div className="container player-card-page">
+      {!esPublica && (
+        <PreviewBanner>
+          Esta tarjeta no es pública: la ves porque este roster está en tu panel. El público no la ve
+          mientras la categoría no publique su roster o la liga no esté publicada, y por eso no tiene
+          imagen para compartir.
+        </PreviewBanner>
+      )}
       <div className="player-hero">
         <div className="player-photo">
           {player.photo_url
@@ -112,9 +130,11 @@ export default function PlayerCardPage() {
               <span>{team.name}</span>
             </div>
           )}
-          <div style={{ marginTop: 10 }}>
-            <PlayerShareButton player={player} team={team} stats={stats} />
-          </div>
+          {esPublica && (
+            <div style={{ marginTop: 10 }}>
+              <PlayerShareButton player={player} team={team} stats={stats} />
+            </div>
+          )}
         </div>
       </div>
 

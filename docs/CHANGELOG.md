@@ -15,6 +15,50 @@ entradas traen el post-mortem del bug que las provocó.
 
 ### Cambios
 
+- **La tarjeta de un jugador sale en público solo si su roster lo es (2026-12-02,
+  cierra PD-37).** Era P0 desde el 2026-10-17: `GET /players/:id/card` contestaba a
+  cualquiera que hubiera estado en el roster de un torneo, sin mirar si la categoría
+  publica su roster ni si la liga está publicada. Un jugador de un roster privado
+  —como nacen todas las categorías, y como se recomienda dejar una de menores—
+  tenía su tarjeta pública con nombre, número, posición y equipo, y como los ids
+  son consecutivos, recorrerlos armaba el roster de cualquier equipo. La foto ya
+  respetaba el interruptor; el resto no. El censo de solo lectura de ese día,
+  autorizado por Alfredo, encontró en producción 3 filas de `players` y una sola
+  tarjeta pública: la de un jugador de ONEFA, mayor de edad, de un roster privado.
+
+  Las tres decisiones, de Alfredo con las recomendaciones de esa revisión (README,
+  "Qué se publica de un roster, y qué no"): en público, 404 —el mismo de un jugador
+  que no existe— si su roster de hoy no es público; cuenta el roster en el que
+  juega hoy, todos si son varios, y si ya no juega en ninguno, el último que tuvo
+  (`tarjetaEsPublica`, `utils/rosterVisibility.js`); y la sigue viendo, con su
+  sesión, quien ve ese roster en su panel —la liga con `estructura`, el equipo que
+  lo tiene o lo tuvo con `roster`, sus dueños por `owner_user_id` y el admin de la
+  plataforma—. A esa persona la tarjeta le avisa que no es pública y no le ofrece
+  la imagen para compartir: la respuesta trae `is_public`, y la pantalla pregunta
+  por `false` para que, mientras Render termina de desplegar, una tarjeta pública
+  no diga lo contrario. El enlace del nombre en el panel del roster se queda: quien
+  lo ve ahí es quien puede abrirla.
+
+  **Verificado:** 4 pruebas unitarias nuevas de la regla (452 en el backend, 439 en
+  el frontend). `invites-roles.e2e.mjs` contra `desarrollo-local`, con 408 ok y 0
+  fallas, 28 de ellas en su sección nueva (21b): con la liga sin publicar, 404 sin
+  sesión, para un aficionado, el visor y el tesorero de la liga y el editor de
+  roster de otro equipo; la ven el dueño y el administrador de la liga, el admin de
+  la plataforma y el dueño de su equipo, con `is_public: false` y sin CURP ni fecha
+  de nacimiento; publicada, la ve cualquiera; con la categoría sin roster público
+  vuelve al 404; un jugador de una rama privada no sale aunque la liga se publique;
+  y dado de baja conserva la tarjeta sin equipo, porque su último roster era
+  público. En el navegador, con la tarjeta simulada y lo demás de la API pública en
+  solo lectura: la pública con «Generar imagen» y sin aviso; la privada vista con
+  sesión, con el aviso y sin el botón, y la petición lleva la sesión; la que no
+  existe, «No encontramos este jugador»; y una respuesta sin el campo nuevo, como
+  antes. A 1366 y 360 px, sin desplazamiento de lado.
+
+  **De paso, en esa revisión de los P0:** PD-38 sigue igual (producción contestó
+  503 a recuperar la contraseña de un correo sin cuenta, antes de buscarla) y PD-03
+  también (14 de las últimas 20 corridas del cron tardaron de 31 a 58 s); y el cron
+  pasa ya cada 9 a 12 horas, no cada 4, anotado en PD-02.
+
 - **«¿Quién gana?» y el premio se cierran a la hora del partido, como el backend
   (2026-12-02).** Salió al revisar los premios por acertar, y Alfredo pidió
   corregirlo. La pantalla decidía si se votaba preguntando "¿está programado?", y
