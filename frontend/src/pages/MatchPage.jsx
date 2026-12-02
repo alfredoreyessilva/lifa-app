@@ -14,7 +14,7 @@ import MatchVenue, { esLink } from '../components/MatchVenue.jsx';
 import MatchWeek from '../components/MatchWeek.jsx';
 import MatchTeamCard from '../components/MatchTeamCard.jsx';
 import { IconoBoleto, IconoCompartir, IconoEditar, IconoEstadisticas, IconoVer } from '../components/MatchIcons.jsx';
-import { getMatchStatus } from '../utils/matchStatus.js';
+import { getMatchStatus, votacionAbierta } from '../utils/matchStatus.js';
 import { getMatchParts, plataformaDe, sedeDelPartido } from '../utils/matchDisplay.js';
 import { shareLink } from '../utils/share.js';
 import { useTeamPaint } from '../utils/useTeamPaint.js';
@@ -171,6 +171,9 @@ export default function MatchPage() {
   const isFinished  = status === 'finished';
   const isLive      = status === 'live';
   const isScheduled = status === 'scheduled';
+  // "¿Quién gana?" y el premio siguen el candado del voto, no el estado: un
+  // partido programado cuya hora ya pasó ya no se vota (utils/matchStatus.js).
+  const seVota      = votacionAbierta(match);
   const hotelUrl    = buildHotelSearchUrl(match);
 
   // Lo que quien mira puede hacer en la liga de este partido. `leagues` trae
@@ -322,8 +325,8 @@ export default function MatchPage() {
 
           <div className="mp-grid">
             <div className="mp-main">
-              <MatchPoll match={match} abierta={isScheduled} />
-              <MatchPrizes matchId={match.id} abierta={isScheduled} />
+              <MatchPoll match={match} abierta={seVota} />
+              <MatchPrizes matchId={match.id} abierta={seVota} terminado={isFinished} />
               <MatchCompare match={match} contexto={contexto} terminado={isFinished} />
             </div>
 

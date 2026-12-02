@@ -1340,10 +1340,22 @@ el botón de ver dice "Ver repetición", "Cómo llegan" pasa a "Cómo llegaron" 
 resultado se ve hasta después de votar, para que no empuje el voto de nadie; ya
 cerrada la votación no hay voto que empujar.
 
+**Cuándo se cierra la votación lo dice el candado del backend, no el estado del
+partido** (`votacionAbierta`, `utils/matchStatus.js`, copia de
+`MATCH_VOTING_CLOSED_SQL`): en cuanto pasa su hora, o cuando lo marcan En vivo o
+Finalizado. Hasta el 2026-12-02 la pantalla preguntaba "¿está programado?", y en
+una categoría sin estado automático un partido sigue programado después de su
+hora hasta que alguien lo marca: la página y la tarjeta del calendario ofrecían
+votar, y el premio decía "si aciertas", cuando el backend ya no aceptaba el voto.
+La portada sí sigue el estado: ahí se queda la hora hasta que lo marquen.
+
 Si una tienda le puso premio al partido, va justo debajo de "¿Quién gana?"
-(`MatchPrizes.jsx`): "🎁 Premio para quien acierte", y "para quien acertó" ya
-cerrada la votación. Sin premio no hay nada, ni un lugar vacío (ver "Premios por
-acertar").
+(`MatchPrizes.jsx`), y dice en qué momento va: "🎁 Premio para quien acierte"
+mientras se vota; ya cerrada la votación, el mismo título con "La votación ya
+cerró. A quien acierte le llega con su aviso del resultado"; y "para quien
+acertó" cuando el partido terminó. El de en medio existe para no decir "quien
+acertó lo recibió" de un partido que se está jugando. Sin premio no hay nada, ni
+un lugar vacío (ver "Premios por acertar").
 
 Hay **un solo botón amarillo**, el primero de la portada. Antes lo eran todos, y
 un botón amarillo entre doce no dice nada. Los demás van de contorno, y los
@@ -4931,8 +4943,9 @@ distinta y ninguna sería "el ranking".
 
 ### Frontend
 
-- `PredictionWidget.jsx` — en `MatchCard` (cada tarjeta del calendario). Si ya
-  votaste enseña el porcentaje en vez de los botones.
+- `PredictionWidget.jsx` — en `MatchCard` (cada tarjeta del calendario), mientras
+  se puede votar (`votacionAbierta`, el mismo candado del backend; ver "La página
+  de un partido"). Si ya votaste enseña el porcentaje en vez de los botones.
 - `MatchPoll.jsx` — los mismos votos (`usePrediction`) en la página del partido,
   con espacio para enseñarlos. Ver "La página de un partido".
 - `CalendarRanking.jsx` y `PoolRanking.jsx` — dentro de `CalendarViewer`. El
@@ -5058,7 +5071,10 @@ las anteriores a la verificación sí.
 
 - **En la página del partido**, debajo de "¿Quién gana?": "🎁 Premio para quien
   acierte", con el producto, el descuento y la tienda, que lleva a su vitrina. Ya
-  cerrada la votación dice "para quien acertó". **Solo aparece si hay premio**: no
+  cerrada la votación —con el mismo candado del backend, no con el estado del
+  partido— avisa que cerró, y cuando el partido terminó dice "para quien acertó"
+  (los tres textos salen de `textosDelPremioEnElPartido`, `utils/premios.js`; ver
+  "La página de un partido"). **Solo aparece si hay premio**: no
   hay un lugar vacío esperando patrocinador, que es lo que haría que se leyera
   como anuncio (la misma razón por la que "oportunidades para el club" no se
   construye sin oferta real, ver "Cuotas del club"). No va en las tarjetas del

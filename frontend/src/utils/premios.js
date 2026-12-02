@@ -66,6 +66,31 @@ export function textoDeVigencia(dias) {
   return `Vale ${pluralize(dias, 'día')} después del partido`;
 }
 
+// Lo que dice la página del partido arriba y abajo de sus premios, en sus tres
+// momentos: mientras se puede votar; ya cerrada la votación, mientras se juega o
+// mientras nadie lo marca como terminado; y ya terminado. El de en medio existe
+// porque "quien acertó lo recibió" en un partido que se está jugando promete
+// algo que todavía no pasa.
+export function textosDelPremioEnElPartido({ abierta, terminado, varios = false }) {
+  const premio = varios ? 'Premios' : 'Premio';
+  if (abierta) {
+    return {
+      titulo: `${premio} para quien acierte`,
+      nota: 'Si aciertas, te llega con tu aviso del resultado, con un código para cobrarlo en la tienda.',
+    };
+  }
+  if (!terminado) {
+    return {
+      titulo: `${premio} para quien acierte`,
+      nota: 'La votación ya cerró. A quien acierte le llega con su aviso del resultado, con un código para cobrarlo en la tienda.',
+    };
+  }
+  return {
+    titulo: `${premio} para quien acertó`,
+    nota: 'Quien acertó lo recibió con su aviso del resultado, con un código para cobrarlo en la tienda.',
+  };
+}
+
 // Cómo está el premio de quien lo ganó: lo que dice la tarjeta del aviso y "Mis
 // premios". `tone` es el de `Status` (on, off, bad).
 export function estadoDelGanador(premio, ahora = new Date()) {

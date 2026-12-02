@@ -12,8 +12,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  getMatchStatus, isMatchPast, isMatchLiveOrPast, partidoProximo, partidoSiguiente,
+  getMatchStatus, isMatchPast, isMatchLiveOrPast, partidoProximo, partidoSiguiente, votacionAbierta,
 } from '../../src/utils/matchStatus.js';
+// El candado del voto en el backend: puro, sin npm, en el mismo repositorio.
+import { MATCH_VOTING_CLOSED_SQL } from '../../../backend/src/utils/scoring.js';
 
 const HORA = 3600000;
 
@@ -173,4 +175,44 @@ test('partidoSiguiente respeta el reloj que le pasan, como getMatchStatus', () =
   assert.equal(partidoSiguiente([hoy], ahora), hoy);
   assert.equal(partidoSiguiente([hoy], Date.parse('2026-11-07T19:00:00.000Z')), hoy);
   assert.equal(partidoSiguiente([hoy], Date.parse('2026-11-08T12:00:00.000Z')), null);
+});
+
+// ── Si todavía se vota: el candado del backend ────────────────────────────
+
+test('votacionAbierta: programado y antes de su hora se vota; en cuanto pasa la hora, ya no', () => {
+  const ahora = Date.parse('2026-12-05T18:00:00.000Z');
+  const conHora = (iso, extra = {}) => ({ match_date: iso, status: 'scheduled', ...extra });
+  assert.equal(votacionAbierta(conHora('2026-12-05T18:00:01.000Z'), ahora), true);
+  assert.equal(votacionAbierta(conHora('2026-12-05T18:00:00.000Z'), ahora), false, 'a la hora exacta ya cerró, como el <= del SQL');
+  assert.equal(votacionAbierta(conHora('2026-12-05T17:00:00.000Z'), ahora), false);
+});
+
+test('votacionAbierta: sin estado automático el partido sigue programado después de su hora, y aun así ya no se vota', () => {
+  const empezado = partido(-1, { auto_status_enabled: false });
+  assert.equal(getMatchStatus(empezado), 'scheduled', 'la pantalla lo sigue llamando programado');
+  assert.equal(votacionAbierta(empezado), false, 'pero el backend ya no acepta el voto');
+  const deHaceSemanas = partido(-500, { auto_status_enabled: false });
+  assert.equal(votacionAbierta(deHaceSemanas), false);
+});
+
+test('votacionAbierta: En vivo o Finalizado a mano cierra, aunque falte para su hora', () => {
+  assert.equal(votacionAbierta(partido(5, { status: 'live' })), false);
+  assert.equal(votacionAbierta(partido(5, { status: 'finished' })), false);
+  assert.equal(votacionAbierta(partido(5)), true);
+});
+
+test('votacionAbierta: con fecha por definir se vota hasta que lo marquen', () => {
+  assert.equal(votacionAbierta({ match_date: null, status: 'scheduled' }), true);
+  assert.equal(votacionAbierta({ match_date: null, status: 'live' }), false);
+  assert.equal(votacionAbierta({ match_date: null, status: 'finished' }), false);
+});
+
+test('votacionAbierta copia el candado del backend: si el SQL cambia, esta prueba lo dice', () => {
+  // MATCH_VOTING_CLOSED_SQL es el que de verdad rechaza un voto y decide hasta
+  // cuándo se pone o se retira un premio. La pantalla repite sus dos
+  // condiciones; si una cambia allá, aquí hay que cambiarla también.
+  assert.match(MATCH_VOTING_CLOSED_SQL, /m\.match_date::timestamptz <= NOW\(\)/);
+  assert.match(MATCH_VOTING_CLOSED_SQL, /m\.status IN \('live', 'finished'\)/);
+  assert.match(MATCH_VOTING_CLOSED_SQL, /COALESCE\(m\.match_date::timestamptz <= NOW\(\), FALSE\)/,
+    'sin fecha, la hora no cierra nada: solo el estado');
 });

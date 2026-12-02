@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { getMatchStatus } from '../utils/matchStatus.js';
+import { getMatchStatus, votacionAbierta } from '../utils/matchStatus.js';
 import {
   centroDelPartido, fechaCorta, getMatchParts, rondaDelPartido, sedeDelPartido,
 } from '../utils/matchDisplay.js';
@@ -124,7 +124,8 @@ export default function MatchCard({ match, isNext = false, onAbrir, footer }) {
         )}
       </Link>
 
-      {status === 'scheduled' && (
+      {/* El candado del voto, no el estado: uno programado cuya hora ya pasó ya no se vota. */}
+      {votacionAbierta(match) && (
         <PredictionWidget matchId={match.id} homeTeam={match.home_team} awayTeam={match.away_team} weekLabel={match.week_label} />
       )}
 

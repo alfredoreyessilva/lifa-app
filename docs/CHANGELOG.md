@@ -15,6 +15,33 @@ entradas traen el post-mortem del bug que las provocó.
 
 ### Cambios
 
+- **«¿Quién gana?» y el premio se cierran a la hora del partido, como el backend
+  (2026-12-02).** Salió al revisar los premios por acertar, y Alfredo pidió
+  corregirlo. La pantalla decidía si se votaba preguntando "¿está programado?", y
+  el backend con su candado, `MATCH_VOTING_CLOSED_SQL`: ya pasó su hora, o lo
+  marcaron En vivo o Finalizado. En una categoría sin estado automático un partido
+  sigue programado después de su hora hasta que alguien lo marca, y en ese rato la
+  tarjeta del calendario y la página del partido ofrecían votar —el voto rebotaba
+  con "Ya no se puede votar, el partido ya empezó"— y el premio decía "Si aciertas,
+  te llega…" de una votación ya cerrada. Ahora las dos preguntan a
+  `votacionAbierta` (`utils/matchStatus.js`), copia del candado, y una prueba
+  compara su texto con el SQL del backend para que no se separen. El premio dice
+  además su momento de en medio: con la votación cerrada y el partido sin
+  terminar, "La votación ya cerró. A quien acierte le llega…", porque al corregir
+  lo primero ese rato habría pasado a decir "Quien acertó lo recibió" de un partido
+  que se está jugando —que es lo que ya decía en vivo—.
+
+  **Verificado:** 6 pruebas nuevas (439 en el frontend, 448 en el backend, todas
+  verdes), y con la regla vieja dos de ellas fallan. En el navegador, contra la API
+  pública de producción en solo lectura, con la final de ONEFA (partido 943)
+  simulada en cuatro momentos y un premio de mentira: antes de su hora, "¿Quién
+  gana?" con sus tres botones y "Si aciertas"; programado una hora después de su
+  hora sin estado automático, "Así votó la afición" sin botones y "La votación ya
+  cerró"; en vivo, lo mismo; terminado, "para quien acertó". La tarjeta del
+  calendario enseña el voto antes de la hora y ya no después. Sin backend propio
+  y sin escrituras: la página solo intentó la revisión de avisos de siempre, que se
+  bloqueó.
+
 - **La imagen del ranking de predicciones, sobre la cancha de pie de la tabla
   (2026-12-02).** Lo pidió Alfredo: la imagen del ranking seguía con el estilo anterior
   —el fondo verde claro con rayas y una caja con la lista— y tenía que verse con

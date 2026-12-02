@@ -3,7 +3,9 @@ import { Link } from 'react-router-dom';
 import { api } from '../api/client.js';
 import { imagenAjustada } from '../utils/imagenes.js';
 import { initials } from '../utils/matchDisplay.js';
-import { cifraDelPremio, preciosDelPremio, textoDeVigencia } from '../utils/premios.js';
+import {
+  cifraDelPremio, preciosDelPremio, textoDeVigencia, textosDelPremioEnElPartido,
+} from '../utils/premios.js';
 import { IconoPremio } from './MatchIcons.jsx';
 
 // El premio de una tienda para quien acierte este partido (README, "Premios por
@@ -13,9 +15,10 @@ import { IconoPremio } from './MatchIcons.jsx';
 // filtra al leer (tienda publicada y verificada, premio no retirado). Con el
 // interruptor apagado la lista llega vacía.
 //
-// `abierta` es la misma de MatchPoll: mientras se puede votar, "para quien
-// acierte"; después, "para quien acertó".
-export default function MatchPrizes({ matchId, abierta }) {
+// `abierta` es la misma de MatchPoll, el candado del voto (votacionAbierta, en
+// utils/matchStatus.js), y `terminado` es "Finalizado" en la pantalla. Con las
+// dos dice en qué momento va el premio (textosDelPremioEnElPartido).
+export default function MatchPrizes({ matchId, abierta, terminado }) {
   const [prizes, setPrizes] = useState(null);
 
   useEffect(() => {
@@ -29,21 +32,17 @@ export default function MatchPrizes({ matchId, abierta }) {
 
   if (!prizes || prizes.length === 0) return null;
 
-  const varios = prizes.length > 1;
+  const { titulo, nota } = textosDelPremioEnElPartido({ abierta, terminado, varios: prizes.length > 1 });
   return (
     <section className="mp-sec mp-prizes" aria-labelledby="mp-prizes-title">
       <h2 className="mp-title mp-prizes-title" id="mp-prizes-title">
         <IconoPremio />
-        <span>{varios ? 'Premios' : 'Premio'} para quien {abierta ? 'acierte' : 'acertó'}</span>
+        <span>{titulo}</span>
       </h2>
       <ul className="mp-prize-list">
         {prizes.map((prize) => <PrizeCard key={prize.id} prize={prize} />)}
       </ul>
-      <p className="mp-note">
-        {abierta
-          ? 'Si aciertas, te llega con tu aviso del resultado, con un código para cobrarlo en la tienda.'
-          : 'Quien acertó lo recibió con su aviso del resultado, con un código para cobrarlo en la tienda.'}
-      </p>
+      <p className="mp-note">{nota}</p>
     </section>
   );
 }

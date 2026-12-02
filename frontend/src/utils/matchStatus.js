@@ -43,6 +43,23 @@ export function getMatchStatus(match, now = Date.now()) {
   return 'finished';                        // ya pasó la ventana automática
 }
 
+// Si este partido todavía se puede votar. Es el candado del backend,
+// MATCH_VOTING_CLOSED_SQL (backend/src/utils/scoring.js), que también decide
+// hasta cuándo una tienda pone o retira un premio: se cierra en cuanto pasa su
+// hora, o cuando lo marcan En vivo o Finalizado. Uno con fecha por definir sigue
+// abierto hasta que lo marquen.
+//
+// No es lo mismo que "programado". En una categoría sin estado automático un
+// partido se queda programado después de su hora, hasta que alguien lo marca,
+// y mientras tanto la tarjeta y la página ofrecían votar —y prometían el premio
+// "si aciertas"— cuando el backend ya no aceptaba el voto. La prueba compara
+// esta regla con el SQL, para que no se separen.
+export function votacionAbierta(match, now = Date.now()) {
+  if (match.status === 'live' || match.status === 'finished') return false;
+  if (!match.match_date) return true;
+  return new Date(match.match_date).getTime() > now;
+}
+
 // El primero que falta por jugarse. Uno programado con fecha pasada no cuenta: en
 // una categoría sin estado automático se queda así para siempre, y "Próximo"
 // saldría en un partido de hace semanas.

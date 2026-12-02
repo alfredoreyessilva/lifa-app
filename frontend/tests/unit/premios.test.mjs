@@ -30,6 +30,7 @@ import {
   textoDeCanjes,
   textoDelPremio,
   textoDeVigencia,
+  textosDelPremioEnElPartido,
   totalesDePremios,
   tramosDeMisPremios,
   tramosDelPanel,
@@ -232,4 +233,25 @@ test('lo que la tienda ve al revisar un código', () => {
 test('el partido de un premio en una línea', () => {
   assert.equal(partidoDelPremio({ home_team: 'HALCONES', away_team: 'TIGRES' }), 'HALCONES vs TIGRES');
   assert.equal(partidoDelPremio(null), '');
+});
+
+test('la página del partido dice el premio en sus tres momentos, y nunca «lo recibió» mientras se juega', () => {
+  const abierta = textosDelPremioEnElPartido({ abierta: true, terminado: false });
+  assert.equal(abierta.titulo, 'Premio para quien acierte');
+  assert.match(abierta.nota, /^Si aciertas/);
+
+  // Ya no se vota, pero el partido no ha terminado: se está jugando, o pasó su
+  // hora y nadie lo ha marcado. Antes de este caso decía «Si aciertas» —y el
+  // voto ya no entraba— o «Quien acertó lo recibió» —y nadie había recibido nada.
+  const cerrada = textosDelPremioEnElPartido({ abierta: false, terminado: false });
+  assert.equal(cerrada.titulo, 'Premio para quien acierte');
+  assert.match(cerrada.nota, /^La votación ya cerró/);
+  assert.doesNotMatch(cerrada.nota, /Si aciertas|recibió/);
+
+  const terminado = textosDelPremioEnElPartido({ abierta: false, terminado: true });
+  assert.equal(terminado.titulo, 'Premio para quien acertó');
+  assert.match(terminado.nota, /^Quien acertó lo recibió/);
+
+  assert.equal(textosDelPremioEnElPartido({ abierta: true, terminado: false, varios: true }).titulo, 'Premios para quien acierte');
+  assert.equal(textosDelPremioEnElPartido({ abierta: false, terminado: true, varios: true }).titulo, 'Premios para quien acertó');
 });
