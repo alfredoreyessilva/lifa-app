@@ -46,8 +46,20 @@ entradas traen el post-mortem del bug que las provocó.
   control negativo que sí encuentra un solo píxel cambiado. En una corrida el bracket de
   la Nacional difirió solo en el logo de ONEFA recién decodificado; en cuatro corridas
   más salió idéntico, también sin el logo. 881 unitarias (448 + 433). Lo que encontró
-  verla está en el README ("La imagen del ranking"). **Sin desplegar**; sin probar en un
-  teléfono real ni en Safari.
+  verla está en el README ("La imagen del ranking").
+
+  En producción desde el 2026-12-02 (`d407a39`):
+  - CI verde.
+  - Vercel: el JS publicado trae los textos nuevos ("2 pts por acierto en fase final",
+    "Quiniela «", PREDICCIONES, FASE FINAL) y ya no el de la imagen vieja, y la hoja se
+    llama igual que la de la compilación revisada. Sin cambios en el backend.
+  - En el sitio público, en un navegador limpio y solo con lecturas: la imagen del ranking
+    de ONEFA en sus dos formatos, en el torneo ("ONEFA / LIGA MAYOR 2026") y en el
+    calendario por categoría (sin año), con "Top 10 de 38 participantes" y el primer
+    renglón 1 · CARMEN ARIAS · 110/145 · 10 · 76 · 120, y la ventana en 360 px sin
+    deslizarse de lado; sin errores ni escrituras. La imagen de la tabla de la Nacional y
+    la del bracket se siguen generando.
+  - Sin probar en un teléfono real ni en Safari.
 
 - **Un mensaje de CFBAMX a una persona, para el premio de quien ganó el ranking de
   predicciones de ONEFA 2026; construido y en producción el 2026-12-01.**
