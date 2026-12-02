@@ -1001,8 +1001,9 @@ lifa-app/
         matchShareCard.js     "Generar imagen" de un partido: su portada, dibujada
                               en canvas (ver "La imagen para compartir")
         shareCardField.js     La cancha de noche: la acostada de la imagen de un
-                              partido, la de pie de la tabla y del bracket, y lo
-                              que comparten: end zones, cascos y letra
+                              partido, la de pie de la tabla, del ranking y del
+                              bracket, y lo que comparten: end zones, cascos,
+                              letra y la tabla que va sobre la cancha
         offlineQueue.js       La REGLA de la cola sin señal: qué se fusiona,
                               cuándo se reintenta, qué se enseña. Pura — la
                               cubre el CI (ver "Capturar sin señal")
@@ -4239,6 +4240,9 @@ frontend/src/utils/
                                       imagen. PURO: lo comparten la tabla y la imagen.
   standingsShareCard.js               El dibujo de la imagen (canvas 2D, en el navegador):
                                       una cancha de pie, con piezas de shareCardField.js.
+  shareCardField.js                   La cancha de pie y la tabla que va sobre ella: cómo
+                                      se acomodan cifras, nombres y columnas, y su
+                                      geometría. La comparten la tabla y el ranking.
   bracketFormat.js                    Qué va en cada lado del espejo y cómo se escribe
                                       cada cruce. PURO: lo comparten la página y la imagen.
   bracketShareCard.js                 El dibujo de la imagen del bracket: un bracket
@@ -4401,7 +4405,8 @@ protagonismo a las cifras y le quitaba neutralidad al medio.
   la línea de gol, las etiquetas de las columnas. Abajo, la fecha de corte, la marca
   y la leyenda.
 - **La cancha llena la imagen, y el alto del renglón sale de cuántos equipos hay**
-  (`geometria()`, con sus pruebas): de 54 px con los 19 de la Nacional a 170 con 6, en
+  (`geometriaDeTabla()`, en `shareCardField.js`, con sus pruebas): de 54 px con los 19
+  de la Nacional a 170 con 6, en
   publicación. Un renglón no pasa de 170 px en publicación ni de 230 en historia,
   porque el ancho es el mismo en los dos formatos y más alto ya no lleva letra más
   grande sino aire; lo que sobra lo reparten las dos end zones. La excepción son las
@@ -4461,6 +4466,11 @@ protagonismo a las cifras y le quitaba neutralidad al medio.
 - Cómo se escribe cada cifra (`.750`, `3-1-1`, `+12`) salió de
   `StandingsTable.jsx` a `utils/standingsFormat.js`, para que la tabla y la
   imagen no puedan decir cosas distintas.
+- **La imagen del ranking de predicciones es esta misma tabla** desde el
+  2026-12-02. Cómo se acomodan las cifras, los nombres y las columnas, y el alto de
+  cada renglón, salieron de `standingsShareCard.js` a `shareCardField.js` ("La tabla
+  sobre la cancha"), y las dos imágenes los usan: lo que cambie ahí cambia en las dos.
+  Ver "La imagen del ranking", en "Predicciones y quinielas".
 
 Lo que encontró verla en el navegador con las tablas reales de producción, y no
 veía ninguna prueba:
@@ -4487,10 +4497,6 @@ veía ninguna prueba:
   tabla. Si se agrega, va aparte: el primer lugar no siempre es el campeón.
 - **Todas las tablas de un nivel en una sola imagen** (los tres grupos de ONEFA
   juntos).
-- **La imagen del ranking de predicciones** sigue con la pieza anterior, la cancha
-  clara con panel. Se dejó afuera porque no se pidió; cuando se haga, la cancha ya
-  está en `utils/shareCardField.js`. La del bracket se pasó el 2026-11-05: ver "La
-  imagen del bracket".
 - El botón **Compartir** no se ejercitó en Playwright, porque abre el panel
   nativo del sistema. Es el mismo código que el del ranking, que ya está en
   producción.
@@ -4802,8 +4808,9 @@ La fracción **no se cambió a `101/129`**, aunque fue lo primero que se pidió:
 
 Lo que se hizo fue decirlo en la misma fila: `99/129 aciertos · 2 en fase final ·
 77%`. Quien no tiene aciertos en fase final conserva la fila de siempre. La frase
-sale de `utils/rankingFormat.js`, la misma en la pestaña Ranking, en la quiniela y
-en la imagen para compartir.
+sale de `utils/rankingFormat.js`, la misma en la pestaña Ranking y en la quiniela;
+la imagen para compartir dice lo mismo en columnas, desde el mismo archivo (ver "La
+imagen del ranking", abajo).
 
 El número lo cuenta el **backend** (`correctFinalPhase`, en los dos rankings) con
 la misma pregunta que reparte los 2 puntos, `MATCH_IS_ELIMINATION_SQL`. Restar
@@ -4811,9 +4818,79 @@ puntos menos aciertos en la pantalla da lo mismo hoy, pero sería otra copia de 
 regla de puntos: el día que una final valga 3, la fila diría "2 en fase final" por
 un solo acierto.
 
-En celular el detalle baja a su propio renglón, debajo del nombre, como en la
-imagen. Al lado del nombre le quedaba una columna de 50 px, y a 360 de ancho la
-frase larga salía en seis líneas.
+En celular el detalle baja a su propio renglón, debajo del nombre. Al lado del
+nombre le quedaba una columna de 50 px, y a 360 de ancho la frase larga salía en
+seis líneas.
+
+### La imagen del ranking (2026-12-02)
+
+La pestaña Ranking y la quiniela tienen su botón **Generar imagen**: el Top 10 de lo
+que se está viendo, en publicación (1080×1350) y en historia (1080×1920), dibujado en
+el navegador con canvas 2D (`utils/rankingShareCard.js`). No toca el backend: dibuja
+la misma respuesta que pinta la pestaña, sin recalcular nada.
+
+Hasta el 2026-12-02 era la pieza anterior: el fondo verde claro con rayas, el torneo
+como título y una caja redondeada con la lista. Alfredo pidió que se viera con
+coherencia a como quedó la imagen de la tabla de posiciones, y ahora **es la misma
+cancha de pie** (ver "La imagen para compartir", en "Tabla de posiciones"): las dos
+end zones de color fijo, cada persona una franja de pasto, una línea de yarda entre
+una y otra, el lugar pintado sobre el pasto, las etiquetas de las columnas pegadas a
+la línea de gol, la columna que ordena con su franja amarilla, y abajo la fecha de
+corte, la marca y la leyenda.
+
+- **Es la misma tabla, no una parecida.** Cómo se acomodan las cifras y los nombres,
+  en cuántas líneas va un nombre, dónde cae cada columna y el alto de cada renglón
+  salieron de `standingsShareCard.js` a `shareCardField.js` ("La tabla sobre la
+  cancha": `geometriaDeTabla()`, `acomodarTabla()` y las piezas que pintan), y las dos
+  imágenes los usan. La de la tabla salió igual píxel por píxel después de mudarlos.
+- **La frase de la fila va en columnas.** En pantalla una fila dice `110/145 aciertos ·
+  10 en fase final · 76%`; la imagen lo dice como la tabla: ACIERTOS (`110/145`), FASE
+  FINAL (`10`), % (`76`) y PTS (`120`), resaltado porque es lo que ordena. Las cifras
+  quedan unas sobre otras y la cuenta se ve sola: 110 aciertos más los 10 de fase final
+  son 120 puntos. Las columnas y las celdas salen de `utils/rankingFormat.js`, el
+  archivo de la frase, con sus pruebas; la fracción sigue siendo aciertos sobre
+  calificadas, nunca puntos ("La fila dice aciertos").
+- **"Fase final" solo si alguien de la imagen acertó ahí**, como la E de la tabla de
+  posiciones: en la temporada regular sería una columna de ceros.
+- **"Predicciones" solo si alguien de la imagen no tiene nada calificado.** Su fila en
+  pantalla dice "12 predicciones · sin calificar", y es lo único que lo distingue de los
+  demás que van en cero: es lo que decide su lugar. Sin esa columna, al arrancar una
+  temporada la imagen enseñaba tres primeros y tres cuartos lugares con las mismas
+  cifras, sin decir por qué. Sus aciertos y su porcentaje van con "—": no acertó cero,
+  todavía no se sabe.
+- **El primer lugar se escribe igual que el décimo.** La pieza anterior pintaba de
+  amarillo el podio; CFBAMX es un medio, y la tabla de posiciones tampoco trata distinto
+  al líder. El lugar viene del backend, y un empate exacto comparte número.
+- **Los nombres van en mayúsculas**, como los equipos de la tabla. Cada quien escribe el
+  suyo como quiere, y en una misma imagen "Alfredo Reyes" junto a "CARMEN ARIAS" se ve
+  como un error. El que no cabe va en dos líneas parejas.
+- **Arriba lleva lo mismo que la tabla**: la liga con su logo, el torneo y el año,
+  "RANKING DE PREDICCIONES" y "categoría rama", con "Quiniela «nombre»" adelante si es
+  una quiniela. Las páginas le pasan el mismo encabezado que a la tabla; el calendario
+  por categoría del modelo viejo no sabe el año, y lo deja fuera.
+- **Abajo**, la fecha de corte ("Al 4 de diciembre de 2026"), de cuántos es el ranking
+  ("Top 10 de 38 participantes") y cómo se reparten los puntos, que es lo que explica
+  que una fila lleve más puntos que aciertos.
+
+Lo que encontró verla con los dos rankings públicos (ONEFA 2026, 38 personas; PFL 2026,
+una) y con once casos que los datos no traen:
+
+1. Con pocos renglones la separación entre columnas crece, y la franja de PTS —que en el
+   ranking es la última columna— pasaba la banda y se salía de la cancha. Ahora toma la
+   mitad de la separación de cada lado sin pasar de la banda. En la tabla de posiciones
+   la columna resaltada nunca es la última, y no cambió nada.
+2. El arreglo de en medio la estiraba hasta la banda siempre, y con columnas apretadas
+   se comía el borde de las cifras de "%": la regla de arriba es la de la tabla, con tope.
+3. El arranque de temporada, sin nada calificado: de ahí salió la columna "Predicciones".
+
+**Fuera de esta versión:**
+
+- **Un empate en el 10.º lugar.** La imagen lleva los primeros diez renglones, no los
+  primeros diez lugares: si el 10.º y el 11.º empatan exacto, sale uno solo. Hoy no pasa
+  en ONEFA (94 y 90 puntos). Llevar a todos los empatados pide un tope, porque al
+  arrancar una temporada pueden empatar todos.
+- El botón **Compartir** no se ejercitó en Playwright, porque abre el panel nativo del
+  sistema; es el mismo código de antes. Sin probar en un teléfono real ni en Safari.
 
 ### Dos alcances: el calendario y tu grupo
 
@@ -4859,7 +4936,10 @@ distinta y ninguna sería "el ranking".
 - `MatchPoll.jsx` — los mismos votos (`usePrediction`) en la página del partido,
   con espacio para enseñarlos. Ver "La página de un partido".
 - `CalendarRanking.jsx` y `PoolRanking.jsx` — dentro de `CalendarViewer`. El
-  detalle de su fila sale de `utils/rankingFormat.js`, igual que en la imagen.
+  detalle de su fila sale de `utils/rankingFormat.js`, igual que las columnas de la
+  imagen.
+- `RankingImageButton.jsx` y `utils/rankingShareCard.js` — la imagen del ranking,
+  sobre la cancha de `utils/shareCardField.js` (ver "La imagen del ranking").
 - Tus aciertos y "Mi cartelera" — en `/panel` (`pages/Dashboard.jsx` y
   `components/dashboard/`, ver "Mi panel").
 - `PoolJoinPage.jsx` — `/quiniela/:code`, público, para abrir el link recibido.

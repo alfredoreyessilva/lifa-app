@@ -13,7 +13,9 @@ import {
   imageColumns, cellText, tableMarks, goalAverageLabel, showsGoalAverage,
   tableDetail, splitName,
 } from '../../src/utils/standingsFormat.js';
-import { geometria } from '../../src/utils/standingsShareCard.js';
+// La cancha de la tabla vive en shareCardField.js: la comparten la imagen de la tabla
+// y la del ranking de predicciones.
+import { geometriaDeTabla as geometria } from '../../src/utils/shareCardField.js';
 import { PINTURA_NEUTRA, pinturaDeZona } from '../../src/utils/teamPaint.js';
 import { pinturaDelLogo } from '../../src/utils/useTeamPaint.js';
 

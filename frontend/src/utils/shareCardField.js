@@ -1,14 +1,15 @@
 // La cancha de noche de las imágenes para compartir: el pasto, las end zones, los
 // cascos y la letra con que se escriben. La imagen de un partido
 // (matchShareCard.js) usa la cancha acostada; la de la tabla de posiciones
-// (standingsShareCard.js) y la del bracket (bracketShareCard.js), la cancha de pie.
-// Los cascos, la letra y las end zones son los mismos, para que se reconozcan como
-// la misma pieza.
+// (standingsShareCard.js), la del ranking de predicciones (rankingShareCard.js) y
+// la del bracket (bracketShareCard.js), la cancha de pie. Los cascos, la letra y
+// las end zones son los mismos, para que se reconozcan como la misma pieza.
 //
 // Lo único repetido son los estilos de `.mh` en styles.css (end zones, pasto,
 // marcador), que en canvas se escriben a mano: si cambian allá, cambian aquí.
 
 import { drawBallIcon, drawImageContain, ellipsize, initials, roundRect, BRAND_LOGO_RATIO } from './shareCardCommon.js';
+import { splitName } from './standingsFormat.js';
 
 export const NOCHE = '#0a1f13';
 export const CAL = '#f3f6f1';
@@ -420,4 +421,215 @@ export function dibujarCabecera(ctx, w, g, { header, logo, titulo, detalle }, th
   const inicio = arriba + (sobra - hueco) / 2;
   fila.pintar(w / 2, inicio);
   bloque.pintar(w / 2, inicio + fila.alto + hueco);
+}
+
+// ── La tabla sobre la cancha ──
+//
+// La imagen de la tabla de posiciones y la del ranking de predicciones son la misma
+// tabla: en cada franja, un nombre y sus cifras, y las etiquetas de las columnas
+// pegadas a la línea de gol de arriba. Cómo se acomodan vive aquí una sola vez, para
+// que las dos se lean igual. Lo que va a la izquierda del nombre (el lugar, el casco)
+// y las marcas de cada renglón las pone cada imagen.
+
+// La línea de yarda que separa un renglón del siguiente.
+export const LINEA_DE_TABLA = 'rgba(255, 255, 255, 0.55)';
+
+// El alto mínimo de la end zone de arriba, la del título y las etiquetas de las
+// columnas: lo justo para lo que lleva escrito.
+const ZONA_ARRIBA_DE_TABLA = { post: 220, story: 330 };
+// Un renglón no pasa de esto: el ancho de la imagen no crece con él, así que más
+// alto ya no lleva letra más grande sino aire. Lo que sobra es de las end zones,
+// salvo en una tabla de muy pocos renglones: la cancha nunca se queda con menos de
+// esta parte de lo que hay entre las dos, para que el título no se coma la imagen.
+const RENGLON_MAXIMO = { post: 170, story: 230 };
+const CANCHA_MINIMA = 0.75;
+
+// Todo sale de cuántos renglones hay: la cancha llena lo que dejan las end zones, de
+// una línea de gol a la otra, y si un renglón llega a su tope, lo que sobra se lo
+// quedan las dos end zones. Renglones y end zones suman exactamente el alto.
+export function geometriaDeTabla(formatKey, h, n) {
+  const arriba = ARRIBA[formatKey];
+  const cabeza = ALTO_CABEZA[formatKey];
+  const franjas = Math.max(n, 1);
+  const cancha = h - ZONA_ARRIBA_DE_TABLA[formatKey] - ZONA_ABAJO[formatKey];
+  const tope = Math.max(RENGLON_MAXIMO[formatKey], (cancha * CANCHA_MINIMA) / franjas);
+  const renglon = Math.floor(Math.min(tope, cancha / franjas));
+  const sobra = cancha - renglon * franjas;
+  const zonaAbajo = ZONA_ABAJO[formatKey] + Math.floor(sobra * 0.4);
+  const zonaArriba = h - zonaAbajo - renglon * franjas;
+  const tallaLugar = Math.round(entre(renglon * 0.58, 26, 56));
+  const casco = Math.round(entre(renglon * 1.04, 40, 110));
+  return { arriba, cabeza, franjas, renglon, zonaArriba, zonaAbajo, tallaLugar, casco };
+}
+
+const SEPARACION_MINIMA = 14;
+const CIFRA_MINIMA = 22;
+const CIFRA_MAXIMA = 44;
+// La letra de nombre desde la que las cifras dejan de ceder, y lo que mide un nombre
+// junto a sus cifras, para que en un renglón alto no se vea chico.
+const NOMBRE_LEGIBLE = 26;
+const NOMBRE_JUNTO_A_CIFRA = 0.9;
+// Desde este alto un nombre largo puede ir en dos líneas.
+const RENGLON_DOBLE = 66;
+
+// El ancho de cada columna sale de lo que trae: la cifra más ancha con la letra con
+// que se va a escribir, o el encabezado si es más ancho que sus cifras.
+function medirColumnas(ctx, columnas, filas, letras, celda) {
+  return columnas.map((col) => {
+    const cifra = col.highlight ? letras.destacada : letras.cifra;
+    const celdas = filas.map((r) => medir(ctx, celda(col, r), cifra));
+    return { ...col, ancho: Math.ceil(Math.max(medir(ctx, col.label, letras.cabeza), ...celdas)) };
+  });
+}
+
+// Lo que ocupa un nombre ya acomodado: lo que va junto a él cuenta solo en su última
+// línea.
+function anchoDeLineas(lineas, mide, extra) {
+  return Math.max(...lineas.map((t, i) => mide(t) + (i === lineas.length - 1 ? extra : 0)));
+}
+
+// La letra más grande con la que caben TODOS los nombres, para que los renglones
+// se vean parejos: en una línea o, si el renglón da para eso y conviene, en dos. Lo
+// que va junto al nombre (`extra`) le quita ancho solo a su renglón: la pill del
+// comodín de un equipo no le quita espacio al de arriba. El nombre que ni a la
+// mínima cabe no cuenta —se va a recortar con "…" de todos modos— para que no
+// arrastre a todos los demás.
+function acomodarNombres(ctx, rows, maxW, extra, renglon, letraDe) {
+  const min = 22;
+  const anchoEnUna = (r, l) => medir(ctx, r.name, l) + extra(r);
+  const anchoEnDos = (r, l) => anchoDeLineas(splitName(r.name, (t) => medir(ctx, t, l), extra(r)), (t) => medir(ctx, t, l), extra(r));
+  const talla = (base, anchoDe) => {
+    const medibles = rows.filter((r) => anchoDe(r, letraDe(min)) <= maxW);
+    let size = base;
+    while (size > min && medibles.some((r) => anchoDe(r, letraDe(size)) > maxW)) size -= 1;
+    return size;
+  };
+
+  const acomodo = (base, anchoDe, dosLineas) => {
+    const size = talla(base, anchoDe);
+    return { talla: size, dosLineas, recortados: rows.filter((r) => anchoDe(r, letraDe(size)) > maxW).length };
+  };
+
+  const enUna = acomodo(Math.round(entre(renglon * 0.58, 24, 44)), anchoEnUna, false);
+  if (renglon < RENGLON_DOBLE) return enUna;
+  const enDos = acomodo(Math.round(entre(renglon * 0.38, 24, 44)), anchoEnDos, true);
+  if (enDos.recortados !== enUna.recortados) return enDos.recortados < enUna.recortados ? enDos : enUna;
+  return enDos.talla > enUna.talla ? enDos : enUna;
+}
+
+/**
+ * Acomoda una tabla entre `xTexto` y `xFin`: con qué letra van las cifras y los
+ * nombres, en cuántas líneas va cada nombre y dónde cae cada columna.
+ *
+ * Las cifras son lo primero que se lee, pero ceden ante el nombre: bajan de letra
+ * hasta que los nombres caben sin recortarse y no se ven chicos junto a ellas. Solo
+ * el que ni con la letra más chica cabe se queda sin contar: no arrastra a los demás.
+ *
+ * @param {{columnas:Array<{id:string,label:string,highlight?:boolean}>, filas:Array<{name:string}>,
+ *   celda:(col, fila) => string, extra?:(fila) => number, centrada?:(col) => boolean,
+ *   xTexto:number, xFin:number, renglon:number}} tabla
+ *   `extra` es lo que va pegado al final del nombre de una fila (la pill de comodín), y
+ *   `centrada` dice qué columnas van centradas en vez de a la derecha.
+ */
+export function acomodarTabla(ctx, { columnas, filas, celda, extra = () => 0, centrada = () => false, xTexto, xFin, renglon }, theme) {
+  const letraNombre = (size) => letra(400, size, theme.fontDisplay, 0.01);
+  const lCabeza = letra(500, Math.round(entre(renglon * 0.4, 18, 24)), theme.fontEyebrow, 0.06);
+
+  // Lo que ocupa cada columna se mide con cada letra que se prueba.
+  const conCifra = (cifra) => {
+    const letrasDe = {
+      cabeza: lCabeza,
+      cifra: letra(500, cifra, theme.fontEyebrow),
+      destacada: letra(600, cifra, theme.fontEyebrow),
+    };
+    const medidas = medirColumnas(ctx, columnas, filas, letrasDe, celda);
+    const sobra = xFin - xTexto - medidas.reduce((suma, col) => suma + col.ancho, 0);
+    return {
+      letras: letrasDe,
+      medidas,
+      libre: sobra,
+      nombres: acomodarNombres(ctx, filas, sobra - SEPARACION_MINIMA * medidas.length, extra, renglon, letraNombre),
+    };
+  };
+
+  const alMinimo = conCifra(CIFRA_MINIMA);
+  let acomodo = alMinimo;
+  for (let cifra = Math.round(entre(renglon * 0.52, CIFRA_MINIMA, CIFRA_MAXIMA)); cifra > CIFRA_MINIMA; cifra -= 1) {
+    const prueba = conCifra(cifra);
+    const legible = prueba.nombres.talla >= Math.max(NOMBRE_LEGIBLE, cifra * NOMBRE_JUNTO_A_CIFRA);
+    if (legible && prueba.nombres.recortados <= alMinimo.nombres.recortados) {
+      acomodo = prueba;
+      break;
+    }
+  }
+  const { letras, medidas, libre, nombres } = acomodo;
+
+  const lNombre = letraNombre(nombres.talla);
+  const mideNombre = (t) => medir(ctx, t, lNombre);
+  const lineasDe = (r) => {
+    if (!nombres.dosLineas || mideNombre(r.name) + extra(r) <= libre - SEPARACION_MINIMA * medidas.length) return [r.name];
+    return splitName(r.name, mideNombre, extra(r));
+  };
+
+  // Lo que sobra a lo ancho se reparte entre las columnas, con tope: en una tabla
+  // de nombres cortos no deben quedar las cifras regadas por toda la imagen.
+  const nombreReal = Math.max(0, ...filas.map((r) => anchoDeLineas(lineasDe(r), mideNombre, extra(r))));
+  const separacion = entre((libre - nombreReal) / Math.max(medidas.length, 1), SEPARACION_MINIMA, Math.max(26, renglon * 0.6));
+
+  let x = xFin;
+  const posiciones = [...medidas].reverse().map((col) => {
+    const pos = { ...col, fin: x, centro: x - col.ancho / 2, centrada: centrada(col) };
+    x -= col.ancho + separacion;
+    return pos;
+  }).reverse();
+
+  return {
+    letras,
+    posiciones,
+    separacion,
+    celda,
+    lNombre,
+    tallaNombre: nombres.talla,
+    lineasDe,
+    nombreMax: libre - separacion * medidas.length,
+    altoCifra: altoDeLetra(ctx, letras.cifra),
+  };
+}
+
+// La columna que ordena la tabla lleva su propia franja, de arriba abajo. Va debajo
+// de las líneas, que siguen de corrido: se pinta antes que ellas. Toma la mitad de la
+// separación de cada lado, y nunca más de lo que le queda hasta la banda: con pocas
+// columnas la separación crece, y en el ranking, donde PTS va en la orilla, la franja
+// se salía de la cancha.
+export function dibujarResaltado(ctx, w, { posiciones, separacion }, y, alto) {
+  for (const col of posiciones.filter((c) => c.highlight)) {
+    const aire = Math.min(separacion / 2, w - MARGEN - BANDA - col.fin);
+    ctx.fillStyle = 'rgba(255, 210, 63, 0.1)';
+    ctx.fillRect(col.fin - col.ancho - aire, y, col.ancho + aire * 2, alto);
+  }
+}
+
+// Las etiquetas de las columnas, en la franja de `alto` que empieza en `y`; la del
+// nombre, `primera`, va a la izquierda.
+export function dibujarEtiquetas(ctx, { letras, posiciones }, primera, xTexto, y, alto, theme) {
+  const base = y + alto / 2 + altoDeLetra(ctx, letras.cabeza) / 2;
+  escribir(ctx, primera, xTexto, base, letras.cabeza, GRIS, 'left');
+  for (const col of posiciones) {
+    const color = col.highlight ? theme.flag : GRIS;
+    if (col.centrada) escribir(ctx, col.label, col.centro, base, letras.cabeza, color);
+    else escribir(ctx, col.label, col.fin, base, letras.cabeza, color, 'right');
+  }
+}
+
+// Las cifras de una fila, a media altura de su renglón. Van a la derecha, para que
+// unidades y decenas caigan unas sobre otras, salvo las columnas centradas.
+export function escribirCifras(ctx, { letras, posiciones, celda, altoCifra }, fila, midY, theme) {
+  const base = midY + altoCifra / 2;
+  for (const col of posiciones) {
+    const texto = celda(col, fila);
+    const l = col.highlight ? letras.destacada : letras.cifra;
+    const color = col.highlight ? theme.flag : CAL;
+    if (col.centrada) escribir(ctx, texto, col.centro, base, l, color);
+    else escribir(ctx, texto, col.fin, base, l, color, 'right');
+  }
 }

@@ -168,10 +168,10 @@ export default function CalendarViewer({
   matches: matchesProp,
   title,
   shareText,
-  // Encabezado para la imagen del ranking: { league, tournament, context }.
-  // Cada página que usa el visor lo arma con lo que sabe de su contexto
-  // (liga / torneo / categoría · rama). `title` queda como respaldo del
-  // texto resaltado si no se pasa `tournament`.
+  // Encabezado para la imagen del ranking, el mismo que el de la imagen de la
+  // tabla: { league, tournament, year, context, leagueLogo }. Cada página que
+  // usa el visor lo arma con lo que sabe de su contexto (liga / torneo /
+  // categoría · rama). `title` queda como respaldo si no se pasa `tournament`.
   rankingHeader = {},
   emptyTitle = 'Calendario sin publicar',
   emptyText = 'Todavía no hay partidos programados.',

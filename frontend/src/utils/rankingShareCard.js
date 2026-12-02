@@ -1,102 +1,131 @@
-// Genera la imagen del "Top 10" del ranking de predicciones para compartir.
+// La imagen del ranking de predicciones para compartir: la misma cancha de pie de la
+// imagen de la tabla de posiciones, con una end zone arriba y otra abajo, y la tabla
+// es la cancha: cada persona es una franja de pasto y lo que separa a una de la
+// siguiente es una línea de yarda. README, "La imagen del ranking".
 //
-// Mismo principio que matchShareCard.js / playerShareCard.js: los datos
-// objetivos (nombres, puntos, aciertos) vienen tal cual del endpoint
-// GET /predictions/ranking (o /pools/:code/ranking) — nada se inventa ni se
-// decide con IA aquí. Este archivo solo dibuja esos datos sobre un layout
-// fijo, con canvas 2D en el navegador del usuario. No toca el backend.
+// Mismo principio que las otras tarjetas: todo lo que dice viene tal cual de GET
+// /predictions/ranking (o /pools/:code/ranking). El orden, los puntos y el lugar
+// compartido de un empate ya los resolvió el backend (utils/rankingPredicciones.js);
+// aquí no se calcula nada, solo se dibuja, con canvas 2D en el navegador de quien
+// la pide. No toca el backend.
 //
-// Los helpers genéricos (tema, fuentes, fondo, ícono del balón) viven en
-// shareCardCommon.js, iguales a las otras tarjetas.
+// Qué columnas lleva y cómo se escribe cada cifra lo decide utils/rankingFormat.js,
+// el mismo archivo del que sale la frase de cada fila en pantalla. La tabla se
+// acomoda con las mismas reglas que la de posiciones (shareCardField.js, "La tabla
+// sobre la cancha"), para que las dos se lean igual.
 
 import {
-  FORMATS, readTheme, ensureFonts, loadImage, drawBallIcon, drawBackground,
-  fitText, roundRect, drawImageContain, ellipsize, BRAND_LOGO_SRC, BRAND_LOGO_RATIO,
+  FORMATS, readTheme, ensureFonts, loadImage, loadImageWithin, ellipsize, BRAND_LOGO_SRC,
 } from './shareCardCommon.js';
-import { rankingDetail } from './rankingFormat.js';
+import {
+  NOCHE, GRIS, GOL, letra, ponerLetra, escribir, medir, altoDeLetra,
+  dibujarMarca, dibujarFranjas, dibujarEndZones, dibujarLineasDeYarda, dibujarBandas, dibujarCabecera,
+  geometriaDeTabla, acomodarTabla, dibujarResaltado, dibujarEtiquetas, escribirCifras, LINEA_DE_TABLA,
+  ALTO_MARCA, MARGEN, BANDA, ORILLA, PADDING_ZONA,
+} from './shareCardField.js';
+import { imagenAjustada } from './imagenes.js';
+import { cutoffLabel } from './standingsFormat.js';
+import {
+  IMAGE_ROWS, rankingImageColumns, rankingCellText, rankingImageName, rankingImageDetail,
+  participantsLabel, SCORING_LEGEND,
+} from './rankingFormat.js';
 
-const MAX_ROWS = 10;
+// Un logo que no llega en este tiempo se queda fuera: una imagen sin el logo de la
+// liga es mejor que un botón que se queda en "Generando imagen…".
+const LOGO_TIMEOUT_MS = 8000;
 
-/**
- * Dibuja el encabezado (la "zona de anotación" arriba de la tarjeta):
- *   RANKING DE PREDICCIONES  (fijo, eyebrow)
- *   [QUINIELA · nombre]      (solo quinielas)
- *   NOMBRE DEL TORNEO        (resaltado — es el título de la imagen)
- *   categoría · rama         (info complementaria)
- * El logo de la liga va en la esquina superior derecha (fuera de esta
- * función, ver generateRankingCard). Devuelve la `y` donde empieza la lista.
- */
-function drawHeader(ctx, w, h, theme, header, rowCount, totalParticipants) {
-  const cx = w / 2;
+// Lo que separa el lugar del nombre, en partes de la letra del lugar: es donde la
+// tabla de posiciones lleva el casco, y una persona no lo tiene.
+const HUECO_LUGAR = 0.5;
 
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'alphabetic';
+// ── La tabla ──
 
-  // Eyebrow fijo — pegado arriba, a la altura del ícono del balón (la
-  // "zona de anotación" de la cancha).
-  let y = h * 0.038;
-  ctx.fillStyle = theme.flag;
-  ctx.font = `700 30px ${theme.fontEyebrow}`;
-  ctx.letterSpacing = '3px';
-  ctx.fillText('RANKING DE PREDICCIONES', cx, y);
-  ctx.letterSpacing = '0px';
-  y += 34;
+function dibujarTabla(ctx, w, g, d, theme) {
+  const { filas, columnas } = d;
+  const { zonaArriba: cuerpo, cabeza, renglon, tallaLugar } = g;
 
-  // Quiniela (opcional)
-  if (header.poolName) {
-    ctx.fillStyle = theme.inkDim;
-    ctx.font = `600 22px ${theme.fontEyebrow}`;
-    ctx.fillText(`QUINIELA · ${header.poolName.toUpperCase()}`, cx, y);
-    y += 34;
-  }
+  // El lugar va pintado sobre el pasto, como en la tabla de posiciones. Un empate
+  // exacto comparte número, y el primero se escribe igual que el décimo.
+  const lLugar = letra(400, tallaLugar, theme.fontDisplay);
+  const altoLugar = altoDeLetra(ctx, lLugar);
+  const lugares = filas.map((r, i) => String(r.position ?? i + 1));
+  const anchoLugar = Math.ceil(Math.max(0, ...lugares.map((t) => medir(ctx, t, lLugar))));
+  const xLugar = ORILLA + anchoLugar / 2;
+  const xTexto = ORILLA + anchoLugar + Math.round(tallaLugar * HUECO_LUGAR);
 
-  // Respiro claro entre el eyebrow y el título.
-  y += 40;
+  const tabla = acomodarTabla(ctx, {
+    columnas,
+    filas,
+    celda: (col, r) => rankingCellText(col.id, r),
+    centrada: (col) => col.centered,
+    xTexto,
+    xFin: w - ORILLA,
+    renglon,
+  }, theme);
+  const { lNombre, tallaNombre, lineasDe, nombreMax } = tabla;
 
-  // Torneo — es el título de la imagen, en blanco
-  const hero = (header.tournament || header.title || 'CFBAMX').toUpperCase();
-  const heroSize = fitText(ctx, hero, w * 0.86, 62, theme.fontDisplay);
-  ctx.fillStyle = theme.ink;
-  ctx.font = `700 ${heroSize}px ${theme.fontDisplay}`;
-  ctx.fillText(hero, cx, y);
-  y += heroSize * 0.32 + 24;
+  const yCabeza = cuerpo - GOL - cabeza;
+  dibujarResaltado(ctx, w, tabla, yCabeza, cabeza + GOL + renglon * filas.length);
+  dibujarLineasDeYarda(ctx, w, { ...g, franja: renglon }, LINEA_DE_TABLA);
+  dibujarEtiquetas(ctx, tabla, 'Participante', xTexto, yCabeza, cabeza, theme);
 
-  // Categoría · rama — info complementaria
-  if (header.context) {
-    ctx.fillStyle = theme.inkDim;
-    ctx.font = `500 24px ${theme.fontBody}`;
-    ctx.fillText(header.context, cx, y);
-    y += 34;
-  }
+  const altoNombre = altoDeLetra(ctx, lNombre);
+  const interlinea = altoNombre + Math.round(tallaNombre * 0.24);
+  filas.forEach((r, i) => {
+    const midY = cuerpo + i * renglon + renglon / 2;
+    escribir(ctx, lugares[i], xLugar, midY + altoLugar / 2, lLugar, '#ffffff');
 
-  y += 10;
+    const lineas = lineasDe(r);
+    const primera = midY + altoNombre / 2 - (interlinea * (lineas.length - 1)) / 2;
+    lineas.forEach((texto, j) => {
+      ponerLetra(ctx, lNombre);
+      escribir(ctx, ellipsize(ctx, texto, nombreMax), xTexto, primera + j * interlinea, lNombre, '#ffffff', 'left');
+    });
 
-  // Nota de puntuación + participantes
-  const countLabel = totalParticipants === 1 ? '1 participante' : `${totalParticipants} participantes`;
-  ctx.fillStyle = theme.inkDim;
-  ctx.font = `500 20px ${theme.fontBody}`;
-  ctx.fillText(`Top ${rowCount} · ${countLabel} · 1 pt acierto · 2 pts fase final`, cx, y);
-  y += 34;
+    escribirCifras(ctx, tabla, r, midY, theme);
+  });
+}
 
-  return y;
+// ── La end zone de abajo ──
+
+// A la izquierda, la fecha de corte y de cuántos es el ranking; al centro, la marca;
+// a la derecha, cómo se reparten los puntos, que es lo que explica que una fila
+// lleve más puntos que aciertos. Dos renglones de cada lado, como el pie del bracket.
+function dibujarPie(ctx, w, h, g, formatKey, d, theme) {
+  const top = h - g.zonaAbajo + GOL;
+  const alto = g.zonaAbajo - GOL - MARGEN - BANDA;
+  const midY = top + alto / 2;
+  const orilla = MARGEN + BANDA + PADDING_ZONA;
+  const l = letra(500, formatKey === 'story' ? 22 : 20, theme.fontBody);
+  const alturaDe = (renglones, i) => midY + altoDeLetra(ctx, l) / 2 + (i - (renglones.length - 1) / 2) * 28;
+
+  dibujarMarca(ctx, d.marca, w / 2, top + (alto - ALTO_MARCA[formatKey]) / 2, ALTO_MARCA[formatKey], theme);
+
+  const izquierda = [cutoffLabel(d.date), participantsLabel(d.filas.length, d.total)];
+  izquierda.forEach((t, i) => escribir(ctx, t, orilla, alturaDe(izquierda, i), l, GRIS, 'left'));
+  SCORING_LEGEND.forEach((t, i) => escribir(ctx, t, w - orilla, alturaDe(SCORING_LEGEND, i), l, GRIS, 'right'));
 }
 
 /**
  * Genera la imagen del Top 10 del ranking.
- * @param {Array<{userId:number,name:string,total:number,graded:number,correct:number,correctFinalPhase:number,points:number,accuracyPct:number|null}>} ranking
- *   la lista COMPLETA que devuelve la API (ya ordenada); aquí se recortan las primeras 10.
+ * @param {Array<{userId:number,name:string,total:number,graded:number,correct:number,correctFinalPhase:number,points:number,accuracyPct:number|null,position:number}>} ranking
+ *   la lista COMPLETA que devuelve la API, ya ordenada: aquí se toman las primeras 10,
+ *   y del resto solo se cuenta cuántas son.
  * @param {'post'|'story'} formatKey
- * @param {{title?:string, tournament?:string, context?:string, poolName?:string, leagueLogo?:string}} header
- *   `tournament` (o `title` como respaldo) es el texto resaltado; `context` es "categoría · rama";
- *   `leagueLogo` es la URL del logo de la liga (esquina superior derecha).
+ * @param {{league?:string, tournament?:string, title?:string, year?:number, context?:string, poolName?:string, leagueLogo?:string}} header
+ *   Lo mismo que la imagen de la tabla (`tournament`, o `title` como respaldo), más
+ *   `poolName` si es una quiniela.
+ * @param {{date?:Date}} options  la fecha de corte que se imprime.
  * @returns {Promise<Blob>}
  */
-export async function generateRankingCard(ranking, formatKey, header = {}) {
+export async function generateRankingCard(ranking, formatKey, header = {}, { date = new Date() } = {}) {
   const format = FORMATS[formatKey] || FORMATS.post;
+  const clave = FORMATS[formatKey] ? formatKey : 'post';
   const theme = readTheme();
   const { width: w, height: h } = format;
-
-  const rows = (ranking || []).slice(0, MAX_ROWS);
+  const todas = ranking || [];
+  const filas = todas.slice(0, IMAGE_ROWS).map((r) => ({ ...r, name: rankingImageName(r.name) }));
+  const g = geometriaDeTabla(clave, h, filas.length);
 
   const canvas = document.createElement('canvas');
   canvas.width = w;
@@ -104,117 +133,27 @@ export async function generateRankingCard(ranking, formatKey, header = {}) {
   const ctx = canvas.getContext('2d');
 
   await ensureFonts();
-  const [leagueImg, brandImg] = await Promise.all([
-    loadImage(header.leagueLogo),
+  const [logo, marca] = await Promise.all([
+    loadImageWithin(imagenAjustada(header.leagueLogo, 240), LOGO_TIMEOUT_MS),
     loadImage(BRAND_LOGO_SRC),
   ]);
 
-  drawBackground(ctx, w, h, theme);
+  const datos = { filas, columnas: rankingImageColumns(filas), total: todas.length, date, marca };
 
-  // Ícono del balón arriba a la izquierda, a la altura del eyebrow
-  // "RANKING DE PREDICCIONES" para que lean como una sola banda superior.
-  const iconSize = w * 0.075;
-  drawBallIcon(ctx, w * 0.055, h * 0.022, iconSize, theme);
-
-  // Logo de la liga en la esquina superior derecha (espejo del balón).
-  if (leagueImg) {
-    const box = w * 0.11;
-    drawImageContain(ctx, leagueImg, w - w * 0.055 - box, h * 0.022, box, box);
-  }
-
-  // Reserva para el logo de la marca abajo al centro (se dibuja al final,
-  // encima de todo). Reemplaza al texto "CFBAMX" + slogan del footer viejo.
-  const brandW = w * 0.27;
-  const brandH = brandW / BRAND_LOGO_RATIO;
-  const brandMargin = h * 0.03;
-
-  const y = drawHeader(ctx, w, h, theme, header, rows.length, (ranking || []).length);
-
-  // --- Lista Top 10 ---
-  const listX = w * 0.07;
-  const listW = w - listX * 2;
-  const listTop = y;
-  const listBottom = h - brandH - brandMargin * 2; // deja aire para el logo
-  const rowH = rows.length > 0
-    ? Math.min(110, (listBottom - listTop) / rows.length)
-    : 0;
-
-  ctx.fillStyle = 'rgba(0,0,0,0.20)';
-  roundRect(ctx, listX, listTop, listW, rowH * rows.length + 24, 24);
-  ctx.fill();
-
-  const padX = 32;
-  const badgeR = Math.min(26, rowH * 0.28);
-  const nameX = listX + padX + badgeR * 2 + 22;
-  const pointsX = listX + listW - padX;
-  const nameMaxW = pointsX - nameX - 120;
-
-  rows.forEach((r, i) => {
-    const rowY = listTop + 12 + i * rowH;
-    const midY = rowY + rowH / 2;
-
-    // separador entre filas
-    if (i > 0) {
-      ctx.strokeStyle = 'rgba(255,255,255,0.10)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(listX + padX, rowY);
-      ctx.lineTo(listX + listW - padX, rowY);
-      ctx.stroke();
-    }
-
-    // badge de posición — top 3 en amarillo, el resto en tinta tenue
-    // El lugar viene del backend: un empate exacto comparte número
-    // (utils/rankingPredicciones.js), así que el podio es por lugar, no por fila.
-    const pos = r.position ?? i + 1;
-    const isPodium = pos <= 3;
-    ctx.beginPath();
-    ctx.arc(listX + padX + badgeR, midY, badgeR, 0, Math.PI * 2);
-    ctx.fillStyle = isPodium ? theme.flag : 'rgba(255,255,255,0.12)';
-    ctx.fill();
-    ctx.fillStyle = isPodium ? theme.fieldDeep : theme.ink;
-    ctx.font = `700 ${Math.round(badgeR * 1.05)}px ${theme.fontDisplay}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(String(pos), listX + padX + badgeR, midY + 1);
-
-    // nombre + detalle
-    ctx.textAlign = 'left';
-    ctx.fillStyle = theme.ink;
-    ctx.font = `700 30px ${theme.fontEyebrow}`;
-    ctx.fillText(ellipsize(ctx, r.name, nameMaxW), nameX, midY - 6);
-
-    ctx.fillStyle = theme.inkDim;
-    ctx.font = `500 20px ${theme.fontBody}`;
-    ctx.fillText(ellipsize(ctx, rankingDetail(r), nameMaxW + 90), nameX, midY + 22);
-
-    // puntos
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = theme.flag;
-    ctx.font = `700 40px ${theme.fontDisplay}`;
-    const ptsText = String(r.points ?? 0);
-    ctx.fillText(ptsText, pointsX, midY + 6);
-    const ptsW = ctx.measureText(ptsText).width;
-    ctx.fillStyle = theme.inkDim;
-    ctx.font = `600 18px ${theme.fontEyebrow}`;
-    ctx.fillText('PTS', pointsX - ptsW - 8, midY + 6);
-
-    ctx.textBaseline = 'alphabetic';
-  });
-
-  // --- Logo de la marca, abajo al centro ---
-  // El JPG trae fondo verde: se recorta con esquinas redondeadas para que
-  // el borde no se note como un recuadro pegado sobre la cancha.
-  if (brandImg) {
-    const bx = (w - brandW) / 2;
-    const by = h - brandMargin - brandH;
-    ctx.save();
-    roundRect(ctx, bx, by, brandW, brandH, 18);
-    ctx.clip();
-    drawImageContain(ctx, brandImg, bx, by, brandW, brandH);
-    ctx.restore();
-  }
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = NOCHE;
+  ctx.fillRect(0, 0, w, h);
+  dibujarFranjas(ctx, w, { ...g, franja: g.renglon });
+  dibujarEndZones(ctx, w, h, g);
+  dibujarTabla(ctx, w, g, datos, theme);
+  dibujarBandas(ctx, w, h);
+  dibujarCabecera(ctx, w, g, {
+    header: { ...header, tournament: header.tournament || header.title },
+    logo,
+    titulo: 'RANKING DE PREDICCIONES',
+    detalle: rankingImageDetail(header),
+  }, theme);
+  dibujarPie(ctx, w, h, g, clave, datos, theme);
 
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/png', 0.95));
 }

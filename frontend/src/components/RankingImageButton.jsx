@@ -9,9 +9,9 @@ import { IconoImagen } from './MatchIcons.jsx';
 // compartir nativo con fallback a descargar. Genera el Top 10 del ranking
 // que se está viendo.
 //
-// `header` describe el encabezado de la imagen: { league, tournament,
-// context ("categoría · rama"), poolName }. `tournament` (o `title` como
-// respaldo) es el texto resaltado.
+// `header` es el mismo encabezado que el de la imagen de la tabla: { league,
+// tournament, year, context ("categoría · rama"), leagueLogo }, más poolName en
+// una quiniela. `title` es el respaldo de `tournament`.
 export default function RankingImageButton({ ranking, header = {} }) {
   const heroLabel = header.tournament || header.title || 'CFBAMX';
   const [status, setStatus] = useState('idle'); // idle | generating | ready | error
@@ -23,9 +23,11 @@ export default function RankingImageButton({ ranking, header = {} }) {
   async function handleOpen() {
     setStatus('generating');
     try {
+      // Las dos con la misma fecha de corte, aunque se dibujen por separado.
+      const options = { date: new Date() };
       const [postBlob, storyBlob] = await Promise.all([
-        generateRankingCard(ranking, 'post', header),
-        generateRankingCard(ranking, 'story', header),
+        generateRankingCard(ranking, 'post', header, options),
+        generateRankingCard(ranking, 'story', header, options),
       ]);
       const blobs = { post: postBlob, story: storyBlob };
       setBlobByFormat(blobs);

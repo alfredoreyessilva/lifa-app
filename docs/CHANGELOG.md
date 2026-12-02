@@ -15,6 +15,40 @@ entradas traen el post-mortem del bug que las provocó.
 
 ### Cambios
 
+- **La imagen del ranking de predicciones, sobre la cancha de pie de la tabla
+  (2026-12-02).** Lo pidió Alfredo: la imagen del ranking seguía con el estilo anterior
+  —el fondo verde claro con rayas y una caja con la lista— y tenía que verse con
+  coherencia a como quedó la imagen de la tabla de posiciones. Ahora es la misma cancha:
+  end zones de color fijo, cada persona una franja de pasto con su línea de yarda, el
+  lugar pintado sobre el pasto, ACIERTOS, FASE FINAL, % y PTS en columnas, con PTS
+  resaltado, y abajo la fecha de corte, "Top 10 de 38 participantes" y cómo se reparten
+  los puntos. El podio ya no va en amarillo y los nombres van en mayúsculas. Si alguien
+  de la imagen no tiene nada calificado, sale una columna "Predicciones": es lo que
+  decide su lugar, y su fila en pantalla lo dice.
+
+  **Lo que se movió:** cómo se acomoda una tabla sobre la cancha —la letra de las cifras
+  y de los nombres, los nombres en dos líneas, las columnas y la geometría— salió de
+  `standingsShareCard.js` a `shareCardField.js` (`geometriaDeTabla()`, `acomodarTabla()`,
+  `dibujarResaltado()`, `dibujarEtiquetas()` y `escribirCifras()`), para que las dos
+  imágenes sean la misma tabla. Las columnas y las celdas del ranking salen de
+  `utils/rankingFormat.js`, con 9 pruebas nuevas. `TournamentPage` le pasa al ranking el
+  mismo encabezado que a la tabla, con la liga y el año, y el calendario por categoría
+  le agrega la liga. La franja de la columna resaltada ya no pasa la banda: en el
+  ranking PTS es la última columna, y con pocos renglones se salía de la cancha.
+
+  **Verificada** con los dos rankings públicos de producción (ONEFA 2026 y PFL 2026),
+  leídos en solo lectura, y con 11 casos alterados solo en memoria, en los dos formatos:
+  un detector sobre `fillText` no encontró en las 26 imágenes nada recortado, encimado o
+  fuera de la cancha. Por la página real, en el torneo y en el calendario por categoría,
+  y la ventana en 360 px, sin errores ni escrituras a la API. La imagen de la tabla y la
+  del bracket no se movieron: 38 imágenes de las 14 tablas públicas y sus brackets,
+  iguales píxel por píxel contra el código anterior, con control viejo contra viejo y un
+  control negativo que sí encuentra un solo píxel cambiado. En una corrida el bracket de
+  la Nacional difirió solo en el logo de ONEFA recién decodificado; en cuatro corridas
+  más salió idéntico, también sin el logo. 881 unitarias (448 + 433). Lo que encontró
+  verla está en el README ("La imagen del ranking"). **Sin desplegar**; sin probar en un
+  teléfono real ni en Safari.
+
 - **Un mensaje de CFBAMX a una persona, para el premio de quien ganó el ranking de
   predicciones de ONEFA 2026; construido y en producción el 2026-12-01.**
   Lo pidió Alfredo al terminar la temporada: que a la ganadora del ranking (120 puntos, uno

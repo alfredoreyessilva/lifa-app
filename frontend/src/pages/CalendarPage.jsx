@@ -59,6 +59,7 @@ export default function CalendarPage() {
             title={category.name}
             mostrarTitulo={false}
             rankingHeader={{
+              league: category.league_name,
               tournament: category.tournament_name || category.name,
               context: category.tournament_name ? category.name : null,
               leagueLogo: category.league_logo_url || null,
