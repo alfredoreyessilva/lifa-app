@@ -403,7 +403,7 @@ export default function TeamForm({ initial, onSubmit, onCancel, submitLabel, ind
               Links predeterminados
             </div>
             <div style={{ fontSize: 12, color: 'var(--ink-dim)', marginBottom: 12 }}>
-              Estos links se van a sugerir automáticamente al armar un partido donde este equipo juegue de local o de visitante — se pueden editar en cada partido específico.
+              Salen solos en la página de cada partido de este equipo: los de casa cuando juega de local y los de visita cuando juega de visitante, junto a los que ponga la liga. Si los cambias aquí, cambian en todos sus partidos; los de la liga no se tocan.
             </div>
 
             <LinkListField

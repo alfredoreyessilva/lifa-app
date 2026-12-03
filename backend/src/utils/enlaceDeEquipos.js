@@ -44,10 +44,11 @@ export function equipoElegibleSql(categoria, nombre, columnas = 't.id') {
     LIMIT 1`;
 }
 
-// Las columnas que un Excel necesita del equipo: su nombre exacto y sus links
-// predeterminados, que se le suman al partido.
-export const COLUMNAS_PARA_IMPORTAR =
-  't.id, t.name, t.home_stream_links, t.away_stream_links, t.home_ticket_links, t.away_ticket_links';
+// Las columnas que un Excel necesita del equipo: su id y su nombre exacto. Sus
+// links predeterminados ya no: hasta el 2026-12-03 se le sumaban al partido, y
+// ahora la página del partido los lee de su ficha (README, "Cómo verlo: los
+// links de la liga y los de cada equipo").
+export const COLUMNAS_PARA_IMPORTAR = 't.id, t.name';
 
 // Para un nombre que llega en una petición: crear o editar un partido, y cada
 // fila de los dos Excel. Devuelve el equipo, con las columnas que se pidan, o

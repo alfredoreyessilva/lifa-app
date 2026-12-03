@@ -15,7 +15,7 @@ import MatchWeek from '../components/MatchWeek.jsx';
 import MatchTeamCard from '../components/MatchTeamCard.jsx';
 import { IconoBoleto, IconoCompartir, IconoEditar, IconoEstadisticas, IconoVer } from '../components/MatchIcons.jsx';
 import { getMatchStatus, votacionAbierta } from '../utils/matchStatus.js';
-import { getMatchParts, plataformaDe, sedeDelPartido } from '../utils/matchDisplay.js';
+import { botonesDeLinks, getMatchParts, sedeDelPartido } from '../utils/matchDisplay.js';
 import { shareLink } from '../utils/share.js';
 import { useTeamPaint } from '../utils/useTeamPaint.js';
 import ShareImageButton from '../components/ShareImageButton.jsx';
@@ -169,7 +169,6 @@ export default function MatchPage() {
   const parts = getMatchParts(match.match_date, match.timezone || match.league_timezone);
   const status      = getMatchStatus(match);
   const isFinished  = status === 'finished';
-  const isLive      = status === 'live';
   const isScheduled = status === 'scheduled';
   // "¿Quién gana?" y el premio siguen el candado del voto, no el estado: un
   // partido programado cuya hora ya pasó ya no se vota (utils/matchStatus.js).
@@ -225,22 +224,17 @@ export default function MatchPage() {
     : null);
 
   // Los botones de la portada, en orden de lo que más se busca en este momento.
-  // Solo el primero va en amarillo. Boletos deja de ofrecerse cuando el partido
-  // terminó, y el link de transmisión ya es para volver a verlo.
-  const verEtiqueta = isLive ? 'Ver en vivo por' : isFinished ? 'Ver repetición en' : 'Ver partido en';
+  // Solo el primero va en amarillo. Los de ver y de boletos son los de la liga y
+  // los de cada equipo, sin que uno pise al otro (`botonesDeLinks`, README "Cómo
+  // verlo"). Boletos deja de ofrecerse cuando el partido terminó, y el link de
+  // transmisión ya es para volver a verlo.
   const acciones = [
-    ...(match.stream_links || []).map((url) => ({
-      key: `ver-${url}`,
-      href: url,
-      icono: <IconoVer />,
-      texto: `${verEtiqueta} ${plataformaDe(url)}`,
+    ...botonesDeLinks(match, status).map((b) => ({
+      key: b.key,
+      href: b.href,
+      icono: b.tipo === 'ver' ? <IconoVer /> : <IconoBoleto />,
+      texto: b.texto,
     })),
-    ...(isFinished ? [] : (match.ticket_links || []).map((url) => ({
-      key: `boletos-${url}`,
-      href: url,
-      icono: <IconoBoleto />,
-      texto: match.ticket_links.length > 1 ? `Comprar boletos en ${plataformaDe(url)}` : 'Comprar boletos',
-    }))),
     ...(statsUrl ? [{ key: 'estadisticas', to: statsUrl, icono: <IconoEstadisticas />, texto: 'Estadísticas' }] : []),
   ];
 

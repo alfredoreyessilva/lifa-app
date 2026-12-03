@@ -653,10 +653,13 @@ Guarda con `PUT /api/manage/teams/:id`. Dos detalles del backend:
 - ese UPDATE usa `COALESCE(?, col)` en todas sus columnas, así que con ese
   patrón un campo nunca se puede vaciar; por eso **`brand_color` se actualiza en
   una sentencia aparte**, y solo si la clave viene en el cuerpo;
-- después de guardar, `syncTeamLinksToMatches()` propaga los links de
-  transmisión/boletos a **todos los partidos del equipo que aún no se hayan
-  jugado** — exacto, no solo agregando: si un link se quitó, también desaparece
-  de esos partidos. Los partidos `finished` nunca se tocan.
+- guardar **no escribe en ningún partido**. Los links de transmisión y boletos
+  se leen de la ficha cada vez que se abre la página de un partido del equipo
+  —los "en casa" cuando es local y los "de visita" cuando es visitante—, junto a
+  los que haya puesto la liga, que no se tocan. Hasta el 2026-12-03
+  `syncTeamLinksToMatches()` los copiaba, exactos, a sus partidos sin terminar y
+  borraba los de la liga (README, "Cómo verlo: los links de la liga y los de
+  cada equipo").
 
 ---
 

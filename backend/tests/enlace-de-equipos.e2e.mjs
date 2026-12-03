@@ -8,6 +8,11 @@
 // no lo llenaban (PD-34 y PD-50) y nadie lo notó hasta que ONEFA 2025 entró
 // con un equipo que todavía no existía.
 //
+// Las secciones 10 y 11 son los links del partido (README, "Cómo verlo: los
+// links de la liga y los de cada equipo"): los de la liga se guardan en el
+// partido y los de cada equipo se leen de su ficha, con el mismo equipo que
+// esta suite enlaza, y ninguno pisa al otro.
+//
 // Por qué una suite y no bastan las unitarias: todo el enlace es SQL —una
 // subconsulta que se pega dentro de otras sentencias— y lo único que puede
 // fallar en silencio es el viaje completo: el Excel subido de verdad, la
@@ -240,6 +245,106 @@ ok(viejoBoton.status === 404, 'la ruta del botón "Conectar equipos con sus part
 const lista = await call(`/players/matches/${E4}/attendance`, { token: LIGA });
 ok(lista.status === 400 && /edita el partido y elige a sus dos equipos/.test(lista.data.error || '') && !/Sincron/.test(lista.data.error || ''),
   'el pase de lista de un partido sin equipos dice cómo se conecta, sin mandar a un botón', `=${lista.status} ${JSON.stringify(lista.data)}`);
+
+console.log('\n=== 10. Los links de la liga y los de cada equipo no se pisan ===');
+// README, "Cómo verlo: los links de la liga y los de cada equipo". Hasta el
+// 2026-12-03, guardar la ficha de un equipo reescribía la lista de links de
+// cada partido suyo sin terminar con los suyos, y borraba lo que la liga había
+// pegado ahí. Ahora el partido guarda solo los de la liga, y la página lee los
+// del equipo de su ficha: el local, los "en casa"; el visitante, los "de visita".
+const VIDEO = `https://www.youtube.com/watch?v=liga${stamp}`;
+const VIDEO_2 = `https://www.youtube.com/watch?v=otro${stamp}`;
+const BOLETO_LIGA = `https://boletos.example.com/final-${stamp}`;
+const CANAL_A = `https://www.youtube.com/@aguilas${stamp}/streams`;
+const CANAL_A_NUEVO = `https://live.example.com/aguilas-${stamp}`;
+const BOLETO_A = `https://www.eventbrite.com.mx/e/aguilas-${stamp}`;
+const CASA_B = `https://www.youtube.com/@borregos${stamp}`;
+const VISITA_B = `https://www.facebook.com/borregos${stamp}/live`;
+const VISITA_B_NUEVO = `https://www.facebook.com/borregos${stamp}/videos`;
+const json = (v) => JSON.stringify(v);
+
+const fichaA = await call(`/manage/teams/${A.id}`, { method: 'PUT', token: LIGA,
+  body: { home_stream_links: [CANAL_A], away_stream_links: [CANAL_A_NUEVO], home_ticket_links: [BOLETO_A] } });
+const fichaB = await call(`/manage/teams/${B.id}`, { method: 'PUT', token: LIGA,
+  body: { home_stream_links: [CASA_B], away_stream_links: [VISITA_B] } });
+ok(fichaA.status === 200 && fichaB.status === 200, 'Águilas y Borregos guardan sus links en su ficha', `=${fichaA.status} ${fichaB.status}`);
+
+const M_LINKS = await aMano(C1, B1, AGUILAS, BORREGOS, { stream_links: [VIDEO], ticket_links: [BOLETO_LIGA] });
+const guardados = async (id) => (await pool.query('SELECT stream_links, ticket_links FROM matches WHERE id = $1', [id])).rows[0];
+const publico = async (id) => (await call(`/leagues/matches/${id}`)).data;
+const deLaLiga = json({ stream_links: [VIDEO], ticket_links: [BOLETO_LIGA] });
+
+let g = await guardados(M_LINKS);
+ok(json(g) === deLaLiga, 'el partido nuevo guarda solo los links de la liga', json(g));
+let pub = await publico(M_LINKS);
+ok(json(pub.stream_links) === json([VIDEO]) && json(pub.ticket_links) === json([BOLETO_LIGA]),
+  'la página del partido trae los de la liga', json([pub.stream_links, pub.ticket_links]));
+ok(json(pub.home_team_details?.stream_links) === json([CANAL_A]) && json(pub.home_team_details?.ticket_links) === json([BOLETO_A]),
+  'y los del local: los "en casa" de su ficha', json(pub.home_team_details));
+ok(json(pub.away_team_details?.stream_links) === json([VISITA_B]) && json(pub.away_team_details?.ticket_links) === '[]',
+  'y los del visitante: los "de visita" de la suya, no los de casa', json(pub.away_team_details));
+
+await call(`/manage/teams/${A.id}`, { method: 'PUT', token: LIGA, body: { home_stream_links: [CANAL_A_NUEVO] } });
+g = await guardados(M_LINKS); pub = await publico(M_LINKS);
+ok(json(g) === deLaLiga, 'el equipo cambia su link y los de la liga siguen en el partido', json(g));
+ok(json(pub.home_team_details?.stream_links) === json([CANAL_A_NUEVO]), 'y la página ya trae el nuevo del equipo', json(pub.home_team_details?.stream_links));
+
+await call(`/manage/teams/${A.id}`, { method: 'PUT', token: LIGA, body: { home_stream_links: [], home_ticket_links: [] } });
+g = await guardados(M_LINKS); pub = await publico(M_LINKS);
+ok(json(g) === deLaLiga, 'el equipo borra sus links y los de la liga siguen', json(g));
+ok(json(pub.home_team_details?.stream_links) === '[]' && json(pub.home_team_details?.ticket_links) === '[]',
+  'y los del equipo ya no salen en la página', json(pub.home_team_details));
+
+const editado = await call(`/manage/matches/${M_LINKS}`, { method: 'PUT', token: LIGA, body: { stream_links: [VIDEO_2] } });
+pub = await publico(M_LINKS);
+ok(editado.status === 200 && json(pub.stream_links) === json([VIDEO_2]) && json(pub.away_team_details?.stream_links) === json([VISITA_B]),
+  'la liga cambia el suyo y el del visitante no se mueve', `=${editado.status} ${json([pub.stream_links, pub.away_team_details?.stream_links])}`);
+
+// Antes, un partido finalizado se quedaba con lo que tenía al terminar. Ahora
+// se lee la ficha de hoy también ahí (README: ese estado no es confiable).
+const fin = await call(`/manage/matches/${M_LINKS}/status`, { method: 'PATCH', token: LIGA, body: { status: 'finished' } });
+await call(`/manage/teams/${B.id}`, { method: 'PUT', token: LIGA, body: { away_stream_links: [VISITA_B_NUEVO] } });
+pub = await publico(M_LINKS);
+ok(fin.status === 200 && json(pub.away_team_details?.stream_links) === json([VISITA_B_NUEVO]) && json(pub.stream_links) === json([VIDEO_2]),
+  'en un partido terminado también: la ficha de hoy del equipo, y los de la liga intactos', `=${fin.status} ${json(pub)}`.slice(0, 300));
+
+// Un partido sin equipo enlazado no trae links de equipo: no hay de quién.
+const M_SIN = await aMano(C1, B1, FANTASMA, ESPECTRO, { stream_links: [VIDEO] });
+pub = await publico(M_SIN);
+ok(pub.home_team_details == null && pub.away_team_details == null && json(pub.stream_links) === json([VIDEO]),
+  'un partido sin equipos enlazados trae solo los de la liga', json([pub.home_team_details, pub.away_team_details, pub.stream_links]));
+
+console.log('\n=== 11. Los Excel: su link es de la liga, y solo http o https ===');
+await call(`/manage/teams/${A.id}`, { method: 'PUT', token: LIGA, body: { home_stream_links: [CANAL_A], home_ticket_links: [BOLETO_A] } });
+const filaLink = (jornada, extra = {}) => ({
+  Fecha: '21/12/2026', Hora: '12:00', 'Equipo Local': AGUILAS, 'Equipo Visitante': BORREGOS, Jornada: jornada, ...extra,
+});
+const excelLinks = await subirExcel(LIGA, `/manage/categories/${C1}/matches/import`, [
+  filaLink('3', { 'Link de transmisión': VIDEO }),
+  filaLink('4', { 'Link de transmisión': 'javascript:alert(document.cookie)', 'Link de boletos': 'javascript:alert(1)' }),
+], { branch_id: B1 });
+ok(excelLinks.status === 201 && excelLinks.data.imported === 2, 'el Excel de una categoría importa las dos filas', json(excelLinks.data));
+const deJornada = async (categoria, jornadas) => (await pool.query(
+  `SELECT week_label, stream_links, ticket_links FROM matches WHERE category_id = $1 AND week_label = ANY($2::text[]) ORDER BY week_label`,
+  [categoria, jornadas],
+)).rows;
+let filas = await deJornada(C1, ['3', '4']);
+ok(json(filas[0]?.stream_links) === json([VIDEO]) && json(filas[0]?.ticket_links) === '[]',
+  'guarda el link de la fila y ya no le suma los de Águilas', json(filas[0]));
+ok(json(filas[1]?.stream_links) === '[]' && json(filas[1]?.ticket_links) === '[]', 'un link javascript: se deja vacío, el de ver y el de boletos', json(filas[1]));
+let avisosDeLink = (excelLinks.data.warningRows || []).filter((w) => /no es una dirección web válida/.test(w.reason));
+ok(avisosDeLink.length === 2 && avisosDeLink.every((w) => w.row === 3), 'y avisa de los dos en su fila', json(excelLinks.data.warningRows));
+
+const excelTorneo = await subirExcel(LIGA, `/manage/tournaments/${T1}/matches/import`, [
+  { ...fila(AGUILAS, BORREGOS), Jornada: '5', 'Link de transmisión': VIDEO_2 },
+  { ...fila(AGUILAS, BORREGOS), Jornada: '6', 'Link de transmisión': 'javascript:alert(3)' },
+]);
+ok(excelTorneo.status === 201 && excelTorneo.data.imported === 2, 'el Excel del torneo importa las dos filas', json(excelTorneo.data));
+filas = await deJornada(C1, ['5', '6']);
+ok(json(filas[0]?.stream_links) === json([VIDEO_2]) && json(filas[0]?.ticket_links) === '[]',
+  'también guarda solo el de la fila, sin los del equipo', json(filas[0]));
+avisosDeLink = (excelTorneo.data.warningRows || []).filter((w) => /no es una dirección web válida/.test(w.reason));
+ok(json(filas[1]?.stream_links) === '[]' && avisosDeLink.length === 1, 'y deja vacío el javascript:, con su aviso', json([filas[1], excelTorneo.data.warningRows]));
 
 await pool.end();
 console.log(`\n${pass} OK, ${fail} FALLAS`);

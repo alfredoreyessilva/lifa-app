@@ -220,45 +220,11 @@ export default function MatchForm({
     setForm((f) => ({ ...f, [key]: value }));
   }
 
-  // Junta sin repetir los links ya puestos con los nuevos que llegan del equipo.
-  function mergeLinks(existing, extra) {
-    const set = new Set(existing);
-    for (const url of (extra || [])) { if (url) set.add(url); }
-    return Array.from(set);
-  }
-
-  // Auto-relleno de links: solo al ARMAR un partido nuevo (no al editar uno ya
-  // existente, para no pisar lo que el representante ya haya guardado). Se
-  // dispara una sola vez por cada equipo elegido (no en cada letra que escriba
-  // el buscador), y el resultado queda editable de inmediato.
-  const appliedHomeTeamRef = useRef(null);
-  const appliedAwayTeamRef = useRef(null);
-
-  useEffect(() => {
-    if (initial) return;
-    if (!form.home_team || appliedHomeTeamRef.current === form.home_team) return;
-    appliedHomeTeamRef.current = form.home_team;
-    const team = (localTeams || []).find((t) => t.name.toLowerCase() === form.home_team.toLowerCase());
-    if (!team) return;
-    setForm((f) => ({
-      ...f,
-      stream_links: mergeLinks(f.stream_links, team.home_stream_links),
-      ticket_links: mergeLinks(f.ticket_links, team.home_ticket_links),
-    }));
-  }, [form.home_team, localTeams, initial]);
-
-  useEffect(() => {
-    if (initial) return;
-    if (!form.away_team || appliedAwayTeamRef.current === form.away_team) return;
-    appliedAwayTeamRef.current = form.away_team;
-    const team = (localTeams || []).find((t) => t.name.toLowerCase() === form.away_team.toLowerCase());
-    if (!team) return;
-    setForm((f) => ({
-      ...f,
-      stream_links: mergeLinks(f.stream_links, team.away_stream_links),
-      ticket_links: mergeLinks(f.ticket_links, team.away_ticket_links),
-    }));
-  }, [form.away_team, localTeams, initial]);
+  // Los links de esta ventana son los de la liga, y nada más. Hasta el
+  // 2026-12-03, al elegir un equipo se le copiaban aquí sus links
+  // predeterminados; ya no, porque la página del partido los lee de la ficha
+  // del equipo y una copia se quedaba aunque el equipo los cambiara (README,
+  // "Cómo verlo: los links de la liga y los de cada equipo").
 
   // Marcador: se puede capturar o corregir en cualquier momento, sin
   // importar el estado del partido — estado y estadísticas son cosas
@@ -730,14 +696,14 @@ export default function MatchForm({
       )}
 
       <LinkListField
-        label="Links de transmisión (opcional)"
+        label="Links de transmisión de la liga (opcional)"
         links={form.stream_links}
         onChange={(v) => update('stream_links', v)}
-        hint={limitToMarcadores ? undefined : 'Se sugieren solos según los equipos elegidos arriba — puedes agregar, quitar o editar los que quieras para este partido en específico.'}
+        hint="Los que cada equipo puso en su ficha salen solos en la página del partido, junto a estos: no hace falta copiarlos aquí. Cambiar unos no toca los otros."
       />
 
       <LinkListField
-        label="Links de boletos (opcional)"
+        label="Links de boletos de la liga (opcional)"
         links={form.ticket_links}
         onChange={(v) => update('ticket_links', v)}
       />

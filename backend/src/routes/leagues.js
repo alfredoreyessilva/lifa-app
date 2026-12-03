@@ -147,6 +147,11 @@ router.get('/matches/:matchId', asyncHandler(async (req, res) => {
       -- iniciales aunque tuviera escudo. Se resuelve aquí, al leer, y no
       -- reescribiendo las filas (regla 4).
       COALESCE(NULLIF(ta.away_logo_url, ''), ta.logo_url) AS away_logo_url,
+      -- Los links que cada equipo pone en este partido salen de su ficha, aquí,
+      -- al leer: el local los de "en casa" y el visitante los de "de visita".
+      -- No se copian al partido. m.stream_links y m.ticket_links son solo los
+      -- de la liga, y la pantalla enseña los dos sin que uno pise al otro
+      -- (README, "Cómo verlo: los links de la liga y los de cada equipo").
       CASE WHEN th.id IS NOT NULL THEN json_build_object(
         'id', th.id, 'name', th.name, 'logo_url', th.logo_url, 'cover_url', th.cover_url,
         'city', th.city, 'institution', th.institution, 'maps_url', th.maps_url,
@@ -155,7 +160,9 @@ router.get('/matches/:matchId', asyncHandler(async (req, res) => {
         'twitter_url', th.twitter_url, 'website_url', th.website_url,
         'is_verified', COALESCE(tho.is_verified, FALSE),
         'brand_color', th.brand_color,
-        'league_id', l.id
+        'league_id', l.id,
+        'stream_links', th.home_stream_links,
+        'ticket_links', th.home_ticket_links
       ) END AS home_team_details,
       CASE WHEN ta.id IS NOT NULL THEN json_build_object(
         'id', ta.id, 'name', ta.name,
@@ -166,7 +173,9 @@ router.get('/matches/:matchId', asyncHandler(async (req, res) => {
         'twitter_url', ta.twitter_url, 'website_url', ta.website_url,
         'is_verified', COALESCE(tao.is_verified, FALSE),
         'brand_color', ta.brand_color,
-        'league_id', l.id
+        'league_id', l.id,
+        'stream_links', ta.away_stream_links,
+        'ticket_links', ta.away_ticket_links
       ) END AS away_team_details,
       v.name        AS venue_name,
       v.institution AS venue_institution,

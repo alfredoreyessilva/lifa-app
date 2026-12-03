@@ -1,7 +1,7 @@
 // Campo reutilizable para editar una LISTA de links (agregar/quitar varios),
 // usado tanto en el formulario de equipo (links predeterminados) como en el
-// formulario de partido (links específicos de ese partido, prellenados desde
-// los equipos pero editables).
+// formulario de partido (los links de la liga para ese partido; los de cada
+// equipo no se copian aquí, la página del partido los lee de su ficha).
 export default function LinkListField({ label, links, onChange, placeholder, hint }) {
   const items = links || [];
 

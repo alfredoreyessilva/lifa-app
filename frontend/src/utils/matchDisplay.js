@@ -304,6 +304,91 @@ export function plataformaDe(url) {
   return conocida ? conocida[1] : host;
 }
 
+// Un link que se puede poner en un botón: solo http o https. Desde la ventana
+// nadie puede guardar otro, pero los dos Excel dejaban pasar `javascript:…`
+// hasta el 2026-12-03, y lo que haya quedado guardado así no se pinta.
+function esLinkWeb(url) {
+  try {
+    const { protocol } = new URL(url);
+    return protocol === 'http:' || protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+// Los links de un partido y de quién es cada uno (README, "Cómo verlo: los
+// links de la liga y los de cada equipo"). Los de la liga son los del partido
+// (`stream_links`, `ticket_links`); los de cada equipo llegan dentro de
+// `home_team_details` y `away_team_details`, leídos de su ficha: el local trae
+// los de "en casa" y el visitante los "de visita". Van en ese orden —liga,
+// local, visitante—, y un link que pusieron dos sale una vez, a nombre del
+// primero.
+//
+// Con un backend de antes de ese día los equipos no traen links y la lista de
+// la liga trae la mezcla de siempre, así que sale lo mismo que antes.
+export function linksDelPartido(match) {
+  const duenos = [
+    { de: match.league_name, ver: match.stream_links, boletos: match.ticket_links },
+    {
+      de: match.home_team_details?.name || match.home_team,
+      ver: match.home_team_details?.stream_links,
+      boletos: match.home_team_details?.ticket_links,
+    },
+    {
+      de: match.away_team_details?.name || match.away_team,
+      ver: match.away_team_details?.stream_links,
+      boletos: match.away_team_details?.ticket_links,
+    },
+  ];
+  const juntar = (tipo) => {
+    const vistos = new Set();
+    const lista = [];
+    for (const dueno of duenos) {
+      for (const crudo of Array.isArray(dueno[tipo]) ? dueno[tipo] : []) {
+        const url = typeof crudo === 'string' ? crudo.trim() : '';
+        if (!url || vistos.has(url) || !esLinkWeb(url)) continue;
+        vistos.add(url);
+        lista.push({ url, de: dueno.de || null });
+      }
+    }
+    return lista;
+  };
+  return { ver: juntar('ver'), boletos: juntar('boletos') };
+}
+
+// Los botones de la portada que salen de esos links. Uno de ver dice "Ver
+// partido en YouTube"; si los botones vienen de dos dueños o más, cada uno dice
+// además de quién es ("· ONEFA", "· LEONES UAMN"): casi todo es YouTube, y dos
+// botones iguales no dicen cuál es cuál. Boletos igual: "Comprar boletos" si es
+// uno, con su plataforma si son varios y con su dueño si son de varios; y ya no
+// se ofrecen cuando el partido terminó.
+export function botonesDeLinks(match, status) {
+  const { ver, boletos } = linksDelPartido(match);
+  const verbo = status === 'live' ? 'Ver en vivo por'
+    : status === 'finished' ? 'Ver repetición en'
+    : 'Ver partido en';
+  const deQuien = (lista) => {
+    const variosDuenos = new Set(lista.map((l) => l.de)).size > 1;
+    return (de) => (variosDuenos && de ? ` · ${de}` : '');
+  };
+  const verDe = deQuien(ver);
+  const boletosDe = deQuien(boletos);
+  return [
+    ...ver.map(({ url, de }) => ({
+      key: `ver-${url}`,
+      tipo: 'ver',
+      href: url,
+      texto: `${verbo} ${plataformaDe(url)}${verDe(de)}`,
+    })),
+    ...(status === 'finished' ? [] : boletos.map(({ url, de }) => ({
+      key: `boletos-${url}`,
+      tipo: 'boletos',
+      href: url,
+      texto: boletos.length > 1 ? `Comprar boletos en ${plataformaDe(url)}${boletosDe(de)}` : 'Comprar boletos',
+    }))),
+  ];
+}
+
 export function initials(name) {
   return (name || '')
     .split(' ')
@@ -320,9 +405,9 @@ export function initials(name) {
 //
 // Reglas de contenido (acordadas en conversación de producto):
 // - Si el partido ya finalizó y tiene marcador, se muestra el resultado.
-// - Si no ha finalizado y tiene links de transmisión, se listan TODOS los
-//   que haya (sin distinguir si son del equipo local o visitante — el
-//   partido los guarda ya mezclados en un solo arreglo, sin ese detalle).
+// - Si tiene links de transmisión, se listan TODOS: los de la liga y los de
+//   cada equipo, sin repetir (`linksDelPartido`), sin decir de quién es cada
+//   uno. Un texto copiado no tiene botones que distinguir.
 // - Siempre cierra con el link a la ficha del partido dentro de la app.
 export function buildMatchShareText(match, dateParts, status) {
   const lines = [];
@@ -347,12 +432,13 @@ export function buildMatchShareText(match, dateParts, status) {
     lines.push(`Resultado final: ${match.home_team} ${match.home_score} - ${match.away_score} ${match.away_team}`);
   }
 
-  if ((match.stream_links || []).length > 0) {
+  const transmisiones = linksDelPartido(match).ver;
+  if (transmisiones.length > 0) {
     lines.push('');
     if (status === 'live') lines.push('🔴 En vivo ahora:');
     else if (status === 'finished') lines.push('📺 Repetición:');
     else lines.push('📺 Míralo aquí:');
-    for (const url of match.stream_links) lines.push(url);
+    for (const { url } of transmisiones) lines.push(url);
   }
 
   lines.push('');

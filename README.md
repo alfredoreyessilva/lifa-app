@@ -1418,8 +1418,10 @@ Tres preguntas de quien llega, y la respuesta a cada una en un solo lugar:
 
 - **¿Quién llega mejor?** La columna principal: "¿Quién gana?", "Cara a cara",
   "Cómo llegan" y "Antes se enfrentaron".
-- **¿Cómo lo veo?** El botón de la portada, que dice a dónde lleva ("Ver partido
-  en YouTube"), y "También transmiten".
+- **¿Cómo lo veo?** Los botones de la portada, que dicen a dónde llevan ("Ver
+  partido en YouTube"): los de la liga y los de cada equipo, sin pisarse (ver
+  "Cómo verlo: los links de la liga y los de cada equipo"). Y "También
+  transmiten".
 - **¿Cómo llego?** "Cómo llegar": la sede, junto con Maps, Hotel y Vuelo, que
   antes eran botones sueltos en la tarjeta.
 
@@ -1458,6 +1460,80 @@ negro, en vez de tarjetas sobre el pasto. Es la misma decisión de la vitrina de
 una tienda, y aquí responde a la queja concreta: se leía como cosas juntas, no
 como una pantalla. El fondo de cancha se conserva en la portada, donde ya no es
 un fondo sino el tema.
+
+### Cómo verlo: los links de la liga y los de cada equipo
+
+Un partido tiene links de dos dueños, y cada uno los pone por su razón: **la
+liga**, en "Editar partido" o en la columna del Excel, casi siempre el video
+exacto de ese juego; y **cada equipo**, en su ficha, el canal donde transmite
+cuando juega en casa o de visita. Desde el 2026-12-03 no comparten lugar: la
+portada enseña los dos, y cambiar uno no toca el otro. Lo pidió Alfredo así: *"uno
+lo puso el equipo por algo y el otro lo puso la liga por algo, así que en lugar de
+pelear el espacio, simplemente que aparezcan ambos"*.
+
+Hasta ese día el partido tenía una sola lista (`matches.stream_links`, y lo mismo
+`ticket_links`) y los links del equipo se **copiaban** adentro: la ventana de
+"Nuevo partido" los sugería, el Excel los sumaba, y al guardar su ficha
+`syncTeamLinksToMatches()` reescribía la lista de cada partido suyo sin terminar
+con los del equipo, exacta. Lo que la liga hubiera pegado ahí se borraba. Y "sin
+terminar" era casi todo: medido el 2026-12-03 con la API pública, 138 partidos de
+ONEFA ya jugados seguían como programados —nadie los marca como finalizados— y 93
+traían un link que no es de ninguno de sus equipos, casi siempre el video del
+juego. Cualquiera de esos equipos que guardara su ficha cambiaba ese video por su
+canal.
+
+Cómo queda:
+
+- **`matches.stream_links` y `ticket_links` son de la liga.** Los escribe quien
+  edita el partido —dueño, administrador o visor de la liga
+  (`CAMPOS_DE_MARCADORES`)— y la columna del Excel, y nadie más. La ventana ya no
+  sugiere los del equipo y el Excel ya no los suma: copiaban algo que el partido
+  ya puede leer.
+- **Los del equipo se leen de su ficha al abrir el partido (regla 4), no se
+  copian.** El local pone sus links "en casa" y el visitante los "de visita".
+  `GET /leagues/matches/:id` los manda dentro de `home_team_details` y
+  `away_team_details` (`stream_links` y `ticket_links`), del mismo equipo que pinta
+  la portada: por el id del partido, y por nombre entre los miembros de la liga si
+  el partido no lo trae. Un equipo que cambia su link lo cambia en todos sus
+  partidos al instante, como el logo; si lo borra, sale de todos. Guardar la ficha
+  ya no escribe en ningún partido, de ninguna liga.
+- **También en los partidos que ya se jugaron.** Antes, un partido finalizado se
+  quedaba con lo que tenía al terminar; ahora enseña el link de hoy de sus
+  equipos, que casi siempre es un canal (`…/streams`, `live.tec.mx/borregos-onefa`):
+  ahí está la repetición. Por eso un partido viejo de un equipo con link gana "Ver
+  repetición en…" aunque nadie lo haya pegado. La otra salida —congelar los del
+  equipo al terminar— necesita saber cuándo terminó, y ese estado no es confiable:
+  los 138 de arriba nunca se marcaron.
+- **Lo que ya estaba guardado se queda como de la liga.** No hay migración: de la
+  lista vieja no se puede saber qué pegó la liga y qué copió el equipo. Casi
+  siempre la copia es igual al link de hoy del equipo, y sale una vez. Si el
+  equipo lo cambia después, la copia vieja se queda en esos partidos —todos ya
+  jugados al 2026-12-03— y la liga la quita en "Editar partido".
+- **Ninguno esconde al otro.** La liga no puede quitar de su partido el link de
+  un equipo, ni el equipo el de la liga.
+
+**Los botones** (`botonesDeLinks` y `linksDelPartido`, `utils/matchDisplay.js`):
+primero los de la liga, luego los del local y luego los del visitante, y el primero
+es el amarillo. Un mismo link puesto por dos sale una vez. Un botón de ver dice "Ver
+partido en YouTube", como siempre; si los botones son de dos dueños o más, cada uno
+dice además de quién es —"Ver partido en YouTube · ONEFA", "Ver partido en YouTube
+· LEONES UAMN"—, porque casi todo es YouTube y dos botones iguales no dicen cuál es
+cuál. Si todos son de la liga, no: no hay nada que distinguir. Boletos sigue la
+misma regla: "Comprar boletos" si es uno, con su plataforma si son varios y con su
+dueño si son de varios. El texto que acompaña a la imagen para compartir lleva todos
+los de ver, sin repetir y sin decir de quién es cada uno.
+
+Un link que no empiece con `http://` o `https://` no se pinta. Nadie lo puede guardar
+desde una ventana, pero los dos Excel solo pedían que `new URL()` lo entendiera, y
+eso deja pasar `javascript:…` (desde el 2026-12-03 piden lo mismo que la ventana).
+El botón abre en otra pestaña sin acceso a la página (`noopener`), y ahí Chrome no lo
+corre como CFBAMX —probado ese día: en la misma pestaña sí corre y alcanza la
+sesión—; el filtro está para que no dependa de eso.
+
+Durante un despliegue no se rompe nada: con el frontend nuevo y el backend viejo,
+los equipos todavía no mandan sus links y la lista de la liga trae la mezcla de
+siempre; con el frontend viejo y el backend nuevo, por unos minutos solo se ven
+los de la liga.
 
 ### La portada: dos cascos en medio campo
 
@@ -1623,6 +1699,10 @@ página a la que llevaba.
 - **Un mapa dentro de la página.** Las sedes guardan un link corto de Google Maps,
   sin coordenadas: embeberlo pide una llave de API o capturar coordenadas.
 - **El clima del partido.** Pide un servicio externo y las mismas coordenadas.
+- **Que la liga esconda en un partido el link de un equipo**, por ejemplo una final
+  con transmisión exclusiva. Hoy ninguno esconde al otro, a propósito (ver "Cómo
+  verlo"); si un día hace falta, es una excepción del partido y va en una columna
+  nueva, no en la lista de la liga.
 
 ## El calendario
 
@@ -3871,7 +3951,11 @@ una lista de descuidos; son dos cosas distintas:
      por nombre: un equipo independiente nunca llevaba sus links a ningún
      partido, y uno invitado no los llevaba a los de la otra liga. Ahora son
      los partidos que la página del torneo le pinta a ese equipo, en la liga
-     que sea.
+     que sea. **Al día siguiente esa copia desapareció** (2026-12-03): los
+     links del equipo ya no se copian a sus partidos, se leen de su ficha al
+     abrir cada uno, con esa misma resolución, porque la copia borraba los
+     links que la liga había puesto (ver "Cómo verlo: los links de la liga y
+     los de cada equipo").
 
    Los dos importadores de Excel también salieron, el mismo día: buscan con la
    consulta de "Un partido y sus equipos", que pregunta primero por
@@ -6537,6 +6621,11 @@ Lo que el equipo (o su liga) llena en "Editar equipo" (`TeamForm.jsx`) y lo que
 enseña su ficha pública (`TeamInfoPanel.jsx`): portada, logo, nombre, contacto,
 redes y links predeterminados. Todo lo de la ficha es público; el color del
 club no, solo pinta su panel de trabajo.
+
+Los links predeterminados —transmisión y boletos, en casa y de visita— salen solos
+en la página de cada partido del equipo, junto a los que ponga la liga, y se leen
+de aquí cada vez: cambiarlos los cambia en todos sus partidos y no toca los de la
+liga (ver "Cómo verlo: los links de la liga y los de cada equipo").
 
 ### Ciudad, institución y mapa, en vez de "Ubicación" (2026-10-30)
 

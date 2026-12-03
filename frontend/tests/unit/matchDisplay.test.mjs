@@ -17,6 +17,8 @@ import {
   jornadaDateRange,
   buildMatchShareText,
   ordenarCalendario,
+  linksDelPartido,
+  botonesDeLinks,
 } from '../../src/utils/matchDisplay.js';
 
 // Cruce con el backend: este archivo es el único del frontend que importa
@@ -416,4 +418,106 @@ test('liga, torneo, jornada y sede se juntan en un solo renglón', () => {
   };
   const texto = conVentana(() => buildMatchShareText(completo, dateParts, 'scheduled'));
   assert.match(texto, /🏈 ONEFA · Temporada 2026 · Jornada 3 · Estadio Azul/);
+});
+
+// ── Los links de la liga y los de cada equipo ────────────────────────────
+// README, "Cómo verlo: los links de la liga y los de cada equipo". Los de la
+// liga son los del partido; los de cada equipo llegan en *_team_details, leídos
+// de su ficha. Ninguno pisa al otro.
+
+const VIDEO = 'https://www.youtube.com/watch?v=juego';
+const CANAL_LOCAL = 'https://www.youtube.com/@leones/streams';
+const CANAL_VISITA = 'https://www.facebook.com/pumas/live';
+
+const conLinks = ({ liga = [], local = [], visita = [], boletosLiga = [], boletosLocal = [], boletosVisita = [] } = {}) => ({
+  ...partidoBase,
+  league_name: 'ONEFA',
+  stream_links: liga,
+  ticket_links: boletosLiga,
+  home_team_details: { id: 1, name: 'LEONES UAMN', stream_links: local, ticket_links: boletosLocal },
+  away_team_details: { id: 2, name: 'PUMAS UNAM', stream_links: visita, ticket_links: boletosVisita },
+});
+
+test('linksDelPartido: los de la liga, luego el local y luego el visitante, cada uno con su dueño', () => {
+  const { ver } = linksDelPartido(conLinks({ liga: [VIDEO], local: [CANAL_LOCAL], visita: [CANAL_VISITA] }));
+  assert.deepEqual(ver, [
+    { url: VIDEO, de: 'ONEFA' },
+    { url: CANAL_LOCAL, de: 'LEONES UAMN' },
+    { url: CANAL_VISITA, de: 'PUMAS UNAM' },
+  ]);
+});
+
+test('linksDelPartido: un link que pusieron dos sale una vez, a nombre del primero', () => {
+  const { ver } = linksDelPartido(conLinks({ liga: [CANAL_LOCAL], local: [CANAL_LOCAL, ` ${VIDEO} `] }));
+  assert.deepEqual(ver, [{ url: CANAL_LOCAL, de: 'ONEFA' }, { url: VIDEO, de: 'LEONES UAMN' }]);
+});
+
+test('linksDelPartido: un link que no es http(s) no se pinta, ni uno vacío o que no es texto', () => {
+  const { ver, boletos } = linksDelPartido(conLinks({
+    liga: ['javascript:alert(1)', '', null, 42, 'no es un link', VIDEO],
+    boletosLiga: ['data:text/html,hola', 'https://boletos.mx/x'],
+  }));
+  assert.deepEqual(ver.map((l) => l.url), [VIDEO]);
+  assert.deepEqual(boletos.map((l) => l.url), ['https://boletos.mx/x']);
+});
+
+test('linksDelPartido: sin equipos enlazados solo quedan los de la liga', () => {
+  const { ver } = linksDelPartido({ ...partidoBase, league_name: 'ONEFA', stream_links: [VIDEO] });
+  assert.deepEqual(ver, [{ url: VIDEO, de: 'ONEFA' }]);
+});
+
+test('linksDelPartido: con un backend de antes, que no manda los del equipo, sale lo de siempre', () => {
+  const viejo = { ...partidoBase, league_name: 'ONEFA', stream_links: [VIDEO, CANAL_LOCAL],
+    home_team_details: { id: 1, name: 'LEONES UAMN' } };
+  assert.deepEqual(linksDelPartido(viejo).ver.map((l) => l.url), [VIDEO, CANAL_LOCAL]);
+  assert.deepEqual(linksDelPartido({ ...partidoBase }), { ver: [], boletos: [] });
+});
+
+test('botonesDeLinks: el de la liga y el del equipo se ven los dos, y dicen de quién es cada uno', () => {
+  const textos = botonesDeLinks(conLinks({ liga: [VIDEO], local: [CANAL_LOCAL] }), 'scheduled').map((b) => b.texto);
+  assert.deepEqual(textos, ['Ver partido en YouTube · ONEFA', 'Ver partido en YouTube · LEONES UAMN']);
+});
+
+test('botonesDeLinks: con un solo botón, o todos de la liga, no se dice de quién', () => {
+  assert.deepEqual(botonesDeLinks(conLinks({ local: [CANAL_LOCAL] }), 'scheduled').map((b) => b.texto),
+    ['Ver partido en YouTube']);
+  assert.deepEqual(botonesDeLinks(conLinks({ liga: [VIDEO, CANAL_VISITA] }), 'scheduled').map((b) => b.texto),
+    ['Ver partido en YouTube', 'Ver partido en Facebook']);
+  // El mismo link puesto por la liga y por el equipo es un solo botón.
+  assert.deepEqual(botonesDeLinks(conLinks({ liga: [CANAL_LOCAL], local: [CANAL_LOCAL] }), 'scheduled').map((b) => b.texto),
+    ['Ver partido en YouTube']);
+});
+
+test('botonesDeLinks: el verbo sigue al momento del partido', () => {
+  const partido = conLinks({ liga: [VIDEO] });
+  assert.equal(botonesDeLinks(partido, 'live')[0].texto, 'Ver en vivo por YouTube');
+  assert.equal(botonesDeLinks(partido, 'finished')[0].texto, 'Ver repetición en YouTube');
+  assert.equal(botonesDeLinks(partido, 'scheduled')[0].texto, 'Ver partido en YouTube');
+});
+
+test('botonesDeLinks: boletos con la misma regla, y ninguno cuando el partido terminó', () => {
+  const EVENTBRITE = 'https://www.eventbrite.com.mx/e/leones';
+  const uno = conLinks({ boletosLocal: [EVENTBRITE] });
+  assert.deepEqual(botonesDeLinks(uno, 'scheduled').map((b) => [b.tipo, b.texto]), [['boletos', 'Comprar boletos']]);
+
+  const dos = conLinks({ boletosLiga: ['https://boletos.mx/final'], boletosLocal: [EVENTBRITE] });
+  assert.deepEqual(botonesDeLinks(dos, 'scheduled').map((b) => b.texto),
+    ['Comprar boletos en boletos.mx · ONEFA', 'Comprar boletos en Eventbrite · LEONES UAMN']);
+  assert.deepEqual(botonesDeLinks(dos, 'finished'), []);
+});
+
+test('botonesDeLinks: primero los de ver y luego los de boletos, con claves que no chocan', () => {
+  const botones = botonesDeLinks(conLinks({ liga: [VIDEO], boletosLiga: [VIDEO] }), 'scheduled');
+  assert.deepEqual(botones.map((b) => b.tipo), ['ver', 'boletos']);
+  assert.equal(new Set(botones.map((b) => b.key)).size, 2);
+  assert.ok(botones.every((b) => b.href === VIDEO));
+});
+
+test('el texto al compartir lleva los de la liga y los de los equipos, sin repetir', () => {
+  const texto = conVentana(() => buildMatchShareText(
+    conLinks({ liga: [VIDEO, CANAL_LOCAL], local: [CANAL_LOCAL], visita: [CANAL_VISITA] }), dateParts, 'scheduled',
+  ));
+  const links = texto.split('\n').filter((l) => l.startsWith('https://www.'));
+  assert.deepEqual(links, [VIDEO, CANAL_LOCAL, CANAL_VISITA]);
+  assert.doesNotMatch(texto, /ONEFA ·|· LEONES/, 'el texto no dice de quién es cada link');
 });

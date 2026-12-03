@@ -58,6 +58,18 @@ function validateLinksList(links, label) {
   return null;
 }
 
+// El link de una fila de los dos Excel, con la misma regla que la ventana del
+// partido (`isValidUrl`: solo http o https). Antes bastaba con que `new URL()`
+// lo entendiera, y eso deja pasar `javascript:…`, que la página del partido
+// pinta tal cual en el href de "Ver partido en…". Uno que no sirve no frena
+// la fila: se deja vacío y se avisa.
+function linkDeLaFila(valor, tipo, rowN, warnings) {
+  if (!valor) return '';
+  if (isValidUrl(valor)) return valor;
+  warnings.push({ row: rowN, reason: `El link de ${tipo} "${valor}" no es una dirección web válida (debe empezar con http:// o https://) — se dejó vacío` });
+  return '';
+}
+
 // Misma lógica que frontend/src/utils/matchStatus.js: el estado depende
 // exclusivamente del horario (fecha + ventana de 3h) — el marcador NUNCA
 // determina el estado, solo es un dato que se guarda aparte.
@@ -983,11 +995,7 @@ router.post(
         }
 
         // Link de boletos: se ignora si no es una URL válida (no bloquea la fila).
-        let validTicketsUrl = '';
-        if (ticketsUrl) {
-          try { new URL(ticketsUrl); validTicketsUrl = ticketsUrl; }
-          catch { warnings.push({ row: rowN, reason: `El link de boletos "${ticketsUrl}" no es una dirección web válida — se dejó vacío` }); }
-        }
+        const validTicketsUrl = linkDeLaFila(ticketsUrl, 'boletos', rowN, warnings);
 
         // Marcador: solo se guarda si ambos vienen y son números válidos —
         // es solo un dato, NO determina el estado del partido (eso lo decide
@@ -1019,31 +1027,15 @@ router.post(
         });
         if (avisoDeFecha) warnings.push({ row: rowN, reason: avisoDeFecha });
 
-        let validStream = '';
-        if (streamUrl) {
-          try {
-            new URL(streamUrl);
-            validStream = streamUrl;
-          } catch {
-            validStream = '';
-          }
-        }
+        const validStream = linkDeLaFila(streamUrl, 'transmisión', rowN, warnings);
 
-        // Se combina el link del Excel (si trae uno) con los links
-        // predeterminados del equipo local y del visitante — igual que ya
-        // pasa cuando se crea un partido a mano desde el panel y se
-        // selecciona el equipo. `dedupe` quita el link repetido si por
-        // ejemplo el Excel trae el mismo link que ya tenía el equipo.
-        const finalStreamLinks = dedupe([
-          validStream,
-          ...(homeTeamMatch ? asArray(homeTeamMatch.home_stream_links) : []),
-          ...(awayTeamMatch ? asArray(awayTeamMatch.away_stream_links) : []),
-        ]);
-        const finalTicketLinks = dedupe([
-          validTicketsUrl,
-          ...(homeTeamMatch ? asArray(homeTeamMatch.home_ticket_links) : []),
-          ...(awayTeamMatch ? asArray(awayTeamMatch.away_ticket_links) : []),
-        ]);
+        // El link de la fila es de la liga, y es lo único que se guarda en el
+        // partido. Los predeterminados de cada equipo ya no se le suman: la
+        // página del partido los lee de su ficha, y copiados aquí se quedaban
+        // aunque el equipo los cambiara (README, "Cómo verlo: los links de la
+        // liga y los de cada equipo").
+        const finalStreamLinks = validStream ? [validStream] : [];
+        const finalTicketLinks = validTicketsUrl ? [validTicketsUrl] : [];
 
         const status = computeMatchStatus(matchDate);
 
@@ -1250,11 +1242,7 @@ router.post(
           }
         }
 
-        let validTicketsUrl = '';
-        if (ticketsUrl) {
-          try { new URL(ticketsUrl); validTicketsUrl = ticketsUrl; }
-          catch { warnings.push({ row: rowN, reason: `El link de boletos "${ticketsUrl}" no es una dirección web válida — se dejó vacío` }); }
-        }
+        const validTicketsUrl = linkDeLaFila(ticketsUrl, 'boletos', rowN, warnings);
 
         let homeScore = null;
         let awayScore = null;
@@ -1280,22 +1268,13 @@ router.post(
         });
         if (avisoDeFecha) warnings.push({ row: rowN, reason: avisoDeFecha });
 
-        let validStream = '';
-        if (streamUrl) {
-          try { new URL(streamUrl); validStream = streamUrl; }
-          catch { /* se ignora si no es válido, sin bloquear la fila */ }
-        }
+        const validStream = linkDeLaFila(streamUrl, 'transmisión', rowN, warnings);
 
-        const finalStreamLinks = dedupe([
-          validStream,
-          ...(homeTeamMatch ? asArray(homeTeamMatch.home_stream_links) : []),
-          ...(awayTeamMatch ? asArray(awayTeamMatch.away_stream_links) : []),
-        ]);
-        const finalTicketLinks = dedupe([
-          validTicketsUrl,
-          ...(homeTeamMatch ? asArray(homeTeamMatch.home_ticket_links) : []),
-          ...(awayTeamMatch ? asArray(awayTeamMatch.away_ticket_links) : []),
-        ]);
+        // Solo el link de la fila, que es de la liga: los del equipo se leen
+        // de su ficha al abrir el partido (igual que en el Excel de una
+        // categoría, arriba).
+        const finalStreamLinks = validStream ? [validStream] : [];
+        const finalTicketLinks = validTicketsUrl ? [validTicketsUrl] : [];
 
         // Nace siempre "scheduled" y como borrador — nunca se calcula
         // live/finished al importar (ese cálculo ya no vive aquí, ver
@@ -1845,64 +1824,15 @@ router.put('/teams/:id', authRequired, teamOwnerRequired, asyncHandler(async (re
     `).run(toId(country_id), toNull(description), t.organization_id);
   }
 
+  // Guardar la ficha ya no escribe en ningún partido. Hasta el 2026-12-03,
+  // syncTeamLinksToMatches() copiaba aquí los links del equipo a sus partidos
+  // sin terminar, reemplazando la lista completa: borraba los que la liga
+  // había pegado, y en ONEFA "sin terminar" eran 138 partidos ya jugados que
+  // nadie marcó. Ahora la página del partido los lee de la ficha al abrirse
+  // (README, "Cómo verlo: los links de la liga y los de cada equipo").
   const updatedTeam = await getTeamWithOrgFields(t.id);
-  await syncTeamLinksToMatches(updatedTeam);
   res.json(updatedTeam);
 }));
-
-// Convierte de nuevo el jsonb que regresa Postgres a un array de JS
-// (por si llega ya parseado o como texto, según el driver).
-function asArray(value) {
-  if (Array.isArray(value)) return value;
-  if (typeof value === 'string') { try { return JSON.parse(value); } catch { return []; } }
-  return [];
-}
-
-function dedupe(arr) {
-  return Array.from(new Set(arr.filter(Boolean)));
-}
-
-// Después de guardar un equipo, sus links "en casa"/"de visita" actualizados
-// se reflejan de inmediato en TODOS sus partidos que aún no se hayan jugado
-// (programados o en vivo) — exacto, no solo agregando: si un link se quitó
-// del equipo, también desaparece de esos partidos. Los partidos ya
-// finalizados nunca se tocan, para no reescribir el historial.
-//
-// "Sus partidos" son los que la página de un torneo le pinta a este equipo: por
-// el id del partido, y por nombre entre los miembros de la liga solo si el
-// partido no lo trae (la misma resolución que GET /leagues/categories/:id/matches).
-// Antes era por nombre y con `teams.league_id`: un equipo independiente nunca
-// llevaba sus links a ningún partido, y uno invitado no los llevaba a los de la
-// otra liga.
-async function syncTeamLinksToMatches(team) {
-  const matches = await db.prepare(`
-    SELECT
-      m.id,
-      th.home_stream_links AS h_stream, th.home_ticket_links AS h_ticket,
-      ta.away_stream_links AS a_stream, ta.away_ticket_links AS a_ticket
-    FROM matches m
-    JOIN categories c ON c.id = m.category_id
-    LEFT JOIN teams th ON th.id = COALESCE(m.home_team_id, (
-      SELECT lt.team_id FROM league_teams lt
-      JOIN teams t ON t.id = lt.team_id
-      WHERE lt.league_id = c.league_id AND UPPER(t.name) = UPPER(m.home_team) LIMIT 1
-    ))
-    LEFT JOIN teams ta ON ta.id = COALESCE(m.away_team_id, (
-      SELECT lt.team_id FROM league_teams lt
-      JOIN teams t ON t.id = lt.team_id
-      WHERE lt.league_id = c.league_id AND UPPER(t.name) = UPPER(m.away_team) LIMIT 1
-    ))
-    WHERE m.status <> 'finished'
-      AND (th.id = ? OR ta.id = ?)
-  `).all(team.id, team.id);
-
-  for (const m of matches) {
-    const streamLinks = dedupe([...asArray(m.h_stream), ...asArray(m.a_stream)]);
-    const ticketLinks = dedupe([...asArray(m.h_ticket), ...asArray(m.a_ticket)]);
-    await db.prepare(`UPDATE matches SET stream_links = ?, ticket_links = ? WHERE id = ?`)
-      .run(JSON.stringify(streamLinks), JSON.stringify(ticketLinks), m.id);
-  }
-}
 
 // Eliminar un equipo, y el único candado que tiene: que no lo administre nadie
 // más. Ver README, "Quién puede eliminar un equipo, y por qué ese candado y no

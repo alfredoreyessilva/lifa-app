@@ -15,6 +15,58 @@ entradas traen el post-mortem del bug que las provocó.
 
 ### Cambios
 
+- **Los links de la liga y los de cada equipo salen juntos en un partido, y
+  ninguno pisa al otro (2026-12-03).** Lo pidió Alfredo al revisar lo que dejó
+  PD-19: *"uno lo puso el equipo por algo y el otro lo puso la liga por algo, así
+  que en lugar de pelear el espacio, simplemente que aparezcan ambos"*. Hasta ese
+  día un partido tenía una sola lista de links y los del equipo se copiaban
+  adentro: al guardar su ficha, `syncTeamLinksToMatches()` reescribía, exacta, la
+  lista de cada partido suyo sin terminar, y borraba lo que la liga hubiera
+  pegado. "Sin terminar" era casi todo: en la API pública, 138 partidos de ONEFA
+  ya jugados seguían como programados, y 93 traían un link que no es de ninguno
+  de sus equipos, casi siempre el video del juego. Desde `8a7709a` la copia
+  alcanzaba además los partidos de otras ligas. El modelo está en el README,
+  "Cómo verlo: los links de la liga y los de cada equipo".
+  - **Backend.** `GET /leagues/matches/:id` manda los links de la ficha de cada
+    equipo dentro de `home_team_details` y `away_team_details` (`stream_links` y
+    `ticket_links`): el local los "en casa" y el visitante los "de visita".
+    `PUT /manage/teams/:id` ya no escribe en ningún partido (se fueron
+    `syncTeamLinksToMatches()`, `asArray` y `dedupe`), y los dos Excel guardan
+    solo el link de su fila; `COLUMNAS_PARA_IMPORTAR` quedó en id y nombre.
+  - **Frontend.** `linksDelPartido` y `botonesDeLinks` (`utils/matchDisplay.js`)
+    arman los botones de la portada: liga, local y visitante, sin repetir, solo
+    `http(s)`, y con su dueño al final ("· ONEFA") cuando son de dos o más. La
+    ventana de "Editar partido" ya no sugiere los del equipo y sus campos dicen
+    "de la liga"; la ficha del equipo dice que sus links salen solos en sus
+    partidos.
+  - **Decisiones**: también en los partidos ya jugados, porque congelarlos al
+    terminar necesita saber cuándo terminó y ese estado no es confiable; sin
+    migración, porque de la lista vieja no se sabe qué pegó la liga y qué copió
+    el equipo, así que lo guardado se queda como de la liga; y ninguno esconde
+    al otro.
+
+  Al revisar los Excel salió que solo pedían que `new URL()` entendiera el link,
+  y eso deja pasar `javascript:…`. Ahora piden `http(s)`, como la ventana, y lo
+  que no cumple se deja vacío con un aviso en su fila. Probado en Chrome: el
+  botón de la portada abre otra pestaña con `noopener` y ahí no corre como
+  CFBAMX; el mismo link en la misma pestaña sí corre y alcanza la sesión.
+  Ninguno de los 150 links de los 427 partidos publicados en producción es así.
+
+  Verificado contra `desarrollo-local`: 907 unitarias (11 nuevas del frontend);
+  `enlace-de-equipos.e2e.mjs` con 58 ok y 0 fallas, con dos secciones nuevas
+  —10, la ficha del equipo y la liga no se pisan, también en un partido
+  finalizado; 11, los dos Excel— que con el backend viejo dan 13 fallas;
+  `predicciones.e2e.mjs` con 95 ok e `invites-roles.e2e.mjs` con 408, sin
+  fallas. La consulta del partido, con el SQL exacto de HEAD y del árbol, en
+  solo lectura sobre los 551 partidos publicados de la rama: idéntica salvo por
+  las llaves nuevas. En el navegador, a 1280 y 360 px: partidos de ONEFA con el
+  botón de la liga y el del equipo, uno de las suites con tres dueños y boletos,
+  y las dos ventanas. Sin desplegar. Estimado con la API pública y los links de
+  los equipos en la copia: al subirlo, en ONEFA 127 partidos ya jugados ganan su
+  primer botón y 82 un segundo, y en la LFA 73 ganan el primero; 65 de esos de
+  la LFA llevarían a la portada de YouTube, que es el link que OSOS, MEXICAS y
+  GALLOS NEGROS tienen en la copia.
+
 - **El respaldo por nombre ya no lee `teams.league_id` (2026-12-02, cierra PD-19).**
   El pendiente decía cuatro archivos, y eran dos: `admin.js` nunca buscó equipos
   por nombre —usa la columna para decir "sin liga"— y `notifications.js` dejó de

@@ -29,7 +29,7 @@ del README y ninguna tenía prioridad; así fue como un pendiente cerrado el
 | **P1** | Hoy no daña, pero frena el siguiente paso: la primera liga que cobre, la prueba en cancha, el siguiente cliente |
 | **P2** | Deuda y pulido. Se toma cuando hay tiempo o cuando se toca ese archivo |
 
-## Índice (2026-12-02)
+## Índice (2026-12-03)
 
 | ID | P | Qué | Tipo |
 |-|-|-|-|
@@ -314,18 +314,26 @@ Admin):
 
 ### PD-15 · `PUT /manage/teams/:id` no es atómico
 
-Son tres escrituras sueltas: `UPDATE teams`, `UPDATE organizations` y
-`syncTeamLinksToMatches()` (una consulta por partido). Cualquier error después
-de la primera deja el equipo **guardado** y a la persona viendo "Error interno
-del servidor". Es exactamente lo que confundió en el bug del país vacío (ver el
-CHANGELOG). Hoy no se conoce ningún error entre el paso 1 y el 3; lo que queda
-vivo es el **modo de falla**.
+Son hasta tres escrituras sueltas: `UPDATE teams`, el `brand_color` en una
+sentencia aparte (solo si viene en el cuerpo) y `UPDATE organizations` (solo si
+cambian país o descripción). Cualquier error después de la primera deja el
+equipo **guardado** y a la persona viendo un error. Es exactamente lo que
+confundió en el bug del país vacío (ver el CHANGELOG). Hoy el único error
+conocido entre la primera y las otras es un `brand_color` mal formado: el campo
+de texto junto al selector de color acepta lo que se teclee y la ventana no lo
+revisa, así que "verde" contesta 400 ("El color del club debe ser un
+hexadecimal…") con el resto ya guardado (leído en el código el 2026-12-03, sin
+correrlo).
+Guardar otra vez con el color corregido deja todo bien y no se pierde nada; lo
+que queda vivo es el **modo de falla**. Hasta el 2026-12-03 había una cuarta,
+`syncTeamLinksToMatches()`, una consulta por partido; se fue cuando los links
+del equipo dejaron de copiarse a sus partidos (README, "Cómo verlo: los links de
+la liga y los de cada equipo").
 
 Los dos caminos:
 
 1. **Una sola sentencia con CTEs**, el patrón de
-   `POST /organizations/:id/transfer-owner`. El paso 3 obliga a convertir el
-   bucle en un `UPDATE matches … FROM`.
+   `POST /organizations/:id/transfer-owner`.
 2. **Exponer una transacción de verdad**, `db.transaction(async (tx) => …)`.
    `initSchema()` ya saca **un** cliente del pool y hace
    `BEGIN`/`SAVEPOINT`/`COMMIT` sobre él a través del pooler de Neon, y

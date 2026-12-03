@@ -3,9 +3,9 @@ import { api } from '../api/client.js';
 import OrganizationInfoPanel from './OrganizationInfoPanel.jsx';
 
 // Fila de medios (publicados y verificados: el backend ya filtra al leer) que
-// se autoasignaron a este partido — se muestra ADEMÁS del botón "Ver
-// partido"/"Ver en vivo" (el link predeterminado del equipo local), no lo
-// reemplaza. Si nadie se autoasignó todavía, no se renderiza nada — no hay
+// se autoasignaron a este partido — se muestra ADEMÁS de los botones "Ver
+// partido en…" de la portada (los links de la liga y los de cada equipo), no
+// los reemplaza. Si nadie se autoasignó todavía, no se renderiza nada — no hay
 // hueco vacío que mostrar.
 export default function MatchBroadcasters({ matchId }) {
   const [broadcasts, setBroadcasts] = useState(null);
