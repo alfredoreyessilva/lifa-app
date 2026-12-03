@@ -64,6 +64,13 @@ entradas traen el post-mortem del bug que las provocó.
   roles. Sin abrir en el navegador: del lado del frontend solo cambió el texto de
   la ventana de estadísticas.
 
+  **En producción** desde ese día (`458c8f8`): CI verde, Vercel desplegado, y
+  Render contestó 404 en la ruta del botón (`PATCH /leagues/:leagueId/roster/sync-matches`)
+  en cuanto terminó el CI; antes del push contestaba 401, y una ruta inventada, 404.
+  Con la API pública, sin sesión, los 427 partidos publicados de las cuatro ligas
+  siguen con sus dos equipos, igual que antes. Sin probar con una cuenta real en
+  producción: ningún calendario ha entrado todavía por el Excel del torneo.
+
 - **La tarjeta de un jugador sale en público solo si su roster lo es (2026-12-02,
   cierra PD-37).** Era P0 desde el 2026-10-17: `GET /players/:id/card` contestaba a
   cualquiera que hubiera estado en el roster de un torneo, sin mirar si la categoría
