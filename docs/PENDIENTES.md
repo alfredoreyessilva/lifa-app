@@ -66,6 +66,7 @@ del README y ninguna tenía prioridad; así fue como un pendiente cerrado el
 | PD-48 | P2 | Reconectar Mercado Pago deja sin confirmar una ficha de OXXO que se pague después | código |
 | PD-49 | P2 | Con las compras apagadas, cada visita a una vitrina deja un 404 en la consola | código |
 | PD-52 | P2 | React Router 6 no tiene parche para un ReDoS: una URL armada traba la pestaña | código |
+| PD-53 | P2 | 65 partidos viejos de la LFA tienen un botón a la portada de YouTube | operación |
 
 ---
 
@@ -643,6 +644,23 @@ servidor ni los datos. Por eso P2.
 Se cierra pasando a React Router 7.18.3 o más. Es cambio de versión mayor: se prueba en el
 navegador, pantalla por pantalla. De paso se van los otros tres avisos de `react-router` que hoy se
 aceptan (README, "Vulnerabilidades de `npm audit`").
+
+### PD-53 · 65 partidos viejos de la LFA tienen un botón a la portada de YouTube
+
+Salió el 2026-12-03 al desplegar los links de cada equipo en la página de un partido (`5874bae`;
+README, "Cómo verlo: los links de la liga y los de cada equipo"). Desde ese día el link de la ficha
+de un equipo sale también en sus partidos ya jugados, como "Ver repetición en…", y tres equipos de
+la LFA tienen como link de transmisión `https://www.youtube.com/`, la portada de YouTube, que no
+lleva a ningún video: OSOS (24 partidos), MEXICAS (22) y GALLOS NEGROS (19). Medido ese día en
+producción con la API pública y la misma función que usa la página, sobre los 427 partidos
+publicados: son los únicos links así, y en ONEFA y PFL no hay ninguno. No borra nada ni rompe la
+página: es un botón que no sirve. Por eso P2.
+
+Se cierra quitando ese link de las tres fichas (panel de la LFA → Equipos → "Editar" en su
+renglón → "Links predeterminados" → "Quitar" → "Guardar cambios"). Los partidos leen la ficha al abrirse, así que los 65 quedan
+bien en ese momento, sin tocar ningún partido. Se comprueba con la API pública: ningún partido con
+un botón a la portada de un sitio. No se filtra en el código: un dominio sin ruta puede ser un
+canal de verdad.
 
 ---
 

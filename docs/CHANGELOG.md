@@ -61,11 +61,16 @@ entradas traen el post-mortem del bug que las provocó.
   solo lectura sobre los 551 partidos publicados de la rama: idéntica salvo por
   las llaves nuevas. En el navegador, a 1280 y 360 px: partidos de ONEFA con el
   botón de la liga y el del equipo, uno de las suites con tres dueños y boletos,
-  y las dos ventanas. Sin desplegar. Estimado con la API pública y los links de
-  los equipos en la copia: al subirlo, en ONEFA 127 partidos ya jugados ganan su
-  primer botón y 82 un segundo, y en la LFA 73 ganan el primero; 65 de esos de
-  la LFA llevarían a la portada de YouTube, que es el link que OSOS, MEXICAS y
-  GALLOS NEGROS tienen en la copia.
+  y las dos ventanas.
+
+  En producción desde el 2026-12-03 (`5874bae`): CI verde, Vercel publica los
+  textos nuevos de las dos ventanas y ya no la etiqueta vieja, y Render contestó
+  con los links de cada equipo dentro del partido a los 58 s del push (antes no
+  los traía). Con la API pública y la misma función de la página, en los 427
+  partidos publicados: en ONEFA, de 309, 143 enseñan el botón de la liga, 212 el
+  de algún equipo y 81 botones de dos dueños o más; en la LFA, 73 de 100 enseñan
+  el de un equipo, y en 65 de ellos ese botón lleva a la portada de YouTube,
+  que es el link que OSOS, MEXICAS y GALLOS NEGROS tienen en su ficha (`PD-53`).
 
 - **El respaldo por nombre ya no lee `teams.league_id` (2026-12-02, cierra PD-19).**
   El pendiente decía cuatro archivos, y eran dos: `admin.js` nunca buscó equipos
