@@ -37,7 +37,7 @@ function faltaParaCapturar(match) {
     return 'Este partido no está dentro de una rama, así que todavía no tiene roster. Muévelo a una rama desde el panel de la liga.';
   }
   if (!match.home_team_id || !match.away_team_id) {
-    return 'Este partido todavía no está conectado con sus dos equipos. Sincronízalo primero desde el panel de la liga.';
+    return 'Este partido todavía no está conectado con sus dos equipos. Se conecta desde el panel de la liga: edita el partido y elige a sus dos equipos de la lista.';
   }
   return null;
 }

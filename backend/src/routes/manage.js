@@ -22,6 +22,7 @@ import { buildBranchStandings } from '../utils/branchStandings.js';
 import { ONEFA_LEAGUE_ID, ONEFA_CHOICES, defaultChoice, blockedReason, planOnefaMode } from '../utils/onefaMode.js';
 import { interruptoresDeCategoria } from '../utils/rosterVisibility.js';
 import { orgTieneMiembros } from '../utils/orgMembers.js';
+import { equipoElegible, idDelEquipo, enlazarPartidosDelEquipo, ENLAZAR_LOS_QUE_FALTEN, COLUMNAS_PARA_IMPORTAR } from '../utils/enlaceDeEquipos.js';
 
 const router = express.Router();
 
@@ -166,43 +167,11 @@ async function avisosDeEdicionDePartido(before, after) {
     }
   }
 }
-// Busca si el nombre de equipo (texto libre) coincide con un equipo real
-// elegible para esa categoría — en este orden:
-//   1. Miembro de la liga dueña del torneo (elegible en cualquiera de sus
-//      torneos, presente o futuro, sin inscripción aparte).
-//   2. Invitado específicamente a ESTE torneo (tournament_teams), aunque
-//      sea de otra liga.
-//   3. Si la categoría no pertenece a ningún torneo todavía (modelo
-//      viejo), el roster de la liga, como se hacía antes.
-// Se usa al guardar un partido para conectar home_team_id/away_team_id de
-// verdad, sin que el organizador tenga que hacer nada distinto a escribir
-// el nombre.
-async function resolveTeamId(category, teamNameRaw) {
-  if (!teamNameRaw) return null;
-  const name = teamNameRaw.trim();
-  if (!name) return null;
-
-  if (category.tournament_id) {
-    const member = await db.prepare(`
-      SELECT t.id FROM league_teams lt
-      JOIN teams t ON t.id = lt.team_id
-      WHERE lt.league_id = ? AND t.name ILIKE ?
-    `).get(category.league_id, name);
-    if (member) return member.id;
-
-    const inscribed = await db.prepare(`
-      SELECT t.id FROM tournament_teams tt
-      JOIN teams t ON t.id = tt.team_id
-      WHERE tt.tournament_id = ? AND t.name ILIKE ?
-    `).get(category.tournament_id, name);
-    if (inscribed) return inscribed.id;
-  }
-
-  const leagueTeam = await db.prepare(
-    'SELECT id FROM teams WHERE league_id = ? AND name ILIKE ?'
-  ).get(category.league_id, name);
-  return leagueTeam ? leagueTeam.id : null;
-}
+// Qué equipo es cada nombre de un partido lo decide utils/enlaceDeEquipos.js,
+// una sola consulta para los siete momentos en que se enlaza (README, "Un
+// partido y sus equipos"): aquí la usan crear, editar, los dos Excel,
+// "Publicar todos", crear un equipo en la liga e inscribirlo en una rama.
+// El organizador solo escribe el nombre; enlazarlo no le pide nada más.
 
 function computeMatchStatus(matchDateIso) {
   if (!matchDateIso) return 'scheduled';
@@ -477,14 +446,19 @@ router.patch('/tournaments/:tournamentId/publish-drafts', authRequired, tourname
   // apareció en el calendario (README, "Partidos nuevos para predecir"). En
   // UNA sola sentencia, para que no haya partido publicado sin su hora: del
   // otro lado hay un pooler en modo transacción.
+  //
+  // Y en la misma sentencia se enlazan los equipos que le falten, como ya lo
+  // hacía "Publicar" partido por partido al pasar por PUT /matches/:id
+  // (PD-34): publicar todos de una vez dejaba partidos publicados sin sus
+  // ids, fuera de la tabla de posiciones.
   const published = await db.prepare(`
     WITH publicados AS (
-      UPDATE matches
-      SET is_draft = FALSE
-      WHERE is_draft = TRUE
-        AND category_id IN (SELECT id FROM categories WHERE tournament_id = ? AND is_placeholder = FALSE)
-        AND (branch_id IS NULL OR branch_id IN (SELECT id FROM branches WHERE is_placeholder = FALSE))
-      RETURNING id
+      UPDATE matches m
+      SET is_draft = FALSE,${ENLAZAR_LOS_QUE_FALTEN}
+      WHERE m.is_draft = TRUE
+        AND m.category_id IN (SELECT id FROM categories WHERE tournament_id = ? AND is_placeholder = FALSE)
+        AND (m.branch_id IS NULL OR m.branch_id IN (SELECT id FROM branches WHERE is_placeholder = FALSE))
+      RETURNING m.id
     )
     INSERT INTO match_events (match_id, type)
     SELECT id, 'published' FROM publicados
@@ -655,6 +629,13 @@ router.post('/branches/:branchId/teams', authRequired, branchOwnerRequired, asyn
     RETURNING *
   `).get(req.branch.id, team_id, conference_id || null, group_id || null);
 
+  // Inscribirlo es decir "este equipo juega aquí": sus partidos de este
+  // torneo que lo nombraban en texto quedan enlazados, como al invitarlo al
+  // torneo (PD-50). Una categoría sin torneo enlaza solo los suyos.
+  await enlazarPartidosDelEquipo(team, req.category.tournament_id
+    ? { tournamentId: req.category.tournament_id }
+    : { categoryId: req.category.id });
+
   res.status(201).json(branchTeam);
 }));
 
@@ -790,8 +771,8 @@ router.post('/categories/:categoryId/matches', authRequired, categoryOwnerRequir
   const matchDateUtc = fechaPorDefinir ? null : localDateTimeStringToUtcISO(match_date_local, effectiveTimezone);
   if (!fechaPorDefinir && !matchDateUtc) return res.status(400).json({ error: 'La fecha y hora no son válidas' });
 
-  const homeTeamId = await resolveTeamId(req.category, home_team);
-  const awayTeamId = await resolveTeamId(req.category, away_team);
+  const homeTeamId = await idDelEquipo(req.category, home_team);
+  const awayTeamId = await idDelEquipo(req.category, away_team);
 
   const result = await db.prepare(`
     INSERT INTO matches (category_id, branch_id, home_team, away_team, home_team_id, away_team_id, match_date, venue_id, group_id, group_id_2, conference_id, conference_override_id, stream_links, ticket_links, week_label, status, home_score, away_score, timezone, phase_id)
@@ -865,14 +846,24 @@ router.post(
       branchId = branch.id;
     }
 
-    // Equipos y sedes reales de esta liga, y grupos de esta categoría (o de la
-    // rama, si se indicó una), para intentar hacer coincidir el texto del
-    // Excel contra ellos (sin importar mayúsculas/minúsculas) y así no
-    // reintroducir duplicados por texto libre.
-    const registeredTeams  = await db.prepare(`
-      SELECT id, name, home_stream_links, away_stream_links, home_ticket_links, away_ticket_links
-      FROM teams WHERE league_id = ?
-    `).all(req.league.id);
+    // Sedes reales de esta liga, y grupos de esta categoría (o de la rama, si
+    // se indicó una), para intentar hacer coincidir el texto del Excel contra
+    // ellos (sin importar mayúsculas/minúsculas) y así no reintroducir
+    // duplicados por texto libre.
+    //
+    // Los equipos no salen de aquí: cada nombre se busca con la misma
+    // consulta que al crear un partido a mano (utils/enlaceDeEquipos.js).
+    // Antes era `teams.league_id`, y un equipo invitado al torneo desde otra
+    // liga se importaba sin enlazar. Un Excel repite cada equipo en varias
+    // filas, así que cada nombre se busca una sola vez.
+    const equiposPorNombre = new Map();
+    async function findTeam(name) {
+      const clave = name.trim().toUpperCase();
+      if (!equiposPorNombre.has(clave)) {
+        equiposPorNombre.set(clave, await equipoElegible(req.category, name, COLUMNAS_PARA_IMPORTAR));
+      }
+      return equiposPorNombre.get(clave);
+    }
     const registeredVenues = await db.prepare('SELECT id, name FROM venues WHERE league_id = ?').all(req.league.id);
     const registeredGroups = branchId
       ? await db.prepare(`
@@ -881,9 +872,6 @@ router.post(
         `).all(branchId, branchId)
       : await db.prepare('SELECT id, name FROM groups WHERE category_id = ?').all(req.category.id);
 
-    function findTeam(name) {
-      return registeredTeams.find((t) => t.name.toLowerCase() === name.toLowerCase());
-    }
     function findVenue(name) {
       return registeredVenues.find((v) => v.name.toLowerCase() === name.toLowerCase());
     }
@@ -936,8 +924,8 @@ router.post(
 
         // Equipos: si coincide con uno registrado se usa su nombre exacto;
         // si no, se importa igual con el texto tal cual y se avisa.
-        const homeTeamMatch = findTeam(homeTeamRaw);
-        const awayTeamMatch = findTeam(awayTeamRaw);
+        const homeTeamMatch = await findTeam(homeTeamRaw);
+        const awayTeamMatch = await findTeam(awayTeamRaw);
         const homeTeam = homeTeamMatch ? homeTeamMatch.name : homeTeamRaw.toUpperCase();
         const awayTeam = awayTeamMatch ? awayTeamMatch.name : awayTeamRaw.toUpperCase();
         if (!homeTeamMatch) warnings.push({ row: rowN, reason: `El equipo local "${homeTeamRaw}" no coincide con ningún equipo registrado — se importó tal cual escrito` });
@@ -1119,9 +1107,8 @@ router.post(
    se "adivina" ni se crea nada solo). Todo lo que sí se importa nace como
    BORRADOR (is_draft = true) — nada se hace público hasta que alguien lo
    revise y publique desde "Partidos del Torneo".
-   Conferencia/Grupo, por ahora, no se resuelven aquí (quedan sin asignar,
-   igual que en la creación manual desde esta misma pantalla) — es una
-   limitación conocida, pendiente para más adelante. */
+   Conferencia y grupo no se capturan aquí: salen de los equipos al leer
+   (utils/matchScope.js), y para eso el partido entra con sus dos ids. */
 router.post(
   '/tournaments/:tournamentId/matches/import',
   authRequired,
@@ -1147,10 +1134,6 @@ router.post(
       JOIN categories c ON c.id = b.category_id
       WHERE c.tournament_id = ?
     `).all(req.tournament.id);
-    const registeredTeams  = await db.prepare(`
-      SELECT id, name, home_stream_links, away_stream_links, home_ticket_links, away_ticket_links
-      FROM teams WHERE league_id = ?
-    `).all(req.league.id);
     const registeredVenues = await db.prepare('SELECT id, name FROM venues WHERE league_id = ?').all(req.league.id);
 
     function findCategory(name) {
@@ -1159,8 +1142,17 @@ router.post(
     function findBranch(categoryId, name) {
       return registeredBranches.find((b) => b.category_id === categoryId && b.name.toLowerCase() === name.toLowerCase());
     }
-    function findTeam(name) {
-      return registeredTeams.find((t) => t.name.toLowerCase() === name.toLowerCase());
+    // Igual que en el Excel de una categoría: cada nombre, con la consulta de
+    // utils/enlaceDeEquipos.js y una sola vez por categoría. Aquí la
+    // categoría cambia de fila en fila, y con ella la respuesta puede cambiar
+    // (la de "Sin clasificar" también es del torneo, así que busca igual).
+    const equiposPorNombre = new Map();
+    async function findTeam(category, name) {
+      const clave = `${category.id}|${name.trim().toUpperCase()}`;
+      if (!equiposPorNombre.has(clave)) {
+        equiposPorNombre.set(clave, await equipoElegible(category, name, COLUMNAS_PARA_IMPORTAR));
+      }
+      return equiposPorNombre.get(clave);
     }
     function findVenue(name) {
       return registeredVenues.find((v) => v.name.toLowerCase() === name.toLowerCase());
@@ -1232,8 +1224,8 @@ router.post(
           continue;
         }
 
-        const homeTeamMatch = findTeam(homeTeamRaw);
-        const awayTeamMatch = findTeam(awayTeamRaw);
+        const homeTeamMatch = await findTeam(category, homeTeamRaw);
+        const awayTeamMatch = await findTeam(category, awayTeamRaw);
         const homeTeam = homeTeamMatch ? homeTeamMatch.name : homeTeamRaw.toUpperCase();
         const awayTeam = awayTeamMatch ? awayTeamMatch.name : awayTeamRaw.toUpperCase();
         if (!homeTeamMatch) warnings.push({ row: rowN, reason: `El equipo local "${homeTeamRaw}" no coincide con ningún equipo registrado — se importó tal cual escrito` });
@@ -1308,14 +1300,22 @@ router.post(
         // Nace siempre "scheduled" y como borrador — nunca se calcula
         // live/finished al importar (ese cálculo ya no vive aquí, ver
         // matchStatus.js del lado del organizador una vez publicado).
+        //
+        // Con sus dos ids desde que entra (PD-34): antes guardaba solo el
+        // nombre, y un partido que se publicaba con "Publicar todos" quedaba
+        // fuera de la tabla de posiciones y sin logos en el calendario del
+        // torneo. Un nombre que no coincide sigue entrando en texto, con su
+        // aviso, y se enlaza solo cuando ese equipo se da de alta.
         const result = await db.prepare(`
-          INSERT INTO matches (category_id, branch_id, home_team, away_team, match_date, venue, venue_id, stream_links, ticket_links, week_label, status, home_score, away_score, timezone, is_draft)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, ?, TRUE)
+          INSERT INTO matches (category_id, branch_id, home_team, away_team, home_team_id, away_team_id, match_date, venue, venue_id, stream_links, ticket_links, week_label, status, home_score, away_score, timezone, is_draft)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, ?, TRUE)
         `).run(
           category.id,
           branch.id,
           homeTeam,
           awayTeam,
+          homeTeamMatch ? homeTeamMatch.id : null,
+          awayTeamMatch ? awayTeamMatch.id : null,
           matchDate || null,
           venueRaw ? venueRaw.toUpperCase() : null,
           venueId,
@@ -1455,8 +1455,8 @@ router.put('/matches/:id', authRequired, matchScoreRequired, asyncHandler(async 
   // Se re-resuelve en cada edición (no solo cuando cambia el nombre) — así,
   // si un equipo se inscribe al torneo DESPUÉS de haberse creado el
   // partido, la próxima vez que se edite el partido queda conectado solo.
-  const homeTeamId = await resolveTeamId(effectiveCategory, resolved.home_team);
-  const awayTeamId = await resolveTeamId(effectiveCategory, resolved.away_team);
+  const homeTeamId = await idDelEquipo(effectiveCategory, resolved.home_team);
+  const awayTeamId = await idDelEquipo(effectiveCategory, resolved.away_team);
 
   await db.prepare(`
     UPDATE matches SET
@@ -1681,6 +1681,13 @@ router.post('/leagues/:leagueId/teams', authRequired, leagueOwnerRequired, async
   const newTeam = await db.prepare('SELECT * FROM teams WHERE id = ?').get(result.lastInsertRowid);
   const org = await createTeamOrganization(newTeam.name, { logo_url: newTeam.logo_url, website_url: newTeam.website_url });
   await db.prepare('UPDATE teams SET organization_id = ? WHERE id = ?').run(org.id, newTeam.id);
+
+  // Los partidos de la liga que ya lo nombraban en texto —los que se
+  // capturaron antes de que el equipo existiera— quedan enlazados ahora,
+  // igual que al agregar a la liga un equipo que ya existía (PD-50). Así
+  // entró ONEFA 2025: Borregos Querétaro no existía, sus 10 partidos se
+  // cargaron con su nombre, y crearlo no los enlazó.
+  await enlazarPartidosDelEquipo(newTeam, { leagueId: req.league.id });
 
   res.status(201).json(await getTeamWithOrgFields(newTeam.id));
 }));

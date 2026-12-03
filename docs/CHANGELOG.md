@@ -15,6 +15,55 @@ entradas traen el post-mortem del bug que las provocó.
 
 ### Cambios
 
+- **Un partido se enlaza solo con sus equipos (2026-12-02, cierra PD-34 y PD-50).**
+  Un partido guarda el nombre de cada equipo en texto y su id, y sin los dos ids
+  no cuenta en la tabla de posiciones, no hereda conferencia ni grupo, sale sin
+  logos en el calendario del torneo y no tiene roster, pase de lista ni
+  estadísticas. Dos caminos dejaban partidos así. El Excel del torneo encontraba
+  a cada equipo y no guardaba su id, y "Publicar todos" solo cambiaba
+  `is_draft` (PD-34, P1 desde el 2026-10-05). Y crear un equipo en la liga o
+  inscribirlo en una rama no enlazaba los partidos que ya lo nombraban, mientras
+  el botón que lo hacía a mano se había ido el 2026-09-03 y tres pantallas
+  seguían mandando a buscarlo (PD-50). Salió al cargar ONEFA 2025, con los 10
+  partidos de Borregos Tec Querétaro.
+
+  Ahora una sola consulta decide qué equipo es un nombre —`equipoElegibleSql()`
+  en `utils/enlaceDeEquipos.js`, con el orden que ya tenía `resolveTeamId()`:
+  miembro de la liga, invitado al torneo y la columna vieja— y la usan los siete
+  momentos (README, "Un partido y sus equipos"): crear y editar, los dos Excel,
+  "Publicar todos" en la misma sentencia que publica, y crear, agregar, invitar o
+  inscribir un equipo. Los cuatro últimos solo llenan lo que falta y vuelven a
+  resolver cada partido, así que un equipo que no es elegible en un torneo no se
+  enlaza ahí aunque se llame igual. De paso, el Excel de una categoría deja de
+  buscar por `teams.league_id` a secas, y un equipo invitado de otra liga ya no
+  entra en texto: los dos importadores salen de PD-19.
+
+  Tres cosas a propósito: el botón **no regresa**, porque el único caso que
+  queda —un nombre escrito distinto— tampoco lo resolvía, y su ruta muerta
+  (`PATCH /leagues/:leagueId/roster/sync-matches`) se quitó con
+  `api.syncRosterMatches`; las tres pantallas que lo mencionaban (estadísticas,
+  pase de lista, captura por jugada) ahora dicen que se conecta editando el
+  partido y eligiendo a sus equipos de la lista. **No hay script** para los
+  partidos ya publicados sin ids, porque en las cuatro ligas públicas no hay
+  ninguno: 0 de 427, leído con la API pública ese día. Y **renombrar un equipo no
+  enlaza**: no se ha visto el caso.
+
+  **Verificado:** antes de escribir el código, la consulta nueva en solo lectura
+  contra `desarrollo-local` da el mismo equipo que la de antes en los 538 lados
+  de partido que ya tenían id, el Excel encuentra lo mismo en los 458 pares de
+  categoría y nombre, y ninguna categoría tiene dos equipos elegibles con el
+  mismo nombre. 5 pruebas unitarias nuevas del orden y el número de parámetros
+  del fragmento, que se pega dentro de otras sentencias (457 en el backend, 439
+  en el frontend). Una suite nueva, `enlace-de-equipos.e2e.mjs`, recorre los
+  siete momentos con un Excel de verdad y dos ligas que comparten nombres: 39 ok
+  y 0 fallas, y contra el código de antes —`backend/src` en un `git stash`—
+  marca 13 fallas, justo en los huecos, mientras crear, editar e invitar pasan
+  igual con los dos. `predicciones.e2e.mjs` (95 ok, 0 fallas) cubre
+  "Publicar" y "Publicar todos" con su evento `published`, e
+  `invites-roles.e2e.mjs` (408 ok, 0 fallas) crea equipos en ligas con todos los
+  roles. Sin abrir en el navegador: del lado del frontend solo cambió el texto de
+  la ventana de estadísticas.
+
 - **La tarjeta de un jugador sale en público solo si su roster lo es (2026-12-02,
   cierra PD-37).** Era P0 desde el 2026-10-17: `GET /players/:id/card` contestaba a
   cualquiera que hubiera estado en el roster de un torneo, sin mirar si la categoría

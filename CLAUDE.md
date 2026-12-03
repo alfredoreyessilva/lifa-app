@@ -48,10 +48,10 @@ npm test                                      # en cualquiera de los dos: node -
 
 Las pruebas unitarias de los dos lados corren en el CI en cada push (el número
 al día está en `docs/ESTADO.md`, no aquí, para que no se desfase).
-Las **nueve** suites de punta a punta —las dos de cobranza, la de invitaciones
+Las **diez** suites de punta a punta —las dos de cobranza, la de invitaciones
 y roles, la de estadísticas por jugada, la de un equipo en varias ligas, la de
-predicciones, la de premios, la de recuperar la contraseña y la de compras—
-**no**: necesitan Postgres vivo.
+predicciones, la de premios, la de recuperar la contraseña, la de compras y la
+de un partido y sus equipos— **no**: necesitan Postgres vivo.
 Instrucciones en `backend/tests/README.md`.
 
 ---
@@ -220,7 +220,9 @@ lo inventaba el mismo código que se estaba probando.
   tienda, `invites-roles.e2e.mjs`. Cambio de login, sesión o
   `middleware/auth.js` → `recuperar-contrasena.e2e.mjs` (backend con
   `EMAIL_TRANSPORT=log`) y las demás: `authRequired` está en todas las rutas
-  con sesión.
+  con sesión. Cambio de cómo un partido se enlaza con sus equipos —crear,
+  editar, los Excel, publicar, o dar de alta, invitar o inscribir un equipo—
+  → `enlace-de-equipos.e2e.mjs`, más `predicciones.e2e.mjs` si toca publicar.
 - Cambio de UI → abrirlo en el navegador. Si no se verificó, se dice que no se verificó.
 - Cambio de esquema o de consulta → correrlo contra los datos reales dentro de
   una transacción con `ROLLBACK` y `lock_timeout`, y comprobar que las filas que

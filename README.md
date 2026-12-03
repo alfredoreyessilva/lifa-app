@@ -1215,6 +1215,97 @@ saltaba la fila con un error de Postgres, porque `matches.match_date` era
   los que siguen activos, que es lo correcto para un partido que todavía no
   se juega.
 
+## Un partido y sus equipos
+
+Un partido guarda a sus equipos dos veces: el **nombre** en texto
+(`home_team`/`away_team`), que es lo que se lee en el calendario, y el **id**
+(`home_team_id`/`away_team_id`), que es lo que cuenta. Sin sus dos ids, un
+partido publicado no entra en la tabla de posiciones (`computeStandings()` los
+pide inscritos en la rama), no hereda conferencia ni grupo
+(`utils/matchScope.js`), sale sin logos en el calendario del torneo, y no tiene
+roster, pase de lista ni estadísticas. Se ve, pero no cuenta en nada.
+
+**El organizador solo escribe el nombre; enlazarlo es trabajo de la app.**
+Hasta el 2026-12-02 dos de los caminos no enlazaban —el Excel del torneo con
+"Publicar todos" (PD-34), y crear el equipo en la liga o inscribirlo en una rama
+(PD-50)—, y no se notó hasta que entró ONEFA 2025: Borregos Tec Querétaro no
+existía, sus 10 partidos se cargaron con su nombre, y crearlo después en la liga
+no los enlazó. Se enlazaron a mano, con un script de una sola vez.
+
+### Qué equipo es un nombre
+
+Lo decide una sola consulta, `equipoElegibleSql()` en `utils/enlaceDeEquipos.js`:
+el equipo **elegible** en esa categoría que se llama así, sin distinguir
+mayúsculas, en este orden:
+
+1. Miembro de la liga dueña del torneo (`league_teams`), elegible en cualquiera
+   de sus torneos sin inscribirse aparte.
+2. Invitado a ese torneo (`tournament_teams`), aunque sea de otra liga.
+3. La columna vieja, `teams.league_id`: el único camino de una categoría sin
+   torneo, y el respaldo de siempre en las demás.
+
+Con dos del mismo nombre en el mismo nivel gana el de id menor, para que la
+misma pregunta dé siempre la misma respuesta. Es el orden que ya tenía
+`resolveTeamId()` al crear y editar un partido; lo nuevo es que ahora es el de
+todos. Había cuatro búsquedas distintas: esa, la de los dos Excel
+(`teams.league_id` a secas, así que un invitado de otra liga entraba en texto),
+la del Excel del torneo, que encontraba al equipo y no guardaba su id, y la de
+las reconciliaciones al agregar un equipo, por nombre y sin preguntar si el
+equipo era elegible ahí.
+
+**Se midió antes de cambiarla**, en solo lectura y con los datos de
+`desarrollo-local`: de los 538 lados de partido que ya tenían id, la consulta
+nueva da el mismo equipo en los 538; de los 458 pares de categoría y nombre de
+sus partidos, el Excel encuentra el mismo equipo que antes en los 458; y en
+ninguna categoría hay dos equipos elegibles con el mismo nombre.
+
+### Cuándo se enlaza
+
+| Momento | Qué se enlaza |
+|-|-|
+| Crear un partido a mano | sus dos equipos |
+| Editarlo, también al darle "Publicar" | los dos, otra vez: si el nombre ya no coincide, se desenlaza |
+| El Excel de una categoría y el del torneo | cada fila, al importarla |
+| "Publicar todos" | los que falten, en la misma sentencia que publica y deja su evento `published` |
+| Crear un equipo en la liga, o agregar a la liga uno que ya existe | los partidos de la liga que lo nombran |
+| Invitarlo a un torneo, o inscribirlo en una rama | los partidos de ese torneo que lo nombran (en una categoría sin torneo, los de esa categoría) |
+
+Los cuatro de abajo **llenan lo que falta y nunca desenlazan**. Y no le ponen a
+cada partido "este equipo": lo vuelven a resolver con la misma consulta, así
+que un equipo que no es elegible en un torneo no se enlaza ahí aunque se llame
+igual. Importa por lo que hace editar: un enlace que la consulta no respalda se
+perdería en la siguiente edición del partido. Por eso un equipo inscrito en una
+rama sin ser de la liga ni estar invitado —la pantalla solo ofrece los de la
+liga, pero la ruta acepta cualquiera— no se enlaza con nada.
+
+Un nombre que no coincide con nadie entra en texto, con su aviso en el
+resultado del Excel ("no coincide con ningún equipo registrado — se importó tal
+cual escrito"), y se enlaza solo el día que ese equipo se da de alta. Lo
+recorre de punta a punta `tests/enlace-de-equipos.e2e.mjs`.
+
+### Lo que no se hizo, a propósito
+
+- **El botón "Conectar equipos con sus partidos" no regresa.** Se fue el
+  2026-09-03 con `LeagueRoster.jsx`, y su ruta,
+  `PATCH /leagues/:leagueId/roster/sync-matches`, siguió viva sin que nada la
+  llamara; se quitó junto con `api.syncRosterMatches`. Con el enlace en todos
+  los momentos de arriba, el único caso que queda es un nombre escrito distinto
+  ("BORREGOS QRO" contra "BORREGOS TEC QRO"), y ese el botón tampoco lo
+  resolvía: buscaba por el mismo nombre. Se arregla editando el partido y
+  eligiendo al equipo de la lista, y el formulario ya avisa cuando el nombre
+  "ya no coincide con ningún equipo registrado". Las tres pantallas que
+  mandaban a buscar el botón —estadísticas, pase de lista y captura por
+  jugada— ahora dicen eso.
+- **Ni script ni respaldo nuevo para los partidos ya publicados sin ids.** En
+  las cuatro ligas públicas no hay ninguno: 0 de 427, leído con la API pública
+  el 2026-12-02. Uno que venga de antes de este cambio se enlaza al editarlo, y
+  el calendario de una categoría y la página de un partido conservan su
+  respaldo por nombre para los logos (ver "Jubilar `teams.league_id`").
+- **Renombrar un equipo no enlaza.** Si a un equipo se le corrige el nombre
+  para que coincida con el de unos partidos en texto, esos partidos siguen en
+  texto hasta que se editan. No se ha visto el caso; si aparece, es una
+  llamada más a `enlazarPartidosDelEquipo()` en `PUT /manage/teams/:id`.
+
 ## El home
 
 `/` (`Home.jsx`) es la primera impresión de CFBAMX, y eran 58 cuadritos verdes iguales
@@ -3766,7 +3857,9 @@ una lista de descuidos; son dos cosas distintas:
    un equipo), `notifications.js` y `admin.js`. El README decía que "lo que
    queda es `leagues.js`" y **no era cierto** — se censó al hacer este paso. No
    se tocaron para no mezclar dos cosas en un cambio: de esos solo `board.js`
-   es público, y todos se arreglan con el mismo patrón de arriba.
+   es público, y todos se arreglan con el mismo patrón de arriba. Los dos
+   importadores de Excel ya salieron (2026-12-02): buscan con la consulta de
+   "Un partido y sus equipos", que pregunta primero por `league_teams`.
 
 ## Tabla de posiciones y modelo de competencia
 
@@ -5560,11 +5653,11 @@ pantalla una marca que sigue existiendo en la base: el dato quedaría vivo e
 invisible, que es la peor de las dos opciones.
 
 **Un partido sin equipos vinculados no se puede pasar lista.**
-`matches.home_team_id` y `away_team_id` son nullable: un partido creado por
-nombre y nunca sincronizado no sabe de qué equipo habla. Ahí la pantalla tiene
-que decir que falta conectar los equipos —el botón "Conectar equipos con sus
-partidos" del panel de la liga— y no ofrecer una lista vacía que se lea como
-"no hay jugadores".
+`matches.home_team_id` y `away_team_id` son nullable: un partido cuyo nombre no
+coincide con ningún equipo no sabe de qué equipo habla. Ahí la pantalla tiene
+que decir que falta conectar los equipos y cómo —desde el panel de la liga,
+editando el partido y eligiéndolos de la lista (ver "Un partido y sus
+equipos")— y no ofrecer una lista vacía que se lea como "no hay jugadores".
 
 ### Quién marca y quién ve
 

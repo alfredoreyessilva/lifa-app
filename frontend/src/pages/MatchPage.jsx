@@ -216,8 +216,8 @@ export default function MatchPage() {
     : null;
 
   // ── Roster ──
-  // Aparece solo si la categoría publica su roster. Un partido creado por
-  // nombre y nunca sincronizado no sabe de qué equipo habla (home_team_id /
+  // Aparece solo si la categoría publica su roster. Un partido cuyo nombre no
+  // coincide con ningún equipo no sabe de qué equipo habla (home_team_id /
   // away_team_id son nullable), así que ahí no hay roster que abrir y el botón
   // no se pinta. Conectarlos es trabajo de la liga, no del visitante.
   const rosterDe = (teamId) => (match.roster_public && match.branch_id && teamId

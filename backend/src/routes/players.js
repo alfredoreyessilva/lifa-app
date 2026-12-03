@@ -601,7 +601,7 @@ router.put('/matches/:matchId/stats/:playerId', authRequired, matchStatsRequired
 
   if (!team_id) return res.status(400).json({ error: 'team_id es obligatorio' });
   if (!match.home_team_id && !match.away_team_id) {
-    return res.status(400).json({ error: 'Este partido todavía no está conectado con sus equipos. Sincronízalo primero desde el panel de la liga.' });
+    return res.status(400).json({ error: 'Este partido todavía no está conectado con sus equipos. Se conecta desde el panel de la liga: edita el partido y elige a sus dos equipos de la lista.' });
   }
   if (Number(team_id) !== match.home_team_id && Number(team_id) !== match.away_team_id) {
     return res.status(400).json({ error: 'Ese equipo no es local ni visitante en este partido' });
@@ -639,7 +639,7 @@ function faltaParaPasarLista(match) {
     return 'Este partido no está dentro de una rama, así que todavía no tiene roster. Muévelo a una rama desde el panel de la liga.';
   }
   if (!match.home_team_id && !match.away_team_id) {
-    return 'Este partido todavía no está conectado con sus equipos. Sincronízalo primero desde el panel de la liga.';
+    return 'Este partido todavía no está conectado con sus equipos. Se conecta desde el panel de la liga: edita el partido y elige a sus dos equipos de la lista.';
   }
   return null;
 }

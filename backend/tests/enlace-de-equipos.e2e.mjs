@@ -1,0 +1,246 @@
+// Recorrido de UN PARTIDO Y SUS EQUIPOS — README, "Un partido y sus equipos".
+//
+// Un partido guarda a sus equipos dos veces: el nombre en texto y el id. El
+// id es lo que cuenta en la tabla de posiciones, la conferencia, los logos,
+// el roster y el pase de lista, y hay siete momentos en que se llena: crear y
+// editar un partido, el Excel de una categoría y el del torneo, "Publicar
+// todos", y dar de alta, invitar o inscribir un equipo. Dos de esos caminos
+// no lo llenaban (PD-34 y PD-50) y nadie lo notó hasta que ONEFA 2025 entró
+// con un equipo que todavía no existía.
+//
+// Por qué una suite y no bastan las unitarias: todo el enlace es SQL —una
+// subconsulta que se pega dentro de otras sentencias— y lo único que puede
+// fallar en silencio es el viaje completo: el Excel subido de verdad, la
+// sentencia de "Publicar todos" con su evento, y que crear un equipo siga
+// contestando 201 después de enlazar.
+//
+// Se crea sus propios datos y se puede correr varias veces. Da de alta UNA
+// cuenta. Instrucciones en tests/README.md (backend en :4100 con la
+// DATABASE_URL de una rama de Neon).
+import * as XLSX from 'xlsx';
+import pg from 'pg';
+
+const API = 'http://localhost:4100/api';
+const stamp = Date.now();
+let pass = 0, fail = 0;
+const ok = (c, l, e = '') => { if (c) { console.log(`  OK    ${l}`); pass++; } else { console.log(`  FALLA ${l} ${e}`); fail++; } };
+
+async function call(path, { method = 'GET', body, token } = {}) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(`${API}${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  if (res.status === 429) {
+    console.log('\n  !! ' + path + ' recibió 429: limitador de peticiones. Reinicia el backend y repite.\n');
+    process.exit(2);
+  }
+  return { status: res.status, data: await res.json().catch(() => ({})) };
+}
+
+const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: true } });
+const partido = async (id) => (await pool.query(
+  'SELECT id, home_team, away_team, home_team_id, away_team_id, is_draft FROM matches WHERE id = $1', [id]
+)).rows[0];
+const lados = (m) => JSON.stringify(m && { local: [m.home_team, m.home_team_id], visita: [m.away_team, m.away_team_id] });
+
+// Un Excel de verdad, armado con la misma librería que lo lee el backend.
+async function subirExcel(token, ruta, filas, campos = {}) {
+  const hoja = XLSX.utils.json_to_sheet(filas);
+  const libro = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(libro, hoja, 'Partidos');
+  const bytes = XLSX.write(libro, { type: 'buffer', bookType: 'xlsx' });
+  const form = new FormData();
+  for (const [k, v] of Object.entries(campos)) form.append(k, String(v));
+  form.append('file', new Blob([bytes]), 'calendario.xlsx');
+  const res = await fetch(`${API}${ruta}`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
+  return { status: res.status, data: await res.json().catch(() => ({})) };
+}
+
+// Los nombres van con el sello de la corrida para que dos corridas no se
+// encuentren entre sí. La app guarda el nombre de un equipo en MAYÚSCULAS.
+const N = (base) => `${base} ${stamp}`;
+const AGUILAS = N('Aguilas'), BORREGOS = N('Borregos'), XOLOS = N('Xolos');
+const YAQUIS = N('Yaquis'), ZORROS = N('Zorros'), FANTASMA = N('Fantasma'), ESPECTRO = N('Espectro');
+
+console.log('\n=== 0. Dos ligas, tres torneos, y los equipos que ya existen ===');
+const LIGA = (await call('/auth/register', {
+  method: 'POST',
+  body: { name: `LigaEnlace ${stamp}`, email: `ligaenlace${stamp}@example.com`, password: 'prueba123' },
+})).data.token;
+ok(!!LIGA, 'una cuenta de liga (la única alta de la suite)');
+
+async function liga(nombre) {
+  const r = await call('/leagues', { method: 'POST', token: LIGA, body: { name: `${nombre} ${stamp}`, state: 'CIUDAD DE MEXICO' } });
+  return r.data.league?.id ?? r.data.id;
+}
+async function torneo(leagueId, nombre) {
+  return (await call(`/leagues/${leagueId}/tournaments`, { method: 'POST', token: LIGA, body: { name: `${nombre} ${stamp}`, year: 2026 } })).data.id;
+}
+async function categoria(tournamentId, nombre) {
+  return (await call(`/leagues/tournaments/${tournamentId}/categories`, { method: 'POST', token: LIGA, body: { name: `${nombre} ${stamp}` } })).data.id;
+}
+async function rama(categoryId) {
+  const r = await call(`/manage/categories/${categoryId}/branches`, { method: 'POST', token: LIGA, body: { name: 'Varonil' } });
+  return r.data.branch?.id ?? r.data.id;
+}
+async function equipo(leagueId, nombre) {
+  const r = await call(`/manage/leagues/${leagueId}/teams`, { method: 'POST', token: LIGA, body: { name: nombre } });
+  return { status: r.status, ...r.data };
+}
+async function aMano(categoryId, branchId, local, visita, extra = {}) {
+  const r = await call(`/manage/categories/${categoryId}/matches`, {
+    method: 'POST', token: LIGA,
+    body: { home_team: local, away_team: visita, match_date_local: '2026-12-19T18:00', week_label: '1', branch_id: branchId, ...extra },
+  });
+  return r.data.match?.id ?? r.data.id;
+}
+
+const L1 = await liga('Liga Enlace');
+const L2 = await liga('Liga Vecina');
+const T1 = await torneo(L1, 'Torneo Uno');
+const T2 = await torneo(L1, 'Torneo Dos');
+const T3 = await torneo(L2, 'Torneo Vecino');
+const C1 = await categoria(T1, 'Mayor');
+const C2 = await categoria(T2, 'Mayor Dos');
+const C3 = await categoria(T3, 'Mayor Vecina');
+const B1 = await rama(C1), B2 = await rama(C2), B3 = await rama(C3);
+ok([L1, L2, T1, T2, T3, C1, C2, C3, B1, B2, B3].every(Boolean), 'liga, una vecina, tres torneos con su categoría y su rama',
+  JSON.stringify({ L1, L2, T1, T2, T3, C1, C2, C3, B1, B2, B3 }));
+
+const A = await equipo(L1, AGUILAS);
+const X = await equipo(L2, XOLOS);   // de la liga vecina: entra a T1 por invitación
+const Y = await equipo(L2, YAQUIS);  // de la liga vecina: entra a L1 por su roster
+const Z = await equipo(L2, ZORROS);  // de la liga vecina: nunca es elegible en L1
+ok([A, X, Y, Z].every((t) => t.status === 201 && t.id), 'Águilas en la liga; Xolos, Yaquis y Zorros en la vecina',
+  JSON.stringify([A, X, Y, Z].map((t) => [t.status, t.id, t.name])));
+
+console.log('\n=== 1. El Excel del torneo guarda los ids desde que entra (PD-34) ===');
+const fila = (local, visita) => ({
+  'Categoría': `Mayor ${stamp}`, Rama: 'Varonil', Fecha: '19/12/2026', Hora: '18:00',
+  'Equipo Local': local, 'Equipo Visitante': visita, Jornada: '1',
+});
+const excel = await subirExcel(LIGA, `/manage/tournaments/${T1}/matches/import`, [
+  fila(AGUILAS, BORREGOS),               // Borregos todavía no existe
+  fila(BORREGOS.toLowerCase(), AGUILAS), // escrito en minúsculas
+  fila(XOLOS, AGUILAS),                  // Xolos existe, pero en otra liga y sin invitación
+  fila(FANTASMA, ESPECTRO),              // ninguno va a existir nunca
+]);
+ok(excel.status === 201 && excel.data.imported === 4 && excel.data.skipped === 0, 'se importan las cuatro filas', JSON.stringify(excel.data));
+const avisosDeEquipo = (excel.data.warningRows || []).filter((w) => /no coincide con ningún equipo/.test(w.reason));
+ok(avisosDeEquipo.length === 5, 'y avisa de los cinco nombres que no encontró (Borregos ×2, Xolos, Fantasma, Espectro)',
+  JSON.stringify(avisosDeEquipo));
+const importados = (await pool.query(
+  `SELECT m.id FROM matches m JOIN categories c ON c.id = m.category_id WHERE c.tournament_id = $1 ORDER BY m.id`, [T1]
+)).rows.map((r) => r.id);
+const [E1, E2, E3, E4] = importados;
+let e1 = await partido(E1), e2 = await partido(E2), e3 = await partido(E3), e4 = await partido(E4);
+ok(importados.length === 4 && [e1, e2, e3, e4].every((m) => m.is_draft === true), 'los cuatro entran como borrador', JSON.stringify(importados));
+ok(e1.home_team_id === A.id && e1.away_team_id === null, 'Águilas queda enlazado desde el Excel; Borregos, en texto', lados(e1));
+ok(e2.home_team_id === null && e2.away_team_id === A.id, 'también de visitante', lados(e2));
+ok(e3.home_team_id === null && e3.away_team_id === A.id, 'Xolos no: no es de la liga ni está invitado', lados(e3));
+ok(e4.home_team_id === null && e4.away_team_id === null, 'y los que no existen se quedan en texto', lados(e4));
+
+// Partidos capturados a mano con nombres que todavía no son de la liga: uno
+// en el otro torneo de la misma liga, y uno en la liga vecina con el mismo
+// nombre que el equipo que se va a crear.
+const M_T2 = await aMano(C2, B2, BORREGOS, YAQUIS);
+const M_T2X = await aMano(C2, B2, XOLOS, FANTASMA);
+const M_L2 = await aMano(C3, B3, BORREGOS, ZORROS);
+let mT2 = await partido(M_T2), mL2 = await partido(M_L2);
+ok(mT2.home_team_id === null && mT2.away_team_id === null, 'a mano, en el otro torneo: Borregos y Yaquis todavía en texto', lados(mT2));
+ok(mL2.home_team_id === null && mL2.away_team_id === Z.id, 'y en la liga vecina, un Borregos que no es el de esta liga', lados(mL2));
+
+console.log('\n=== 2. Crear el equipo en la liga enlaza sus partidos (PD-50) ===');
+const B = await equipo(L1, BORREGOS);
+ok(B.status === 201 && B.id && B.name === BORREGOS.toUpperCase(), 'crear Borregos en la liga sigue contestando 201 con el equipo', JSON.stringify([B.status, B.id, B.name]));
+e1 = await partido(E1); e2 = await partido(E2);
+ok(e1.away_team_id === B.id && e1.home_team_id === A.id, 'el borrador del Excel queda enlazado de visitante', lados(e1));
+ok(e2.home_team_id === B.id, 'y el que se escribió en minúsculas, de local', lados(e2));
+mT2 = await partido(M_T2);
+ok(mT2.home_team_id === B.id && mT2.away_team_id === null, 'también en el otro torneo de la liga; Yaquis sigue en texto', lados(mT2));
+mL2 = await partido(M_L2);
+ok(mL2.home_team_id === null, 'pero no el Borregos de la liga vecina, aunque se llame igual', lados(mL2));
+
+console.log('\n=== 3. Invitarlo a un torneo enlaza ese torneo, y nada más ===');
+const inv = await call(`/leagues/tournaments/${T1}/teams`, { method: 'POST', token: LIGA, body: { team_id: X.id } });
+ok(inv.status === 201, 'la liga invita a Xolos al torneo uno', `=${inv.status} ${JSON.stringify(inv.data)}`);
+e3 = await partido(E3);
+ok(e3.home_team_id === X.id, 'su partido del torneo uno queda enlazado', lados(e3));
+const mT2X = await partido(M_T2X);
+ok(mT2X.home_team_id === null, 'el del torneo dos no: ahí no está invitado', lados(mT2X));
+
+console.log('\n=== 4. Agregar a la liga un equipo que ya existía ===');
+const rost = await call(`/leagues/${L1}/roster`, { method: 'POST', token: LIGA, body: { team_id: Y.id } });
+ok(rost.status === 201, 'la liga agrega a Yaquis, de la vecina, a su roster', `=${rost.status} ${JSON.stringify(rost.data)}`);
+mT2 = await partido(M_T2);
+ok(mT2.away_team_id === Y.id && mT2.home_team_id === B.id, 'su partido queda enlazado sin tocar el otro lado', lados(mT2));
+
+console.log('\n=== 5. Inscribirlo en una rama enlaza sus partidos de ese torneo ===');
+// Un partido de antes de este cambio, que se quedó sin id con un equipo que
+// ya era de la liga: se simula en la base, con el nombre en minúsculas.
+const M_VIEJO = await aMano(C1, B1, AGUILAS, ESPECTRO);
+await pool.query('UPDATE matches SET home_team_id = NULL, home_team = LOWER(home_team) WHERE id = $1', [M_VIEJO]);
+let viejo = await partido(M_VIEJO);
+ok(viejo.home_team_id === null && viejo.home_team === AGUILAS.toLowerCase(), 'un partido viejo de Águilas, sin id y en minúsculas', lados(viejo));
+const insc = await call(`/manage/branches/${B1}/teams`, { method: 'POST', token: LIGA, body: { team_id: A.id } });
+ok(insc.status === 201, 'la liga inscribe a Águilas en la rama', `=${insc.status} ${JSON.stringify(insc.data)}`);
+viejo = await partido(M_VIEJO);
+ok(viejo.home_team_id === A.id, 'y el partido viejo queda enlazado', lados(viejo));
+// Zorros no es de la liga ni está invitado. La pantalla solo ofrece equipos
+// de la liga, pero la ruta acepta cualquiera: aun así, no se le enlaza un
+// partido donde no es elegible, o editarlo después lo desenlazaría.
+const M_Z = await aMano(C1, B1, ZORROS, ESPECTRO);
+const inscZ = await call(`/manage/branches/${B1}/teams`, { method: 'POST', token: LIGA, body: { team_id: Z.id } });
+const mZ = await partido(M_Z);
+ok(inscZ.status === 201 && mZ.home_team_id === null, 'un equipo que no es elegible no se enlaza aunque lo inscriban', `=${inscZ.status} ${lados(mZ)}`);
+
+console.log('\n=== 6. "Publicar todos" enlaza lo que falte, en la misma sentencia (PD-34) ===');
+// Un borrador que se quedó sin id con su equipo ya en la liga: el caso que
+// "Publicar" uno por uno ya arreglaba al pasar por PUT y "Publicar todos" no.
+await pool.query('UPDATE matches SET away_team_id = NULL WHERE id = $1', [E1]);
+ok((await partido(E1)).away_team_id === null, 'un borrador de Borregos se queda sin su id');
+const todos = await call(`/manage/tournaments/${T1}/publish-drafts`, { method: 'PATCH', token: LIGA });
+ok(todos.status === 200 && todos.data.published === 4 && todos.data.skipped === 0, 'publica los cuatro y los cuenta como antes', JSON.stringify(todos.data));
+e1 = await partido(E1); e4 = await partido(E4);
+ok(e1.is_draft === false && e1.away_team_id === B.id && e1.home_team_id === A.id, 'el de Borregos sale publicado y enlazado', lados(e1));
+ok(e4.is_draft === false && e4.home_team_id === null && e4.away_team_id === null,
+  'el que no coincide con nadie se publica igual, como con "Publicar"', lados(e4));
+const eventos = (await pool.query(
+  `SELECT COUNT(*)::int AS n FROM match_events WHERE type = 'published' AND match_id = ANY($1::int[])`, [importados]
+)).rows[0].n;
+ok(eventos === 4, 'y cada uno deja su evento published', `=${eventos}`);
+
+console.log('\n=== 7. El Excel de una categoría encuentra a un invitado ===');
+// Antes buscaba solo en teams.league_id: Xolos, de la liga vecina pero
+// invitado al torneo, entraba en texto.
+const excelCat = await subirExcel(LIGA, `/manage/categories/${C1}/matches/import`, [
+  { Fecha: '20/12/2026', Hora: '12:00', 'Equipo Local': XOLOS.toLowerCase(), 'Equipo Visitante': AGUILAS, Jornada: '2' },
+], { branch_id: B1 });
+ok(excelCat.status === 201 && excelCat.data.imported === 1, 'se importa la fila', JSON.stringify(excelCat.data));
+ok(!(excelCat.data.warningRows || []).some((w) => /no coincide con ningún equipo/.test(w.reason)), 'sin avisos de equipo', JSON.stringify(excelCat.data.warningRows));
+const mCat = (await pool.query(
+  `SELECT id, home_team, away_team, home_team_id, away_team_id FROM matches WHERE category_id = $1 AND week_label = '2'`, [C1]
+)).rows[0];
+ok(mCat?.home_team_id === X.id && mCat?.away_team_id === A.id && mCat?.home_team === XOLOS.toUpperCase(),
+  'Xolos queda enlazado y con su nombre exacto', lados(mCat));
+
+console.log('\n=== 8. Crear y editar a mano siguen igual ===');
+const M_MANO = await aMano(C1, B1, AGUILAS.toLowerCase(), FANTASMA);
+let mano = await partido(M_MANO);
+ok(mano.home_team_id === A.id && mano.away_team_id === null, 'crear: Águilas en minúsculas se enlaza; Fantasma no', lados(mano));
+await call(`/manage/matches/${M_MANO}`, { method: 'PUT', token: LIGA, body: { away_team: BORREGOS } });
+mano = await partido(M_MANO);
+ok(mano.away_team_id === B.id, 'editar: elegir a Borregos lo enlaza', lados(mano));
+await call(`/manage/matches/${M_MANO}`, { method: 'PUT', token: LIGA, body: { home_team: FANTASMA } });
+mano = await partido(M_MANO);
+ok(mano.home_team_id === null && mano.away_team_id === B.id, 'editar vuelve a resolver los dos: cambiar a un nombre que no existe lo desenlaza', lados(mano));
+
+console.log('\n=== 9. Lo que se fue y lo que se dice ===');
+const viejoBoton = await call(`/leagues/${L1}/roster/sync-matches`, { method: 'PATCH', token: LIGA });
+ok(viejoBoton.status === 404, 'la ruta del botón "Conectar equipos con sus partidos" ya no existe', `=${viejoBoton.status}`);
+const lista = await call(`/players/matches/${E4}/attendance`, { token: LIGA });
+ok(lista.status === 400 && /edita el partido y elige a sus dos equipos/.test(lista.data.error || '') && !/Sincron/.test(lista.data.error || ''),
+  'el pase de lista de un partido sin equipos dice cómo se conecta, sin mandar a un botón', `=${lista.status} ${JSON.stringify(lista.data)}`);
+
+await pool.end();
+console.log(`\n${pass} OK, ${fail} FALLAS`);
+process.exit(fail ? 1 : 0);

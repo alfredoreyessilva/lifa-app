@@ -14,6 +14,7 @@ import { buildBranchStandings, buildBranchBrackets, buildMatchContext } from '..
 import { interruptoresDeCategoria, rosterEsPublico, fotoSePublica } from '../utils/rosterVisibility.js';
 import { rosterDelPartidoSql } from '../utils/attendance.js';
 import { HAY_BOX_SCORE_SQL } from '../utils/plays.js';
+import { enlazarPartidosDelEquipo } from '../utils/enlaceDeEquipos.js';
 
 const router = express.Router();
 
@@ -1032,16 +1033,8 @@ router.post('/tournaments/:tournamentId/teams', authRequired, tournamentOwnerReq
   // este equipo en texto, pero sin enlace real (porque el equipo aún no
   // estaba inscrito cuando se crearon) — se conectan aquí de una vez, para
   // siempre, en vez de depender de una búsqueda por texto en cada carga.
-  await db.prepare(`
-    UPDATE matches SET home_team_id = ?
-    WHERE home_team_id IS NULL AND UPPER(home_team) = UPPER(?)
-      AND category_id IN (SELECT id FROM categories WHERE tournament_id = ?)
-  `).run(team.id, team.name, req.tournament.id);
-  await db.prepare(`
-    UPDATE matches SET away_team_id = ?
-    WHERE away_team_id IS NULL AND UPPER(away_team) = UPPER(?)
-      AND category_id IN (SELECT id FROM categories WHERE tournament_id = ?)
-  `).run(team.id, team.name, req.tournament.id);
+  // Con la misma consulta que al crear un partido (utils/enlaceDeEquipos.js).
+  await enlazarPartidosDelEquipo(team, { tournamentId: req.tournament.id });
 
   res.status(201).json(team);
 }));
@@ -1056,7 +1049,7 @@ router.delete('/tournaments/:tournamentId/teams/:teamId', authRequired, tourname
 // --- Membresía: qué Equipos son "de la casa" de una Liga ---
 // A diferencia de la inscripción a un torneo, ser miembro de la liga hace
 // al equipo elegible automáticamente para CUALQUIER torneo de esa liga,
-// presente o futuro (ver resolveTeamId en manage.js) — no requiere
+// presente o futuro (ver utils/enlaceDeEquipos.js) — no requiere
 // inscripción aparte ni confirmación del equipo.
 
 router.get('/:leagueId/roster', authRequired, leagueOwnerRequired, asyncHandler(async (req, res) => {
@@ -1087,28 +1080,11 @@ router.post('/:leagueId/roster', authRequired, leagueOwnerRequired, asyncHandler
     'INSERT INTO league_teams (league_id, team_id) VALUES (?, ?)'
   ).run(req.league.id, team_id);
 
-  // Reconciliación: partidos de CUALQUIER torneo de esta liga ya guardados
-  // con el nombre de este equipo en texto, pero sin enlace real (porque el
-  // equipo aún no era miembro del roster cuando se crearon) — se conectan
-  // aquí de una vez, para siempre.
-  await db.prepare(`
-    UPDATE matches SET home_team_id = ?
-    WHERE home_team_id IS NULL AND UPPER(home_team) = UPPER(?)
-      AND category_id IN (
-        SELECT id FROM categories WHERE tournament_id IN (
-          SELECT id FROM tournaments WHERE league_id = ?
-        )
-      )
-  `).run(team.id, team.name, req.league.id);
-  await db.prepare(`
-    UPDATE matches SET away_team_id = ?
-    WHERE away_team_id IS NULL AND UPPER(away_team) = UPPER(?)
-      AND category_id IN (
-        SELECT id FROM categories WHERE tournament_id IN (
-          SELECT id FROM tournaments WHERE league_id = ?
-        )
-      )
-  `).run(team.id, team.name, req.league.id);
+  // Reconciliación: partidos de esta liga ya guardados con el nombre de este
+  // equipo en texto, pero sin enlace real (porque el equipo aún no era
+  // miembro del roster cuando se crearon) — se conectan aquí de una vez,
+  // para siempre. Es lo mismo que hace crear un equipo en la liga.
+  await enlazarPartidosDelEquipo(team, { leagueId: req.league.id });
 
   res.status(201).json(team);
 }));
@@ -1118,64 +1094,6 @@ router.delete('/:leagueId/roster/:teamId', authRequired, leagueOwnerRequired, as
     'DELETE FROM league_teams WHERE league_id = ? AND team_id = ?'
   ).run(req.league.id, req.params.teamId);
   res.json({ ok: true });
-}));
-
-// "Conectar equipos con sus partidos" (botón en la pantalla de roster).
-// Repara partidos que se guardaron con el nombre del equipo en texto pero
-// sin el enlace real (home_team_id/away_team_id), porque el equipo se
-// agregó al roster/torneo DESPUÉS de crear esos partidos — antes de que
-// existiera la reconciliación automática al agregar, o si el equipo ya
-// era miembro desde antes de que esa reconciliación se construyera.
-// Revisa TODO el roster de la liga y TODAS las inscripciones a sus
-// torneos de una sola vez, no solo un equipo.
-router.patch('/:leagueId/roster/sync-matches', authRequired, leagueOwnerRequired, asyncHandler(async (req, res) => {
-  let connected = 0;
-
-  const rosterTeams = await db.prepare(`
-    SELECT t.id, t.name FROM league_teams lt JOIN teams t ON t.id = lt.team_id WHERE lt.league_id = ?
-  `).all(req.league.id);
-
-  for (const team of rosterTeams) {
-    const h = await db.prepare(`
-      UPDATE matches SET home_team_id = ?
-      WHERE home_team_id IS NULL AND UPPER(home_team) = UPPER(?)
-        AND category_id IN (SELECT id FROM categories WHERE tournament_id IN (SELECT id FROM tournaments WHERE league_id = ?))
-      RETURNING id
-    `).all(team.id, team.name, req.league.id);
-    const a = await db.prepare(`
-      UPDATE matches SET away_team_id = ?
-      WHERE away_team_id IS NULL AND UPPER(away_team) = UPPER(?)
-        AND category_id IN (SELECT id FROM categories WHERE tournament_id IN (SELECT id FROM tournaments WHERE league_id = ?))
-      RETURNING id
-    `).all(team.id, team.name, req.league.id);
-    connected += h.length + a.length;
-  }
-
-  const invitedTeams = await db.prepare(`
-    SELECT t.id, t.name, tt.tournament_id
-    FROM tournament_teams tt
-    JOIN teams t        ON t.id = tt.team_id
-    JOIN tournaments tr ON tr.id = tt.tournament_id
-    WHERE tr.league_id = ?
-  `).all(req.league.id);
-
-  for (const team of invitedTeams) {
-    const h = await db.prepare(`
-      UPDATE matches SET home_team_id = ?
-      WHERE home_team_id IS NULL AND UPPER(home_team) = UPPER(?)
-        AND category_id IN (SELECT id FROM categories WHERE tournament_id = ?)
-      RETURNING id
-    `).all(team.id, team.name, team.tournament_id);
-    const a = await db.prepare(`
-      UPDATE matches SET away_team_id = ?
-      WHERE away_team_id IS NULL AND UPPER(away_team) = UPPER(?)
-        AND category_id IN (SELECT id FROM categories WHERE tournament_id = ?)
-      RETURNING id
-    `).all(team.id, team.name, team.tournament_id);
-    connected += h.length + a.length;
-  }
-
-  res.json({ connected });
 }));
 
 // --- Lado público: pantalla de un Torneo específico ---

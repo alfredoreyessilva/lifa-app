@@ -117,7 +117,7 @@ export default function MatchStatsModal({ match, token, onClose, rosters, onSave
     <Modal title={`Estadísticas — ${match.home_team} vs ${match.away_team}`} onClose={onClose}>
       {notLinked ? (
         <p style={{ color: 'var(--ink-dim)', fontSize: 13 }}>
-          Este partido todavía no está conectado con sus equipos. Usa "Conectar equipos con sus partidos" en el panel de la liga antes de capturar estadísticas.
+          Este partido todavía no está conectado con sus equipos. Se conecta desde el panel de la liga: edita el partido y elige a sus dos equipos de la lista.
         </p>
       ) : noBranch ? (
         <p style={{ color: 'var(--ink-dim)', fontSize: 13 }}>

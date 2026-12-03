@@ -41,8 +41,6 @@ del README y ninguna tenía prioridad; así fue como un pendiente cerrado el
 | PD-10 | P1 | Nadie le dice al visor que instale la app | decisión |
 | PD-11 | P1 | `main` sin protección y el CI no frena el despliegue | configuración |
 | PD-12 | P1 | Nadie avisa si el servicio deja de responder | configuración |
-| PD-34 | P1 | El Excel a nivel torneo y "Publicar todos" publican partidos sin equipos enlazados | código |
-| PD-50 | P1 | Ya no existe el botón para enlazar un equipo con sus partidos, y crear el equipo en la liga no los enlaza solo | código |
 | PD-02 | P2 | El push de partido está en pausa: casi nunca salía a tiempo, y nadie lo recibía | operación |
 | PD-15 | P2 | `PUT /manage/teams/:id` no es atómico | código |
 | PD-16 | P2 | El pie del estado de cuenta público es ilegible | decisión |
@@ -235,92 +233,6 @@ Sentry avisa de errores, pero si el backend simplemente no contesta, nadie se
 entera. Un monitor externo contra `/api/health` lo resuelve y, de paso, ayuda
 con PD-03. Es la Fase 3 del roadmap de negocio.
 
-### PD-34 · El Excel a nivel torneo y "Publicar todos" publican partidos sin equipos enlazados
-
-**Bajó de P0 a P1 el 2026-10-05, con datos.** Nació P0 el 2026-10-04 por ser un
-hueco que nadie sabía que existía: el README menciona el Excel sin enlazar solo
-por los logos, y cuenta con que el respaldo por nombre se los devuelva
-("Jubilar `teams.league_id`"). Se bajó porque, medido en producción en solo
-lectura, **no hay ningún partido así**: los 183 publicados (ONEFA 133, LFA 35,
-PFL 15) tienen sus dos ids, y no hay borradores. Hoy no daña; el siguiente
-calendario que entre por el Excel del torneo y se publique con "Publicar
-todos", sí.
-
-Salió al revisar por qué no salían los logos de visitante (ver el CHANGELOG).
-`POST /manage/tournaments/:tournamentId/matches/import` guarda cada partido
-solo con los nombres en texto: su `INSERT` no lleva `home_team_id` ni
-`away_team_id`, aunque ya encontró a los equipos (`findTeam`) para sugerir sus
-links. El importador por categoría sí los guarda, y `utils/matchScope.js` dice
-"por eso el importador de Excel ahora sí las guarda": es cierto solo para ese.
-
-Los partidos entran como borrador, y se enlazan si se publican uno por uno: el
-botón "Publicar" de cada fila pasa por `PUT /manage/matches/:id`, que vuelve a
-resolver los dos ids. **"Publicar todos"**
-(`PATCH /manage/tournaments/:tournamentId/publish-drafts`) no lo hace: solo
-cambia `is_draft`. Un partido que entra por ese camino queda publicado sin
-equipos, y entonces:
-
-- **No cuenta en la tabla de posiciones.** `computeStandings()` exige que los
-  dos ids estén en la rama (ver "Sacarlo del torneo también le borra el récord
-  a los demás" en el README).
-- No deriva conferencia ni grupo: `MATCH_SCOPE_COLUMNS` cuelga de los ids.
-- Sale sin ningún logo en el calendario del torneo
-  (`GET /leagues/tournaments/:tournamentId/public` une solo por id). El de la
-  categoría y la página del partido sí los encuentran, por el respaldo por
-  nombre.
-
-Mientras no se arregle, la salida a mano es abrir el partido con "Editar" y
-guardar: el `PUT` lo enlaza.
-
-Lo que hay que definir antes del código: que el importador guarde los ids con
-`resolveTeamId()`, como ya lo hacen la creación y la edición (y de paso deja
-de buscar por `teams.league_id`, que es PD-19); que "Publicar todos" resuelva
-los que falten, en la misma sentencia; y qué pasa con los que ya estén
-publicados sin ids: respaldo por nombre al leer (regla 4) o un script de una
-sola vez (regla 3).
-
-### PD-50 · Ya no existe el botón para enlazar un equipo con sus partidos, y crear el equipo en la liga no los enlaza solo
-
-Salió el 2026-11-26, al cargar la Liga Mayor ONEFA 2025. Borregos Tec Querétaro
-no existía en la plataforma y, a pedido de Alfredo, sus 10 partidos se crearon
-con el nombre en texto. Él creó el equipo desde el panel de la liga, con el
-mismo nombre, y lo inscribió en la rama, grupo Bajío; los partidos no se
-enlazaron, y el botón que recordaba, "Conectar equipos con sus partidos", ya no
-está en ninguna pantalla. Se enlazaron a mano con un script de una sola vez
-(regla 3).
-
-- **El botón se fue el 2026-09-03** (`5bce7f5`), con
-  `components/LeagueRoster.jsx`, cuando las pantallas de estructura se juntaron
-  en `LeagueStructurePanel`. Su ruta sigue viva
-  (`PATCH /leagues/:leagueId/roster/sync-matches`, y `api.syncRosterMatches` en
-  `api/client.js`), pero nada la llama. Dos lugares todavía mandan a buscarlo:
-  la ventana de estadísticas de un partido (`MatchStatsModal.jsx`) y el README
-  ("Un partido sin equipos vinculados no se puede pasar lista").
-- **El enlace automático solo está en dos de los cuatro caminos.** Busca los
-  partidos por nombre, sin distinguir mayúsculas, al agregar a la liga un
-  equipo que ya existe (`POST /leagues/:leagueId/roster`) y al inscribirlo a un
-  torneo (`POST /leagues/tournaments/:tournamentId/teams`). No lo hace al crear
-  el equipo en la liga (`POST /manage/leagues/:leagueId/teams`), que lo da de
-  alta en `league_teams` sin buscar nada, ni al inscribirlo en una rama con su
-  conferencia y grupo (`POST /manage/branches/:branchId/teams`).
-
-Un partido sin sus dos ids no cuenta en la tabla, no deriva conferencia ni
-grupo, sale sin logos en el calendario del torneo (ver PD-34), y no se le puede
-pasar lista ni capturar estadísticas.
-
-Es P1, igual que PD-34, que es lo que produce esos partidos. Hoy no daña:
-medido en producción en solo lectura el 2026-11-26, los 427 partidos (ONEFA
-309, LFA 100, PFL 18) tienen sus dos ids. Pero la siguiente liga que capture o
-importe su calendario antes de dar de alta a sus equipos no tiene cómo
-enlazarlos sin un script, y dos pantallas le dicen que use un botón que no
-existe.
-
-Lo que hay que definir antes del código: que crear el equipo en la liga e
-inscribirlo en una rama enlacen solos, con la misma consulta que ya usan los
-otros dos caminos; si además regresa el botón al panel de la liga, para los
-casos viejos o un nombre escrito distinto; y corregir los dos textos que lo
-mencionan.
-
 ---
 
 ## P2
@@ -450,11 +362,14 @@ a imitar ya existe: el trío `created_by_user_id` / `voided_by_user_id` /
 
 ### PD-19 · Respaldo por nombre en cuatro archivos
 
-`board.js`, `manage.js` (el importador de Excel y la ficha de un equipo),
+`board.js`, `manage.js` (la ficha de un equipo: `syncTeamLinksToMatches()`),
 `notifications.js` y `admin.js` todavía buscan equipos por nombre usando
 `teams.league_id`. Es el mismo patrón que se resolvió en `leagues.js` el
 2026-09-22 y se arregla igual. De esos, solo `board.js` es público. Ver "Lo que
-todavía lee la columna" en el README.
+todavía lee la columna" en el README. Los dos importadores de Excel salieron de
+esta lista el 2026-12-02, con el cierre de PD-34: ya buscan con la consulta de
+`utils/enlaceDeEquipos.js`, que pregunta primero por `league_teams` y deja la
+columna vieja de último respaldo, como siempre lo hizo `resolveTeamId()`.
 
 ### PD-20 · Dos vulnerabilidades altas con parche que no rompe
 
