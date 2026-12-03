@@ -15,6 +15,39 @@ entradas traen el post-mortem del bug que las provocó.
 
 ### Cambios
 
+- **Las dependencias con parche que no rompe, al día (2026-12-02, cierra PD-20).**
+  El renglón hablaba de dos vulnerabilidades altas; al revisarlo, `npm audit`
+  daba una crítica y tres altas en el backend, y tres altas en el frontend.
+  `npm audit fix`, sin cambio mayor y sin tocar ningún `package.json`, subió en
+  el backend `express` 4.22.3, `proxy-addr` 2.0.8, `body-parser` 1.20.9, `qs`
+  6.16.2, `ip-address` 10.7.7 y las dos `brace-expansion` (Express y su `qs`
+  salieron en una segunda pasada: npm arregla por tandas, y hay que volver a
+  correrlo hasta que no cambie nada); y en el frontend `react-router` y
+  `react-router-dom` 6.30.6, `nanoid` 3.3.20, `source-map-js` 1.3.0 y
+  `browserslist` 4.29.6. La que de verdad pegaba era la de `body-parser`:
+  cualquiera, sin sesión, podía tumbar el servidor con un cuerpo comprimido con
+  bytes de sobra, y `express.json()` acepta cuerpos comprimidos. La crítica de
+  `proxy-addr` no nos alcanzaba —falla al comparar subredes de confianza, y
+  `server.js` confía en un número fijo de saltos—, pero llega con Express.
+
+  Una trampa: el `node_modules` local del frontend decía en su índice
+  (`node_modules/.package-lock.json`) tener ya las versiones corregidas, sin
+  tenerlas. `npm ls` lo repetía y `npm audit fix` solo reescribió el lockfile.
+  Producción sí construía con las viejas, porque Vercel y el CI instalan del
+  lockfile; por eso se verificó después de un `npm ci`, como ellos.
+
+  Verificado: 457 + 439 unitarias, la compilación, la sintaxis del backend, y
+  contra `desarrollo-local` `recuperar-contrasena.e2e.mjs` (38/0; manda su
+  propio `X-Forwarded-For`, así que pasa por `trust proxy` con el `proxy-addr`
+  nuevo) e `invites-roles.e2e.mjs` (408/0), corridas otra vez después de la
+  segunda pasada, y un login con el cuerpo en gzip que se sigue leyendo (401
+  por credenciales, no 400). Lo que queda en `npm audit` —3 moderadas en el
+  backend, todas de `uuid`, y en el frontend `vite` y `react-router`— está
+  evaluado aviso por aviso en el README ("Vulnerabilidades de `npm audit`"), que
+  además decía que la redirección abierta de `react-router` no era del modo
+  declarativo, y sí lo es. Lo único que sí nos alcanza, un ReDoS sin parche en
+  React Router 6, quedó como PD-52.
+
 - **Un partido se enlaza solo con sus equipos (2026-12-02, cierra PD-34 y PD-50).**
   Un partido guarda el nombre de cada equipo en texto y su id, y sin los dos ids
   no cuenta en la tabla de posiciones, no hereda conferencia ni grupo, sale sin

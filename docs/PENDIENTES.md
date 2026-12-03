@@ -47,7 +47,6 @@ del README y ninguna tenía prioridad; así fue como un pendiente cerrado el
 | PD-17 | P2 | Prorrateo de quien entra a media quincena | decisión |
 | PD-18 | P2 | No hay auditoría del padrón | código |
 | PD-19 | P2 | Respaldo por nombre en cuatro archivos | código |
-| PD-20 | P2 | Dos vulnerabilidades altas con parche que no rompe | código |
 | PD-21 | P2 | Rotar `CLOUDINARY_API_SECRET` | operación |
 | PD-22 | P2 | Repo público sin `LICENSE` | decisión |
 | PD-23 | P2 | Renombrar `/api/player-billing` | código |
@@ -68,6 +67,7 @@ del README y ninguna tenía prioridad; así fue como un pendiente cerrado el
 | PD-47 | P2 | Cancelar un cargo llega a la bandeja como "Pago registrado" | código |
 | PD-48 | P2 | Reconectar Mercado Pago deja sin confirmar una ficha de OXXO que se pague después | código |
 | PD-49 | P2 | Con las compras apagadas, cada visita a una vitrina deja un 404 en la consola | código |
+| PD-52 | P2 | React Router 6 no tiene parche para un ReDoS: una URL armada traba la pestaña | código |
 
 ---
 
@@ -371,14 +371,6 @@ esta lista el 2026-12-02, con el cierre de PD-34: ya buscan con la consulta de
 `utils/enlaceDeEquipos.js`, que pregunta primero por `league_teams` y deja la
 columna vieja de último respaldo, como siempre lo hizo `resolveTeamId()`.
 
-### PD-20 · Dos vulnerabilidades altas con parche que no rompe
-
-`npm audit` al 2026-09-23: en el backend, `ip-address` (alta) y `qs`
-(moderada), y en el frontend, `nanoid` (alta). Las tres se arreglan con
-`npm audit fix`, sin cambio mayor. El README solo documenta las dos del
-frontend que se evaluaron y se aceptaron (`vite` y `react-router`); estas son
-otras. `uuid`, vía `exceljs`, pide un cambio mayor y hay que evaluarla aparte.
-
 ### PD-21 · Rotar `CLOUDINARY_API_SECRET`
 
 Pendiente desde la Fase 1 del roadmap de negocio.
@@ -640,6 +632,25 @@ despliegue.
 Es P2. Se resuelve como los premios, que apagados contestan 200 con `{ prizes: [] }` en la ruta
 que pide cada página de partido: `/shop/stores/:id` contestaría `{ selling: false }`, y se
 ajustan "Apagadas" en el README y la sección 18 de `compras.e2e.mjs`, que hoy esperan el 404.
+
+### PD-52 · React Router 6 no tiene parche para un ReDoS: una URL armada traba la pestaña
+
+Salió el 2026-12-02 al cerrar PD-20. `GHSA-x8j4-g9rr-8j87` (alta, 8.7): `matchRoutes`, con el que
+`<Routes>` decide qué pantalla abrir, tarda tiempo polinomial con ciertas rutas, y alcanza también
+al modo declarativo (`<BrowserRouter>`), que es el nuestro. El parche está en 7.18.3 y 8.3.1;
+**ninguna 6.x lo tiene**, así que `npm audit fix` no llega.
+
+Medido ese día con las 43 rutas de `App.jsx` y `react-router` 6.30.6: el peor caso encontrado son
+diagonales repetidas (`/ligas/onefa//////…a`), y crece al cuadrado: 0.25 s con 14 mil caracteres,
+1 s con 28 mil. El aviso no dice la forma exacta de la ruta, así que puede haber una peor. Pero esa
+forma no llega desde un link: Vercel junta las diagonales repetidas con un 308 antes de servir la
+app (`/ligas/onefa/////…a` termina en `/ligas/onefa/a`, medido con `curl` contra el sitio público,
+hasta 28 mil caracteres). Y si llegara, lo que se traba es la pestaña de quien abre el link, no el
+servidor ni los datos. Por eso P2.
+
+Se cierra pasando a React Router 7.18.3 o más. Es cambio de versión mayor: se prueba en el
+navegador, pantalla por pantalla. De paso se van los otros tres avisos de `react-router` que hoy se
+aceptan (README, "Vulnerabilidades de `npm audit`").
 
 ---
 

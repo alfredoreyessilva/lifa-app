@@ -8411,10 +8411,14 @@ vez de pedir un código que no llega. Lo que falta es configuración, no código
 
 ### Vulnerabilidades de `npm audit` — evaluadas y aceptadas conscientemente
 
-Estas dos siguen apareciendo en `npm audit` del frontend. No es que se nos olvidó, ya se revisaron y no aplican a como está construido este proyecto hoy:
+Lo que sigue apareciendo en `npm audit` y solo se quita con un cambio mayor. No es que se nos olvidó: se revisó aviso por aviso, la última vez el 2026-12-02 al cerrar `PD-20`, y no aplica a como está construido este proyecto hoy. Lo que sí aplica tiene su pendiente.
 
-- **`esbuild`/`vite`** (`GHSA-67mh-4wv8-2f99`): permitiría a un sitio malicioso leer respuestas del servidor de desarrollo local. Solo afecta mientras `npm run dev` está corriendo en tu máquina — no afecta producción. Arreglarlo requiere saltar a `vite@8` (cambio mayor, rompe cosas).
-- **`react-router`** (`GHSA-wrjc-x8rr-h8h6`, `GHSA-337j-9hxr-rhxg`): open redirect e inyección en hidratación SSR. Ambas fallas requieren el modo "Data/Framework" de React Router (`createBrowserRouter` + `RouterProvider`) o renderizado del lado del servidor. Este proyecto usa `<BrowserRouter>` (modo declarativo, en `main.jsx`) — no tiene ese código, así que no está expuesto.
+- **`esbuild`/`vite`** (`GHSA-67mh-4wv8-2f99` y ocho más de `vite` y `launch-editor`: archivos fuera de `server.fs.allow`, rutas alternas de Windows, abrir el editor): todas son del **servidor de desarrollo**, el de `npm run dev` y `vite preview`, que escucha solo en `localhost` porque `vite.config.js` no le pone `host`. Producción es la compilación estática en Vercel y no lleva nada de eso. Arreglarlas pide saltar de `vite@5` a una mayor.
+- **`react-router`**, tres que no nos alcanzan:
+  - `GHSA-337j-9hxr-rhxg` (inyección al hidratar en el servidor) y `GHSA-7m2v-44vx-v55w` (redirección abierta en `redirect()`): son del modo "Data/Framework" o del render en el servidor. Este proyecto usa `<BrowserRouter>` (modo declarativo, en `main.jsx`) y no llama `createBrowserRouter` ni `redirect()`.
+  - `GHSA-wrjc-x8rr-h8h6` (redirección abierta con una diagonal invertida en `<Link>` y `useNavigate`): esta sí es del modo declarativo —hasta el 2026-12-02 este párrafo decía que no—, pero pide navegar a una ruta que escribió quien ataca. El único destino que no está escrito en el código es `location.state.from`, que ponen `ProtectedRoute`, la compra y la página de un pedido con `location.pathname`, y el navegador convierte la diagonal invertida de una URL en diagonal normal antes de que la app la vea.
+- **`react-router`, el que sí nos alcanza**: `GHSA-x8j4-g9rr-8j87`, un ReDoS al decidir qué pantalla abrir. No tiene parche en 6.x; es `PD-52`, con lo que se midió.
+- **`uuid`**, vía `exceljs` y `gaxios` (`GHSA-w5hq-g745-h8pq`): falla cuando se le pasa un `buf` a `v3`, `v5` o `v6`, y los dos solo llaman `v4()` sin `buf`; el código propio no usa `uuid`. El arreglo que propone npm es *bajar* a `exceljs@3.4.0`, que no es un arreglo.
 
 ## Limitaciones aceptadas
 
