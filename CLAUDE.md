@@ -121,7 +121,7 @@ un perfil que lo persigue: no publica su historial de equipos. Que alguien
 cambie de equipo se nota porque deja de aparecer en un roster y aparece en otro,
 que es como se entera todo el mundo en la práctica.
 
-**8. El esquema se agrega, no se edita.** `db.js` corre ~150 instrucciones
+**8. El esquema se agrega, no se edita.** `db.js` corre ~280 instrucciones
 idempotentes en cada arranque, protegidas con `pg_advisory_xact_lock()` y un
 `SAVEPOINT` por migración. Una migración ya aplicada no se toca: se agrega otra
 al final con su `ALTER`.

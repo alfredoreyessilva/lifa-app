@@ -15,6 +15,45 @@ entradas traen el post-mortem del bug que las provocó.
 
 ### Cambios
 
+- **El respaldo por nombre ya no lee `teams.league_id` (2026-12-02, cierra PD-19).**
+  El pendiente decía cuatro archivos, y eran dos: `admin.js` nunca buscó equipos
+  por nombre —usa la columna para decir "sin liga"— y `notifications.js` dejó de
+  hacerlo el 2026-09-24, al rehacer la bandeja. Los dos que quedaban ahora
+  resuelven al equipo como el calendario de un torneo: por el id del partido, y
+  por nombre entre los miembros de la liga (`league_teams`) solo si el partido no
+  lo trae.
+  - **La cartelera de "Mi panel"** (`GET /board`) sacaba los logos buscando por
+    nombre en la liga de la columna, así que un equipo independiente o invitado
+    de otra liga salía sin logo. Además, el pendiente decía que era pública: pide
+    sesión.
+  - **Los links de un equipo hacia sus partidos** (`syncTeamLinksToMatches()`,
+    al guardar su ficha) solo llegaban a los partidos de la liga de la columna,
+    buscados por nombre. Un equipo independiente nunca los llevaba a ningún
+    partido, y uno invitado no los llevaba a los de la otra liga. Ahora llegan a
+    los partidos que la página del torneo le pinta al equipo, en la liga que
+    sea. Que un equipo escriba en partidos de otra liga no es nuevo: uno ya
+    entregado lo hacía en los de su liga.
+
+  Verificado en solo lectura contra `desarrollo-local`, con el SQL exacto de
+  HEAD y del árbol: la cartelera da los mismos logos en los 510 partidos, y con
+  un logo inventado por equipo (en la rama casi ninguno tiene) aparecen 9
+  partidos que antes no encontraban equipo y ahora encuentran el del id, y
+  ninguno que cambie un equipo por otro. Los links, equipo por equipo: 298 de
+  304 tocarían los mismos partidos con los mismos valores, y los otros 6 —de las
+  suites, invitados a otra liga— llegan a esos mismos 9 partidos que antes no
+  alcanzaban. Ninguno pierde un partido ni cambia un valor. 457 unitarias. No se
+  corrió en producción ni con el endpoint completo: ninguna suite e2e mira la
+  cartelera ni los links de un partido.
+
+- **Las ramas viejas, borradas (2026-12-02, cierra PD-29).** En GitHub ya solo
+  quedaba `main`: `panel-equipo-y-cuotas-del-club` se había borrado allá, y
+  `git fetch --prune` quitó la copia local el mismo día. Las dos locales,
+  `dia-del-partido` y `roles-de-organizacion`, no tenían ningún commit fuera de
+  `main` y se borraron con `git branch -d`, que se niega si falta algo. De paso
+  se midió otra vez PD-28, que sigue abierto: la medición de noviembre había
+  copiado de septiembre "44 tablas y ~150 migraciones", y hoy son 59 y 276
+  llamadas a `run()`. La regla 8 de CLAUDE.md también decía ~150.
+
 - **Las dependencias con parche que no rompe, al día (2026-12-02, cierra PD-20).**
   El renglón hablaba de dos vulnerabilidades altas; al revisarlo, `npm audit`
   daba una crítica y tres altas en el backend, y tres altas en el frontend.

@@ -83,8 +83,20 @@ router.get('/', authRequired, asyncHandler(async (req, res) => {
     FROM matches m
     LEFT JOIN categories c ON c.id = m.category_id
     LEFT JOIN leagues l    ON l.id = c.league_id
-    LEFT JOIN teams th     ON th.league_id = c.league_id AND UPPER(th.name) = UPPER(m.home_team)
-    LEFT JOIN teams ta     ON ta.league_id = c.league_id AND UPPER(ta.name) = UPPER(m.away_team)
+    -- El equipo por su id, y por nombre entre los miembros de la liga solo si
+    -- el partido no lo trae: igual que GET /leagues/categories/:id/matches.
+    -- Por nombre y con la columna vieja, un equipo independiente o invitado
+    -- de otra liga salía aquí sin logo.
+    LEFT JOIN teams th     ON th.id = COALESCE(m.home_team_id, (
+      SELECT lt.team_id FROM league_teams lt
+      JOIN teams t ON t.id = lt.team_id
+      WHERE lt.league_id = c.league_id AND UPPER(t.name) = UPPER(m.home_team) LIMIT 1
+    ))
+    LEFT JOIN teams ta     ON ta.id = COALESCE(m.away_team_id, (
+      SELECT lt.team_id FROM league_teams lt
+      JOIN teams t ON t.id = lt.team_id
+      WHERE lt.league_id = c.league_id AND UPPER(t.name) = UPPER(m.away_team) LIMIT 1
+    ))
     WHERE m.id IN (${placeholders})
   `).all(...idsArr);
 

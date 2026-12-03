@@ -3851,15 +3851,32 @@ una lista de descuidos; son dos cosas distintas:
    punto 2 de "Lo que falta para que un equipo viva en varias ligas" y es un
    cambio de modelo con su propia discusión —no es sustituir una consulta—,
    porque moverlo es decidir si una liga que ya entregó un equipo conserva o no
-   su roster de torneo.
-2. **Cuatro archivos más con el mismo respaldo por nombre** que tenía
-   `leagues.js`: `board.js`, `manage.js` (el importador de Excel y la ficha de
-   un equipo), `notifications.js` y `admin.js`. El README decía que "lo que
-   queda es `leagues.js`" y **no era cierto** — se censó al hacer este paso. No
-   se tocaron para no mezclar dos cosas en un cambio: de esos solo `board.js`
-   es público, y todos se arreglan con el mismo patrón de arriba. Los dos
-   importadores de Excel ya salieron (2026-12-02): buscan con la consulta de
-   "Un partido y sus equipos", que pregunta primero por `league_teams`.
+   su roster de torneo. Con ellos se van a mover también las pantallas que
+   dicen "la liga del equipo" leyendo la columna —"Mi panel" (`/auth/me`), la
+   invitación, la búsqueda de equipos para inscribir y Panel Admin →
+   Organizaciones—, porque es la misma pregunta: cuál es *la* liga de un equipo
+   que puede estar en varias.
+2. **El respaldo por nombre ya no la lee** (cerrado el 2026-12-02, PD-19). Al
+   hacer este paso se censaron cuatro archivos más con el respaldo que tenía
+   `leagues.js`, y el censo exageró: `admin.js` nunca buscó por nombre —solo usa
+   la columna para decir "sin liga"— y `notifications.js` dejó de hacerlo el
+   2026-09-24, al rehacer la bandeja. Quedaban dos, y ya buscan con el patrón
+   de arriba —el id del partido, y por nombre entre los miembros de la liga
+   solo si el partido no lo trae—:
+   - **La cartelera de "Mi panel"** (`GET /board`), que no es pública como se
+     anotó: pide sesión. Un equipo independiente o invitado de otra liga salía
+     ahí sin logo.
+   - **Los links de un equipo hacia sus partidos** (`syncTeamLinksToMatches()`,
+     al guardar su ficha). "Sus partidos" eran los de la liga de la columna,
+     por nombre: un equipo independiente nunca llevaba sus links a ningún
+     partido, y uno invitado no los llevaba a los de la otra liga. Ahora son
+     los partidos que la página del torneo le pinta a ese equipo, en la liga
+     que sea.
+
+   Los dos importadores de Excel también salieron, el mismo día: buscan con la
+   consulta de "Un partido y sus equipos", que pregunta primero por
+   `league_teams` y deja la columna como tercer y último camino **a
+   propósito**, porque es el único que tiene una categoría sin torneo.
 
 ## Tabla de posiciones y modelo de competencia
 

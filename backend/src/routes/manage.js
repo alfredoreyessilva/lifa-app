@@ -1867,20 +1867,34 @@ function dedupe(arr) {
 // (programados o en vivo) — exacto, no solo agregando: si un link se quitó
 // del equipo, también desaparece de esos partidos. Los partidos ya
 // finalizados nunca se tocan, para no reescribir el historial.
+//
+// "Sus partidos" son los que la página de un torneo le pinta a este equipo: por
+// el id del partido, y por nombre entre los miembros de la liga solo si el
+// partido no lo trae (la misma resolución que GET /leagues/categories/:id/matches).
+// Antes era por nombre y con `teams.league_id`: un equipo independiente nunca
+// llevaba sus links a ningún partido, y uno invitado no los llevaba a los de la
+// otra liga.
 async function syncTeamLinksToMatches(team) {
   const matches = await db.prepare(`
     SELECT
-      m.id, m.home_team, m.away_team,
+      m.id,
       th.home_stream_links AS h_stream, th.home_ticket_links AS h_ticket,
       ta.away_stream_links AS a_stream, ta.away_ticket_links AS a_ticket
     FROM matches m
     JOIN categories c ON c.id = m.category_id
-    LEFT JOIN teams th ON th.league_id = c.league_id AND UPPER(th.name) = UPPER(m.home_team)
-    LEFT JOIN teams ta ON ta.league_id = c.league_id AND UPPER(ta.name) = UPPER(m.away_team)
-    WHERE c.league_id = ?
-      AND m.status <> 'finished'
-      AND (UPPER(m.home_team) = UPPER(?) OR UPPER(m.away_team) = UPPER(?))
-  `).all(team.league_id, team.name, team.name);
+    LEFT JOIN teams th ON th.id = COALESCE(m.home_team_id, (
+      SELECT lt.team_id FROM league_teams lt
+      JOIN teams t ON t.id = lt.team_id
+      WHERE lt.league_id = c.league_id AND UPPER(t.name) = UPPER(m.home_team) LIMIT 1
+    ))
+    LEFT JOIN teams ta ON ta.id = COALESCE(m.away_team_id, (
+      SELECT lt.team_id FROM league_teams lt
+      JOIN teams t ON t.id = lt.team_id
+      WHERE lt.league_id = c.league_id AND UPPER(t.name) = UPPER(m.away_team) LIMIT 1
+    ))
+    WHERE m.status <> 'finished'
+      AND (th.id = ? OR ta.id = ?)
+  `).all(team.id, team.id);
 
   for (const m of matches) {
     const streamLinks = dedupe([...asArray(m.h_stream), ...asArray(m.a_stream)]);

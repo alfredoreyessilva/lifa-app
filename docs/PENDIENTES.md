@@ -46,7 +46,6 @@ del README y ninguna tenía prioridad; así fue como un pendiente cerrado el
 | PD-16 | P2 | El pie del estado de cuenta público es ilegible | decisión |
 | PD-17 | P2 | Prorrateo de quien entra a media quincena | decisión |
 | PD-18 | P2 | No hay auditoría del padrón | código |
-| PD-19 | P2 | Respaldo por nombre en cuatro archivos | código |
 | PD-21 | P2 | Rotar `CLOUDINARY_API_SECRET` | operación |
 | PD-22 | P2 | Repo público sin `LICENSE` | decisión |
 | PD-23 | P2 | Renombrar `/api/player-billing` | código |
@@ -55,7 +54,6 @@ del README y ninguna tenía prioridad; así fue como un pendiente cerrado el
 | PD-26 | P2 | QA visual de `TournamentMatchesPanel` | verificación |
 | PD-27 | P2 | Los menores del panel del club (M2, M3, M6, M7) | código |
 | PD-28 | P2 | Tres archivos concentran demasiado | deuda |
-| PD-29 | P2 | Ramas viejas en local y en el remoto | limpieza |
 | PD-32 | P2 | Un dueño no se puede retirar aunque haya otros dueños, y el README dice que sí | decisión |
 | PD-33 | P2 | Los recordatorios de cobranza esconden su error y pierden el día | código |
 | PD-36 | P2 | En el celular, la tabla de posiciones se desliza de lado, y el README dice que cabe | código |
@@ -360,17 +358,6 @@ Se sabe cuál es la cuota de alguien, no quién se la cambió ni cuándo. El pat
 a imitar ya existe: el trío `created_by_user_id` / `voided_by_user_id` /
 `reverses_entry_id` del libro.
 
-### PD-19 · Respaldo por nombre en cuatro archivos
-
-`board.js`, `manage.js` (la ficha de un equipo: `syncTeamLinksToMatches()`),
-`notifications.js` y `admin.js` todavía buscan equipos por nombre usando
-`teams.league_id`. Es el mismo patrón que se resolvió en `leagues.js` el
-2026-09-22 y se arregla igual. De esos, solo `board.js` es público. Ver "Lo que
-todavía lee la columna" en el README. Los dos importadores de Excel salieron de
-esta lista el 2026-12-02, con el cierre de PD-34: ya buscan con la consulta de
-`utils/enlaceDeEquipos.js`, que pregunta primero por `league_teams` y deja la
-columna vieja de último respaldo, como siempre lo hizo `resolveTeamId()`.
-
 ### PD-21 · Rotar `CLOUDINARY_API_SECRET`
 
 Pendiente desde la Fase 1 del roadmap de negocio.
@@ -434,26 +421,23 @@ por archivo en `components/admin/`, con su propio CSS. `LeagueStructurePanel.jsx
 salió el 2026-11-07 por lo mismo: de 1,193 líneas a 121, con cada sección del panel
 de la liga en `components/league/`. Mi panel se llevó sus estilos a
 `components/dashboard/dashboard.css` el 2026-11-08.
-Medido el 2026-11-08:
+Medido el 2026-12-02:
 
 | Archivo | Líneas | Qué concentra |
 |---|---|---|
-| `frontend/src/styles.css` | 7,023 | Los estilos de la app, salvo los del Panel Admin, los del panel de una liga, los de Mi panel y los del panel de una tienda |
-| `backend/src/routes/manage.js` | 2,590 | El CRUD entero de liga, torneo, categoría, rama, equipo, sede y partido |
-| `backend/src/config/db.js` | 2,515 | Las 44 tablas y ~150 migraciones |
+| `frontend/src/styles.css` | 7,320 | Los estilos de la app, salvo los del Panel Admin, los del panel de una liga, los de Mi panel y los del panel de una tienda |
+| `backend/src/routes/manage.js` | 2,631 | El CRUD entero de liga, torneo, categoría, rama, equipo, sede y partido |
+| `backend/src/config/db.js` | 2,795 | Las 59 tablas y 276 llamadas a `run()`, unas dentro de ciclos |
 
-`db.js` es el que tiene techo real: creció 30% desde la última medición y el
+La medición del 2026-11-08 actualizó las líneas pero copió de la de septiembre
+"44 tablas y ~150 migraciones": para entonces ya eran 48 y 245. Ahora se cuentan
+con `grep -c "CREATE TABLE IF NOT EXISTS"` y `grep -cE "^\s*await run\("`.
+
+`db.js` es el que tiene techo real: creció 11% desde la medición anterior y el
 arranque corre todas las migraciones. El día que estorbe, la salida es congelar
 las migraciones viejas en un esquema base y dejar en `db.js` solo las nuevas.
 Partirlo antes de tiempo costaría la tolerancia a fallos del `SAVEPOINT` por
 instrucción.
-
-### PD-29 · Ramas viejas en local y en el remoto
-
-`dia-del-partido` apunta al mismo commit que `main`; `roles-de-organizacion` ya
-está contenida en `main`; `origin/panel-equipo-y-cuotas-del-club` tiene dos
-commits que no están en `main` con esos hashes (probablemente versiones previas
-de commits que ya entraron). Revisar y borrar.
 
 ### PD-32 · Un dueño no se puede retirar aunque haya otros dueños, y el README dice que sí
 
