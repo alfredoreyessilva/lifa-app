@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 
 import {
   calendariosDeLiga, contactosDeLiga, encabezadoApilado, equiposEnOrden, largoDelNombre, linkDeWhatsApp,
-  regionDeLiga,
+  numeroDeWhatsApp, regionDeLiga,
 } from '../../src/utils/leagueDisplay.js';
 
 test('un número de diez dígitos es de México: wa.me lo necesita con su 52', () => {
@@ -19,6 +19,14 @@ test('un número de diez dígitos es de México: wa.me lo necesita con su 52', (
 test('un número que ya trae su lada de país se queda como está', () => {
   assert.equal(linkDeWhatsApp('+52 984 176 0967'), 'https://wa.me/529841760967');
   assert.equal(linkDeWhatsApp('521 55 1234 5678'), 'https://wa.me/5215512345678');
+});
+
+test('el número del tutor para el recordatorio de cuotas lleva su 52 si son diez dígitos', () => {
+  assert.equal(numeroDeWhatsApp('55 1234 5678'), '525512345678');
+  assert.equal(numeroDeWhatsApp('5215512345678'), '5215512345678');
+  assert.equal(numeroDeWhatsApp('+1 (415) 555-0100'), '14155550100');
+  assert.equal(numeroDeWhatsApp('12345'), null);
+  assert.equal(numeroDeWhatsApp(null), null);
 });
 
 test('un link de WhatsApp ya armado se respeta', () => {

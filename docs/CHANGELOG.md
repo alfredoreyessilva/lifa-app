@@ -15,6 +15,57 @@ entradas traen el post-mortem del bug que las provocó.
 
 ### Cambios
 
+- **Ocho pendientes que se arreglaban con código, en una tanda (2026-12-06).**
+  Alfredo pidió revisar los pendientes de tipo "código": los 17 seguían abiertos,
+  y se tomaron los ocho chicos que no tocan dinero ni permisos. Cierra PD-24,
+  PD-36, PD-41, PD-42, PD-43, PD-44, PD-45 y PD-49.
+  - **PD-43 · El recordatorio de WhatsApp a un tutor.** `numeroDeWhatsApp`
+    (`utils/leagueDisplay.js`, que ya usaban los contactos de una liga) le pone el
+    52 a un número de diez dígitos; un número incompleto abre WhatsApp con el
+    mensaje para elegir a quién, en vez de mandarlo a un número que no existe.
+    Prueba unitaria nueva.
+  - **PD-45 · Un logo que no carga.** `Casco` cae a las iniciales, como un equipo
+    sin logo. En el navegador, con un logo de equipo y uno de partido contestando
+    404: los dos cascos con iniciales y ninguna imagen rota; el mismo detector
+    contra el sitio público, con el código de antes, sí encuentra la rota.
+  - **PD-42 · Organizaciones de equipos borrados.** `GET /admin/organizations`
+    deja fuera la organización de un equipo que ya no existe (`t.id IS NOT NULL`).
+    La consulta de HEAD contra la nueva, en solo lectura contra `desarrollo-local`:
+    salen exactamente las 35 organizaciones de equipo sin equipo y las otras 232
+    quedan idénticas columna por columna. En producción no se midió.
+  - **PD-49 · El 404 de la vitrina.** Con las compras apagadas,
+    `GET /shop/stores/:id` contesta `{ selling: false }`; una tienda que el público
+    no ve sigue en 404, prendidas o no. `compras.e2e.mjs`: 135 ok y 0 fallas, con
+    tres comprobaciones nuevas en la sección 18.
+  - **PD-44 · La página de un torneo.** La portada sigue la regla de la de una
+    liga (entera, sin estirar, hasta 420 px de alto): la del TAZÓN MÉXICO 2025 se
+    estiraba a 1032×689 y ahora se pinta a 629×420, y el nombre del torneo sube de
+    846 a 578 px. Los equipos van dentro del panel en `TeamStrip`; se fueron
+    `TeamCard.jsx`, `.team-grid`, `.team-card` y `.league-page-cover-img`. Ningún
+    torneo público tiene hoy más de una rama, así que la lista de equipos se probó
+    simulando una segunda: orden con acentos, la ficha abre y cierra, el caso sin
+    equipos y la portada rota, a 1280 y 360 px sin deslizar.
+  - **PD-36 · La tabla de posiciones en el celular.** Medida con los datos
+    reales: la de ONEFA (por conferencia, con AVG) pedía 419–439 px y no cabía ni
+    en 412; la de la LFA se pasaba 14 px a 360. Alfredo eligió esconder en el
+    teléfono JJ, el récord de conferencia o grupo y Racha en una tabla que trae
+    columnas de más, y el relleno lateral bajó de 6 a 4 px. Desde 360 caben las
+    cinco tablas públicas medidas, en ONEFA 2025 y 2026 y la LFA, que conserva sus
+    ocho columnas; en la computadora salen todas.
+  - **PD-41 · Las pestañas de la ventana Competencia.** Pedían 355 px y
+    empujaban la ventana de lado (41 a 133 px). En el teléfono se reparten el
+    ancho, como las del calendario: caben desde 360, y en 320 se desliza la barra
+    y no la ventana. De paso: si su carga fallaba, el panel entero de la liga se
+    cambiaba por "Algo salió mal"; ahora la ventana enseña su error.
+  - **PD-24 · La ficha del padrón.** Sus rejillas eran `1fr` y desbordaban (554 y
+    562 px contra 407); ahora usan `.field-row` y una variante nueva de tres
+    columnas, `.field-row--3`, y en el teléfono se apilan. Cuota y Situación van una
+    debajo de la otra para que la explicación de cada situación no se corte. De
+    320 a 1280 px el modal ya no se desliza.
+  - Las pantallas se revisaron con vite y la API pública de producción en solo
+    lectura (todo lo que no fuera GET se abortaba), y las dos ventanas montadas
+    sueltas, sin sesión ni base. Sin probar en un teléfono real.
+
 - **Los links de la liga y los de cada equipo salen juntos en un partido, y
   ninguno pisa al otro (2026-12-03).** Lo pidió Alfredo al revisar lo que dejó
   PD-19: *"uno lo puso el equipo por algo y el otro lo puso la liga por algo, así

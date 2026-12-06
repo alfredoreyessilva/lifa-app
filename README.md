@@ -1400,7 +1400,9 @@ la que se lee para sacarle el color (ver "El color sale del logo").
 ### Fuera de esta versión
 
 - **Un buscador de equipos.** Con 58, el abecedario alcanza.
-- **Quitar `TeamCard`.** Lo sigue usando la página de un torneo; se va con PD-44.
+
+`TeamCard` se fue el 2026-12-06 con PD-44: la página de un torneo, la última que lo usaba,
+pasó a `TeamStrip`.
 
 ---
 
@@ -1727,6 +1729,10 @@ un piso: si un nombre muy largo no cabe, la cancha crece en vez de recortarlo.
   terminado sin marcador dice "Marcador por capturar" en los dos lados, y en vivo se ve
   el marcador si ya lo capturaron. La tarjeta anterior decía "VS" en el primer caso y
   escondía el marcador en el segundo.
+- **Un logo que no carga sale con iniciales**, como un equipo sin logo (`Casco`, desde
+  el 2026-12-06, PD-45). Antes quedaba el cuadro de imagen rota dentro del disco, en el
+  calendario, la portada de un partido, la página de una liga y el muro del home. Se
+  recuerda la dirección que falló: si el equipo cambia de logo, el nuevo se intenta.
 - **Se mide contra sí misma, no contra la ventana.** Con unidades de contenedor (`cqi`)
   es la misma en dos columnas, en una, en un teléfono y en Mi Cartelera, sin un juego de
   tamaños por pantalla.
@@ -1898,6 +1904,14 @@ cabría en el 60 % del panel.
   (`imagenAjustada` a 64 px). Dos barras negras parecen un error.
 - **Sin portada, o con el link roto,** queda la cancha de noche vacía. En un teléfono no
   aporta nada y se quita.
+- **La página de un torneo sigue la misma regla desde el 2026-12-06** (PD-44). Su portada
+  (`tournaments.logo_url`) va siempre apilada, encima del encabezado del calendario: entera,
+  sin estirar, de hasta 420 px de alto y con los lados llenos de ella misma, difuminada
+  (`.lp-hero-portada`). La del TAZÓN MÉXICO 2025, de 800×534, se estiraba a 1032×689 y el
+  nombre del torneo empezaba a 846 px; ahora se pinta a 629×420 y el nombre empieza a 578.
+  Con el link roto no queda nada. Sus equipos van dentro del panel, en `TeamStrip` y en el
+  orden con acentos, como los de su liga. Esa lista sale solo antes de elegir categoría o
+  rama, y hoy ningún torneo público tiene más de una rama: se probó simulando una segunda.
 
 ### Los contactos
 
@@ -2005,7 +2019,6 @@ público:
 - **La lista de estados no se alcanza en un teléfono:** el `title` solo sale con cursor.
 - **El tope de 800 px de `routes/upload.js`** se nota solo en una portada apilada en una
   computadora, que se estira a 1032. Subirlo cambia también los logos, que pasan por ahí.
-- **La página de un torneo** se quedó con su portada y sus tarjetas de antes (PD-44).
 - **Sin probar en un teléfono real ni en Safari.** `cqw` y `color-mix` llegaron a Safari
   en la 16: antes, el nombre se queda en 56 px y la end zone en el verde noche del panel.
 
@@ -2390,7 +2403,11 @@ ajuste**: nunca entró al saldo, así que no hay nada que revertir.
 WhatsApp (`wa.me/...`, sin API y sin costo) con nombre, monto, vencimiento y el
 link del estado de cuenta; el tesorero lo manda y puede editarlo antes. La
 plataforma solo registra cuándo (`last_reminded_at`), y la tabla muestra
-"recordado hace 3 días".
+"recordado hace 3 días". El número del tutor pasa por `numeroDeWhatsApp`, el
+mismo de los contactos de una liga: diez dígitos son de México y llevan el 52, o
+WhatsApp los lee como de otro país (PD-43, 2026-12-06). Un número incompleto abre
+WhatsApp con el mensaje escrito para elegir a quién mandarlo, en vez de mandarlo a
+un número que no existe.
 
 ### Endpoints — `routes/playerBilling.js` (`/api/player-billing`)
 
@@ -2747,11 +2764,15 @@ contra ella, nunca contra producción:
   "Chispa" (una sola palabra) y repetir un lote — que es como se confirmó que el
   bug 2 estaba muerto y ahora revive los cargos del mes.
 
-> **QA visual pendiente, preexistente.** El modal de la ficha tiene scroll
-> horizontal: las rejillas de "Categoría / Número / Posición" y de "Cuota /
-> Situación" desbordan (554px y 562px contra 407px disponibles). No es de esta
-> fase —esas dos rejillas no se tocaron, y la fase quitó una tercera— pero ahí
-> está.
+> **QA visual pendiente, preexistente — cerrado el 2026-12-06 (PD-24).** El modal
+> de la ficha tenía scroll horizontal: las rejillas de "Categoría / Número /
+> Posición" y de "Cuota / Situación" desbordaban (554px y 562px contra 407px
+> disponibles; en un teléfono, también la de "Fecha / CURP"). Eran `1fr`, que no
+> deja a un campo encogerse por debajo de su ancho natural. Ahora usan
+> `.field-row` (y `.field-row--3` para las tres), que sí lo dejan y en el teléfono
+> se apilan. Cuota y Situación van una debajo de la otra: cada situación lleva su
+> explicación ("Becado — entra en los cargos con monto 0") y a media rejilla se
+> cortaba. Medido de 320 a 1280 px: el modal ya no se desliza en ningún ancho.
 
 ### Fuera de esta versión
 
@@ -4267,8 +4288,10 @@ es ruido, y en el teléfono cada columna cuesta.
 - **En el teléfono se ve**, a diferencia de PF y PC: es la cifra que decide.
   Cuesta unos 50 px: medido con los datos de ONEFA, sus tablas de conferencia
   y de grupo ya se deslizaban de lado sin AVG (351 a 393 px en pantallas de
-  271 a 323), y con AVG llegan a 398–447. Ese problema es PD-36, no de esta
-  columna.
+  271 a 323), y con AVG llegan a 398–447. Ese problema era PD-36, no de esta
+  columna; desde el 2026-12-06 una tabla así esconde en el teléfono JJ, su récord
+  de conferencia o grupo y Racha (ver "Decisiones que parecen detalles y no lo
+  son").
 - **En la imagen para compartir cabe sin recortar a nadie.** Hasta el 2026-11-05
   se hizo a mano, angostando PF, PC y DIF 6 px cada una; ahora cada columna mide lo
   que ocupa su cifra más ancha (ver "La imagen para compartir" en esta sección), y
@@ -4524,6 +4547,26 @@ trabajo que casi ninguno pidió.
 - **Los tres valores del sistema de puntos van juntos o no van.** Dejar
   `points_win` puesto y `points_draw` en NULL daría una tabla sumada con un
   reglamento a medias.
+- **En el teléfono la tabla cabe sin deslizar desde 360 px, y para eso esconde
+  columnas.** Siempre se van el escudo, PF y PC (DIF resume a las dos). Las ocho
+  de base que quedan —#, Equipo, JJ, G, P, %, DIF y Racha— caben con un relleno
+  lateral de 4 px. Una tabla que trae más —el récord en su conferencia o grupo,
+  AVG o empates— esconde además JJ, ese récord y Racha. Lo decidió Alfredo el
+  2026-12-06 (PD-36) con las medidas de ONEFA: su tabla de conferencia con AVG
+  pedía 419–439 px y no cabía ni en un teléfono de 412. JJ se deduce de G y P, y
+  AVG se queda porque decide el empate. La regla es por columnas y no por liga:
+  la de la LFA, que no trae ninguna de más, conserva su JJ y su racha. En la
+  computadora y en la imagen para compartir salen todas. En 320 px todavía se
+  desliza un poco.
+- **La ventana Competencia no se desliza en un teléfono** (PD-41, 2026-12-06). Sus
+  cuatro pestañas pedían 355 px y empujaban la ventana entera de lado, con "Vista
+  previa" fuera. Ahora hace lo mismo que las pestañas del calendario: en el teléfono
+  se reparten el ancho sin márgenes y caben desde 360 px; en 320 se desliza la barra y
+  no la ventana.
+- **Si la ventana Competencia no puede cargar, lo dice y deja cerrarla.** Sus cinco
+  lecturas van juntas, y si una fallaba la pestaña Fases leía el catálogo de un `null`
+  y el panel entero de la liga se cambiaba por "Algo salió mal". Se encontró el
+  2026-12-06 al revisar PD-41.
 
 ### Verificado contra la base real (2026-09-16)
 
@@ -4547,8 +4590,10 @@ pruebas se deshizo; la base quedó igual.
   puntos, cero diferencias entre el SQL viejo y el nuevo.
 - Navegador (Playwright): pestaña pública de Posiciones, modal ⚙ competencia
   con sus cuatro secciones, alta de fase con adopción, alta de título, y el
-  campeón apareciendo en la página pública. En teléfono la tabla **cabe sin
-  deslizar** (se ocultan escudo, PF y PC; DIF ya resume a esas dos).
+  campeón apareciendo en la página pública. En teléfono la tabla general
+  **cabía sin deslizar** (se ocultan escudo, PF y PC; DIF ya resume a esas dos);
+  las de conferencia no, y nadie lo midió hasta el 2026-10-12 (PD-36, cerrado el
+  2026-12-06: ver "Decisiones que parecen detalles y no lo son").
 - Tras corregir el reglamento de ONEFA: sus tablas ordenan por **juegos
   ganados**, y como los empatados en 2-0 no se enfrentaron, el criterio "entre
   sí" se salta solo y decide la diferencia de puntos — la regla tal cual.
@@ -6718,8 +6763,8 @@ siempre había una:
 ### Pendiente / fuera de esta versión
 
 - ~~El badge "✓ Verificado" solo se ve hoy en el panel del propio equipo, no en
-  su ficha pública~~ — **ya no aplica**: `TeamCard` muestra la palomita (con
-  `title`/`aria-label` que le dan el significado, porque la tarjeta es chica y
+  su ficha pública~~ — **ya no aplica**: `TeamStrip` muestra la palomita (con
+  `title`/`aria-label` que le dan el significado, porque la franja es chica y
   va en cuadrícula) y `TeamInfoPanel` la pastilla completa "✓ Verificado".
 - ~~No existe flujo de traspaso de dueño para un equipo independiente~~ —
   **resuelto a medias el 2026-09-20**. Con el modelo de roles construido hay
@@ -6998,6 +7043,15 @@ si hay alguien en `organization_members` (`orgTieneMiembrosSql`, junto a
 | De liga, sin entregar | No sale: lo administra su liga |
 | De liga, entregado | Sale, con "Marcar verificada" |
 | Independiente | Sale, con "Marcar verificada" |
+| Borrado | No sale (desde el 2026-12-06, PD-42) |
+
+Borrar un equipo quita su fila de `teams` y deja la de `organizations`. Con el
+`LEFT JOIN` de la lista, esa organización no tenía liga y salía como "Equipo
+independiente", "Fuera del home" y con un botón para verificar algo que ya no
+existe. Se filtra al leer (`t.id IS NOT NULL`) en vez de borrarla junto con el
+equipo: no se reescribe nada y las que ya había se corrigen solas (regla 4). El
+2026-12-06 eran 35 en `desarrollo-local` (el borrado de la sección 16 de
+`invites-roles.e2e.mjs` deja una en cada corrida); en producción no se midió.
 
 - **Lo que cuenta es que alguien reclame el link**, no que la liga lo genere:
   hasta ese momento el equipo sigue siendo de su liga. Y "entregado" es de ida,
@@ -7025,7 +7079,7 @@ si hay alguien en `organization_members` (`orgTieneMiembrosSql`, junto a
   perfil lleno. No se arregló allá porque `GET /organizations/:id` es público y
   no mira si la liga del equipo lo es: pegarle los datos de `teams` publicaría el
   contacto de los equipos de una liga privada. Una organización que se quedó sin
-  equipo (PD-42) no tiene ficha que abrir y conserva el link.
+  equipo ya no sale en la lista (PD-42).
 
 ### Las que ya existían
 
@@ -7538,8 +7592,9 @@ pide confirmar y recuerda que cobrarla vuelve a CFBAMX intermediario con ingreso
 
 ### Apagadas
 
-- No hay Comprar ni carrito, y las rutas de comprar contestan 404 (la vitrina lo toma como "no
-  vende", pero deja el 404 en la consola del navegador: PD-49).
+- No hay Comprar ni carrito, y las rutas de comprar contestan 404. La que la vitrina pregunta
+  en cada visita, `GET /shop/stores/:id`, contesta `{ selling: false }`, como los premios
+  apagados: un 404 ahí ensuciaba la consola de cada navegador (PD-49, cerrado el 2026-12-06).
 - La tienda no ve sus secciones nuevas, **salvo Pedidos si ya tiene pedidos**. La ventana de un
   producto sí trae las existencias por talla, opcionales, y la nota de que el precio es con IVA
   incluido: son del catálogo, no de vender.

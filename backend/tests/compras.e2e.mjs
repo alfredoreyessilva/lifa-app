@@ -443,8 +443,11 @@ await call(COMISION, { method: 'PUT', token: PLAT, body: { value: 0 } });
 console.log('\n=== 18. Apagadas: nadie compra, y lo pagado sigue ===');
 await call(BOTON, { method: 'PUT', token: PLAT, body: { enabled: false } });
 ok((await call('/shop/status')).data.enabled === false, 'el público las ve apagadas');
-ok((await call(`/shop/stores/${STORE}`)).status === 404 && (await call(COTIZAR, { method: 'POST', body: { items: [] } })).status === 404,
-  'la tienda y el carrito: 404');
+const apagadaVitrina = await call(`/shop/stores/${STORE}`);
+ok(apagadaVitrina.status === 200 && JSON.stringify(apagadaVitrina.data) === '{"selling":false}',
+  'la vitrina pregunta y contesta "no vende", sin 404 en la consola (PD-49)', `=${apagadaVitrina.status} ${JSON.stringify(apagadaVitrina.data)}`);
+ok((await call('/shop/stores/999999999')).status === 404, 'una tienda que no existe sigue siendo 404');
+ok((await call(COTIZAR, { method: 'POST', body: { items: [] } })).status === 404, 'el carrito: 404');
 ok((await pedir({ items: [{ product_id: GORRA.id, quantity: 1 }], buyer: ana, delivery: { method: 'pickup' } })).status === 404, 'pedir: 404');
 ok((await call(`/shop/orders/${p9.data.token}/pay`, { method: 'POST', ip: ipNueva() })).status === 404, 'pagar uno pendiente: 404');
 ok((await pedidoDe(T1)).status === 'ready', 'un pedido ya hecho se sigue viendo con su link');

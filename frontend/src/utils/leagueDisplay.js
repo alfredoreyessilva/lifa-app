@@ -25,15 +25,21 @@ function esLinkWeb(valor) {
 
 // wa.me necesita el número con su lada de país, y el formulario de la liga
 // pide diez dígitos ("Ej. 5512345678"). Sin el 52, "55 5541 1027" se vuelve un
-// número de Brasil. Un número incompleto no lleva a ninguna parte: mejor no
-// enseñar el botón.
+// número de Brasil. Un número incompleto no lleva a ninguna parte: null.
+// También lo usa el recordatorio de cuotas al WhatsApp de un tutor.
+export function numeroDeWhatsApp(valor) {
+  const digitos = String(valor ?? '').replace(/\D/g, '');
+  if (digitos.length < 10) return null;
+  return digitos.length === 10 ? `52${digitos}` : digitos;
+}
+
+// Sin número completo, mejor no enseñar el botón.
 export function linkDeWhatsApp(valor) {
   const texto = String(valor ?? '').trim();
   if (!texto) return null;
   if (/^https?:/i.test(texto)) return esLinkWeb(texto) ? texto : null;
-  const digitos = texto.replace(/\D/g, '');
-  if (digitos.length < 10) return null;
-  return `https://wa.me/${digitos.length === 10 ? `52${digitos}` : digitos}`;
+  const numero = numeroDeWhatsApp(texto);
+  return numero ? `https://wa.me/${numero}` : null;
 }
 
 // Los links se validan al guardar, pero esto se pinta como `href` en una página

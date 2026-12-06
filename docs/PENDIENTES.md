@@ -29,7 +29,7 @@ del README y ninguna tenía prioridad; así fue como un pendiente cerrado el
 | **P1** | Hoy no daña, pero frena el siguiente paso: la primera liga que cobre, la prueba en cancha, el siguiente cliente |
 | **P2** | Deuda y pulido. Se toma cuando hay tiempo o cuando se toca ese archivo |
 
-## Índice (2026-12-03)
+## Índice (2026-12-06)
 
 | ID | P | Qué | Tipo |
 |-|-|-|-|
@@ -49,22 +49,14 @@ del README y ninguna tenía prioridad; así fue como un pendiente cerrado el
 | PD-21 | P2 | Rotar `CLOUDINARY_API_SECRET` | operación |
 | PD-22 | P2 | Repo público sin `LICENSE` | decisión |
 | PD-23 | P2 | Renombrar `/api/player-billing` | código |
-| PD-24 | P2 | Scroll horizontal en el modal de la ficha del padrón | código |
 | PD-25 | P2 | El pase de lista no tiene suite e2e | código |
 | PD-26 | P2 | QA visual de `TournamentMatchesPanel` | verificación |
 | PD-27 | P2 | Los menores del panel del club (M2, M3, M6, M7) | código |
 | PD-28 | P2 | Tres archivos concentran demasiado | deuda |
 | PD-32 | P2 | Un dueño no se puede retirar aunque haya otros dueños, y el README dice que sí | decisión |
 | PD-33 | P2 | Los recordatorios de cobranza esconden su error y pierden el día | código |
-| PD-36 | P2 | En el celular, la tabla de posiciones se desliza de lado, y el README dice que cabe | código |
-| PD-41 | P2 | En el celular, las pestañas del modal de competencia se salen de lado | código |
-| PD-42 | P2 | Borrar un equipo deja su organización, y sale en Organizaciones como "Equipo independiente" | código |
-| PD-43 | P2 | El recordatorio de WhatsApp a un tutor no le pone el 52 a un número de diez dígitos | código |
-| PD-44 | P2 | La página de un torneo se quedó con su portada gigante y sus tarjetas verdes | código |
-| PD-45 | P2 | Un logo que no carga se ve como un cuadro roto | código |
 | PD-47 | P2 | Cancelar un cargo llega a la bandeja como "Pago registrado" | código |
 | PD-48 | P2 | Reconectar Mercado Pago deja sin confirmar una ficha de OXXO que se pague después | código |
-| PD-49 | P2 | Con las compras apagadas, cada visita a una vitrina deja un 404 en la consola | código |
 | PD-52 | P2 | React Router 6 no tiene parche para un ReDoS: una URL armada traba la pestaña | código |
 | PD-53 | P2 | 65 partidos viejos de la LFA tienen un botón a la portada de YouTube | operación |
 
@@ -390,11 +382,6 @@ incompatibilidad al desplegar** (está explicado en "Fase B"). Con el prefijo va
 `created_by_side = 'player'` y los tipos de notificación `player_*`, que son
 valores guardados y piden migración.
 
-### PD-24 · Scroll horizontal en el modal de la ficha del padrón
-
-Las rejillas de "Categoría / Número / Posición" y "Cuota / Situación" desbordan
-el ancho del modal. Es anterior a la fase B y está medido en "Fase B".
-
 ### PD-25 · El pase de lista no tiene suite e2e
 
 Sus rutas se probaron a mano contra la rama de Neon (los cinco casos del `PUT` y
@@ -491,93 +478,12 @@ La salida es la de la mensualidad: que el error suba a la respuesta
 trate como falla. P2 porque los dos libros tienen 0 movimientos; pasa a P1 el
 día que una liga cobre.
 
-### PD-36 · En el celular, la tabla de posiciones se desliza de lado, y el README dice que cabe
-
-Encontrado el 2026-10-12 al revisar en un teléfono la imagen para compartir de
-la tabla; ya pasaba antes y no lo toca ese cambio. "Tabla de posiciones y
-modelo de competencia" del README dice que en el teléfono la tabla **cabe sin
-deslizar**, y medido en la página pública del torneo no es así:
-
-| Tabla | 360 px | 390 px | 412 px |
-|-|-|-|-|
-| General (LFA, 8 columnas) | 301 de 271 · desliza | 301 de 301 · cabe | cabe |
-| De conferencia (ONEFA, 9 columnas) | 365 de 271 · desliza | 365 de 301 · desliza | 365 de 323 · desliza |
-
-La general se pasa por 30 px en los teléfonos chicos; la de conferencia lleva
-además "EN CONF." y desliza en todos, así que en la única liga con uso real DIF
-y racha quedan escondidas detrás de un deslizamiento. La salida obvia para la
-de conferencia es esconder en el teléfono la columna de récord dentro del
-alcance, con la misma clase `standings-hide-sm` que ya esconde PF y PC; para
-los 30 px de la general falta medir de dónde salen. Al cerrarlo, corregir la
-frase del README.
-
-**Remedido el 2026-10-25 con la columna AVG**, que aparece en cuanto ONEFA usa
-su reglamento (README, "La columna AVG"). Igual en los tres anchos, porque la
-tabla no se encoge:
-
-| Tabla de ONEFA | Sin AVG | Con AVG | Pantalla |
-|-|-|-|-|
-| 14 Grandes | 365 | 412 | 271 · 301 · 323 |
-| Nacional | 393 | 447 | 271 · 301 · 323 |
-| Grupos (Centro, Bajío, Norte) | 351 · 391 · 373 | 398 · 445 · 427 | 271 · 301 · 323 |
-
-AVG se queda en el teléfono porque es la cifra que decide el empate en ONEFA;
-lo que se esconda para cerrar este pendiente tiene que ser otra columna.
-
-### PD-41 · En el celular, las pestañas del modal de competencia se salen de lado
-
-Encontrado el 2026-10-25 al revisar el Modo ONEFA a 390 px; ya pasaba antes y
-no lo toca ese cambio. Las cuatro pestañas (Fases, Formato, Títulos, Vista
-previa) no caben a lo ancho del modal: "Vista previa" queda fuera y el modal
-entero se desliza de lado. El panel del Modo ONEFA sí cabe.
-
-### PD-42 · Borrar un equipo deja su organización, y sale en Organizaciones como "Equipo independiente"
-
-Encontrado el 2026-11-06 al revisar la pestaña Organizaciones del panel admin.
-Borrar un equipo quita la fila de `teams` y deja la de `organizations` sin equipo.
-Pasa por dos caminos: `DELETE /manage/teams/:id`, con el que una liga elimina un
-equipo sin entregar, y `DELETE /admin/leagues/:id`, porque `teams.league_id` es
-`ON DELETE CASCADE` y se lleva a todos sus equipos, entregados incluidos (el mismo
-borrado de PD-06). Como `GET /admin/organizations` une con `LEFT JOIN`, esa
-organización cuenta como "sin liga" y sale con la etiqueta "Equipo independiente",
-"Fuera del home" y un botón para verificar algo que ya no existe.
-
-Medido en `desarrollo-local` en solo lectura: 18 organizaciones así (el borrado de
-la sección 16 de `invites-roles.e2e.mjs` deja una en cada corrida). **En producción
-no se ha medido.**
-
-Salidas: filtrarlas al leer (`t.id IS NOT NULL`, una condición) o borrar la
-organización junto con el equipo. Lo segundo pide revisar antes qué más la
-referencia.
-
-### PD-43 · El recordatorio de WhatsApp a un tutor no le pone el 52 a un número de diez dígitos
-
-Salió el 2026-11-06 al arreglar el WhatsApp de la página de una liga. `whatsappReminderUrl`
-(`TeamFinancesSection.jsx`) deja solo los dígitos de `tutor_phone` y los pega en `wa.me`.
-Un número de diez dígitos sale sin lada de país, y WhatsApp lo lee como de otro país.
-
-Es P2 porque el formulario sí pide el número completo (su ejemplo es `5215512345678`), así
-que solo falla si alguien captura diez dígitos a mano, y porque hay 0 filas de padrón en
-producción. Se arregla con `linkDeWhatsApp` (`utils/leagueDisplay.js`), que ya hace esa
-cuenta; solo hay que agregarle el `?text=`.
-
-### PD-44 · La página de un torneo se quedó con su portada gigante y sus tarjetas verdes
-
-Lo mismo que tenía la página de una liga antes del 2026-11-06, en `TournamentPage.jsx`. Medido
-ese día en el sitio público: en el TAZÓN MÉXICO 2025 de la LFA, el único de los 5 torneos con
-imagen (`tournaments.logo_url`), la portada mide 1032×689 px y el nombre del torneo empieza a
-822 px. Sin calendario abierto, la lista de equipos sigue con `TeamCard`, las tarjetas verdes.
-
-Es P2 porque afecta a un solo torneo. Los equipos se resuelven con `TeamStrip`; la portada
-puede seguir la regla de "La página de una liga" (entera y sin estirar). Desde el 2026-11-07 es
-el último que usa `TeamCard`: al cerrarlo se van también ese archivo, `.team-grid` y `.team-card`.
-
-### PD-45 · Un logo que no carga se ve como un cuadro roto
-
-Visto el 2026-11-07 al probar el muro del home con una URL que no existe: `Casco`
-(`MatchField.jsx`) pinta el `<img>` y deja el cuadro de imagen rota dentro del disco, y lo mismo
-pasa en el calendario, la portada de un partido y la página de una liga. Hoy no le pasa a nadie:
-los 58 logos públicos cargan. Se resuelve con un `onError` en `Casco` que caiga a las iniciales.
+**La mensualidad tampoco está completa** (leído en el código el 2026-12-06, sin
+correrlo). `monthly_charges_error` sí sube a la respuesta, pero `cron.yml` solo
+marca falla con `partidos_error`, así que GitHub tampoco avisa de ella. Y
+`runMonthlyChargeGeneration` devuelve su error en vez de lanzarlo, así que
+`runOncePerDay` también marca ese día como hecho. Se cierra junto con lo de
+arriba.
 
 ### PD-47 · Cancelar un cargo llega a la bandeja como "Pago registrado"
 
@@ -611,20 +517,6 @@ tiene una ficha a medio pagar; el permiso se renueva solo antes de vencer. Se re
 conexión nueva atienda los pedidos de la anterior **cuando es la misma cuenta de Mercado Pago**
 (`provider_user_id` igual): `permisoDelPedido` y "Pagar" usarían la vigente. Con otra cuenta no
 se puede: ese pago vive en la cuenta de antes.
-
-### PD-49 · Con las compras apagadas, cada visita a una vitrina deja un 404 en la consola
-
-Salió el 2026-11-15 al revisar en el sitio público el despliegue de las compras (`a91e22e`). Para
-saber si la tienda vende, la vitrina pregunta `GET /api/shop/stores/:id`, y con las compras
-apagadas esa ruta contesta 404, como dice el README ("Compras en la vitrina" → "Apagadas"). La
-vitrina lo toma como "no vende" y se ve igual que antes, pero el navegador anota "Failed to load
-resource: 404" en la consola en cada visita. No llega a Sentry (`Sentry.init` va sin
-`httpClientIntegration`) y nadie lo ve; ensucia la consola, que es lo que se revisa en cada
-despliegue.
-
-Es P2. Se resuelve como los premios, que apagados contestan 200 con `{ prizes: [] }` en la ruta
-que pide cada página de partido: `/shop/stores/:id` contestaría `{ selling: false }`, y se
-ajustan "Apagadas" en el README y la sección 18 de `compras.e2e.mjs`, que hoy esperan el 404.
 
 ### PD-52 · React Router 6 no tiene parche para un ReDoS: una URL armada traba la pestaña
 

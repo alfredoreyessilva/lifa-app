@@ -1126,6 +1126,10 @@ button.league-card {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 12px;
 }
+/* Tres campos cortos en un renglón (categoría, número y posición en la ficha del
+   padrón). En el teléfono se apilan, como .field-row: la regla de abajo va
+   después y le gana. */
+.field-row--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .state-checkbox-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
@@ -1481,44 +1485,7 @@ button.league-card {
 }
 
 /* ---------- Teams ---------- */
-.team-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
-  gap: 14px;
-  padding-bottom: 56px;
-}
-.team-card {
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 20px 14px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  text-align: center;
-  cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
-  font: inherit;
-  color: var(--ink);
-}
-.team-card:hover {
-  background: var(--card-hover);
-  border-color: var(--flag);
-  transform: translateY(-2px);
-}
-.team-card--selected {
-  border-color: var(--flag);
-  background: var(--card-hover);
-}
-.team-card .league-logo { width: 64px; height: 64px; font-size: 20px; flex-shrink: 0; }
-.team-card h4 {
-  font-family: var(--font-eyebrow);
-  font-size: 14px;
-  margin: 0;
-  letter-spacing: 0.02em;
-}
-/* Palomita de "verificado" en la tarjeta de un equipo, y en la de un medio o
+/* Palomita de "verificado" en la franja de un equipo, y en la de un medio o
    tienda del directorio del home. Solo el símbolo: el texto completo vive en el
    title/aria-label del span y en la pastilla de la ficha. */
 .team-card-verified {
@@ -3017,11 +2984,6 @@ button.league-card {
   border-width: 3px;
 }
 
-.league-page-cover-img {
-  display: block;
-  width: 100%;
-  height: auto;
-}
 
 .league-header-panel {
   --cal-pad: 20px;
@@ -3225,6 +3187,9 @@ button.league-card {
   border-bottom-color: var(--mp-linea);
 }
 .lp-section .filter-grid { margin-bottom: 0; }
+/* La página de un torneo lleva sus equipos dentro del mismo panel, debajo de
+   los calendarios, con las piezas de la de una liga. */
+.tp-equipos { margin-bottom: 0; }
 .lp-section .filter-card { text-decoration: none; }
 .lp-vacio {
   margin: 0;
@@ -4268,11 +4233,14 @@ button.league-card {
   .standings-table th.standings-hide-sm,
   .standings-table td.standings-hide-sm { display: none; }
   /* Con el relleno normal (.data-table usa var(--space-3) a cada lado) las
-     ocho columnas que quedan siguen sin caber por unos 30px, y el renglón se
-     corta justo en la racha. Apretando solo el relleno lateral la tabla entra
-     completa, sin tocar el alto de la fila ni el tamaño de letra. */
+     ocho columnas que quedan no caben, y el renglón se corta justo en la
+     racha. Apretando solo el relleno lateral la tabla entra completa, sin
+     tocar el alto de la fila ni el tamaño de letra. Con 6 px la general de la
+     LFA todavía se pasaba 14 px a 360 (medido el 2026-12-06, PD-36): con 4
+     cabe justa. Una tabla con más columnas esconde además JJ, su récord de
+     alcance y Racha (StandingsTable.jsx). */
   .standings-table thead th,
-  .standings-table tbody td { padding-left: 6px; padding-right: 6px; }
+  .standings-table tbody td { padding-left: 4px; padding-right: 4px; }
 }
 
 /* ---------- Bracket de los playoffs ----------
@@ -4584,7 +4552,23 @@ button.league-card {
    se podría leer. */
 .modal:has(.competition-modal) { max-width: 720px; }
 
-.competition-modal .tab-bar { margin-top: 0; }
+/* Las cuatro pestañas pedían 355 px y en un teléfono empujaban el modal entero de
+   lado, con "Vista previa" fuera (PD-41). Como las del calendario: en el teléfono
+   se reparten el ancho sin márgenes, y si aun así no caben (320 px), se desliza la
+   barra y no el modal. */
+.competition-modal .tab-bar {
+  margin-top: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.competition-modal .tab-btn { flex-shrink: 0; white-space: nowrap; }
+@media (max-width: 640px) {
+  .competition-modal .tab-btn {
+    flex: 1 0 auto;
+    margin-right: 0;
+    padding: 10px 4px;
+  }
+}
 
 .competition-help {
   font-size: 12px;

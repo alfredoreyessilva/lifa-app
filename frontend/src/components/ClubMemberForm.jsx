@@ -100,7 +100,7 @@ export default function ClubMemberForm({ member, statuses, onSubmit, onCancel })
         </small>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+      <div className="field-row field-row--3">
         <div className="field">
           <label>Categoría del club</label>
           <input value={form.group_label} onChange={(e) => update('group_label', e.target.value)} placeholder="U17" />
@@ -116,7 +116,7 @@ export default function ClubMemberForm({ member, statuses, onSubmit, onCancel })
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+      <div className="field-row">
         <div className="field">
           <label>Fecha de nacimiento (opcional)</label>
           <input type="date" value={form.birth_date} onChange={(e) => update('birth_date', e.target.value)} />
@@ -131,20 +131,20 @@ export default function ClubMemberForm({ member, statuses, onSubmit, onCancel })
 
       <div className="ws-section-title">Cuánto paga</div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-        <div className="field">
-          <label>Cuota mensual (MXN)</label>
-          <input type="number" min="0" step="0.01" value={form.monthly_amount}
-            onChange={(e) => update('monthly_amount', e.target.value)} placeholder="800" />
-        </div>
-        <div className="field">
-          <label>Situación</label>
-          <select value={form.status} onChange={(e) => update('status', e.target.value)}>
-            {(statuses || Object.keys(STATUS_LABELS)).map((s) => (
-              <option key={s} value={s}>{STATUS_LABELS[s] || s}</option>
-            ))}
-          </select>
-        </div>
+      {/* Uno debajo del otro: cada situación lleva su explicación ("Becado —
+          entra en los cargos con monto 0"), y a media rejilla se cortaba. */}
+      <div className="field">
+        <label>Cuota mensual (MXN)</label>
+        <input type="number" min="0" step="0.01" value={form.monthly_amount}
+          onChange={(e) => update('monthly_amount', e.target.value)} placeholder="800" />
+      </div>
+      <div className="field">
+        <label>Situación</label>
+        <select value={form.status} onChange={(e) => update('status', e.target.value)}>
+          {(statuses || Object.keys(STATUS_LABELS)).map((s) => (
+            <option key={s} value={s}>{STATUS_LABELS[s] || s}</option>
+          ))}
+        </select>
       </div>
 
       <div className="ws-section-title">A quién se le cobra</div>

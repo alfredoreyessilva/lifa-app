@@ -102,7 +102,11 @@ export default function CompetitionModelModal({ branch, token, onClose }) {
           )
         )}
 
-        {loading ? <Loading /> : (
+        {/* Sin catálogo es que la carga falló (las cinco piden juntas): queda el
+            error de arriba y el botón de cerrar. Antes la pestaña Fases leía
+            `catalog.phase_types` de un null y el panel entero de la liga se
+            cambiaba por "Algo salió mal". */}
+        {loading ? <Loading /> : catalog && (
           <>
             {tab === 'phases' && (
               <PhasesTab

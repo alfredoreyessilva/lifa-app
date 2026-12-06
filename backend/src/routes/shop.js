@@ -89,10 +89,16 @@ router.get('/status', asyncHandler(async (req, res) => {
 
 // Si una tienda vende, y cómo. A una que no vende no se le dice por qué: eso es
 // de su panel.
+//
+// Con las compras apagadas contesta "no vende", no 404 (PD-49): la vitrina lo
+// pregunta en cada visita, y un 404 ahí era un error en la consola de cada
+// navegador, que es lo que se revisa en cada despliegue. Mismo criterio que los
+// premios apagados, que contestan `{ prizes: [] }`. Una tienda que el público no
+// ve sigue siendo 404, prendidas o no: decir "no vende" sería decir que existe.
 router.get('/stores/:organizationId', optionalAuth, asyncHandler(async (req, res) => {
-  if (!(await comprasDisponibles())) return noEncontrado(res);
   const org = await tiendaVisible(req, req.params.organizationId);
   if (!org) return res.status(404).json({ error: 'Tienda no encontrada' });
+  if (!(await comprasDisponibles())) return res.json({ selling: false });
   const venta = await datosDeVenta(org);
   if (!venta.vende) return res.json({ selling: false });
   res.json(ventaParaElComprador(org, venta));

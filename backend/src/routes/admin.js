@@ -546,6 +546,12 @@ router.put('/leagues/:id/unverify', authRequired, adminRequired, asyncHandler(as
 // columnas de las lecturas públicas de un equipo en `routes/leagues.js`. Viaja
 // aquí, y no en `GET /organizations/:id`, porque aquella ruta es pública y no mira
 // si la liga del equipo lo es: publicaría el contacto de una liga privada.
+//
+// `t.id IS NOT NULL` deja fuera la organización de un equipo que se borró
+// (PD-42): borrar un equipo quita su fila de `teams` y deja la de
+// `organizations`, y con el LEFT JOIN su `t.league_id` sale NULL, así que
+// pasaba por "Equipo independiente" con un botón para verificar algo que ya no
+// existe. Mismo criterio que `sinEntidad`, abajo.
 router.get('/organizations', authRequired, adminRequired, asyncHandler(async (req, res) => {
   const orgs = await db.prepare(`
     SELECT o.*, c.name AS country_name, t.show_on_platform AS show_on_platform,
@@ -563,7 +569,7 @@ router.get('/organizations', authRequired, adminRequired, asyncHandler(async (re
     LEFT JOIN teams t ON t.organization_id = o.id
     LEFT JOIN leagues l ON l.id = t.league_id
     WHERE o.type NOT IN ('league', 'team')
-       OR (o.type = 'team' AND (t.league_id IS NULL OR ${orgTieneMiembrosSql('o')}))
+       OR (o.type = 'team' AND t.id IS NOT NULL AND (t.league_id IS NULL OR ${orgTieneMiembrosSql('o')}))
     ORDER BY o.is_verified ASC, o.type, o.name
   `).all();
   res.json(orgs);

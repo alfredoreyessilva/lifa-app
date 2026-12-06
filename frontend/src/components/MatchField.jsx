@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { imagenAjustada } from '../utils/imagenes.js';
 import { initials } from '../utils/matchDisplay.js';
 
@@ -29,7 +30,14 @@ export function EndZone({ lado, nombre }) {
 
 // `pintura` sale de useTeamPaint: dice cómo se pone el logo sobre el pasto (casco,
 // placa o disco). `ancho` es lo que se le pide a Cloudinary.
+//
+// Un logo que no carga cae a las iniciales, como un equipo sin logo, en vez de
+// dejar el cuadro de imagen rota dentro del disco. useTeamPaint ya lo pinta
+// igual que a uno sin logo (disco y sin color). Se recuerda la dirección que
+// falló, no un sí o no: si el equipo cambia de logo, el nuevo se intenta.
 export function Casco({ lado, nombre, logo, pintura, ancho = 640, alt = `Logo de ${nombre}`, loading }) {
+  const src = logo ? imagenAjustada(logo, ancho) : null;
+  const [fallo, setFallo] = useState(null);
   const clase = [
     'mh-helmet',
     `mh-helmet--${lado}`,
@@ -38,8 +46,8 @@ export function Casco({ lado, nombre, logo, pintura, ancho = 640, alt = `Logo de
 
   return (
     <div className={clase}>
-      {logo
-        ? <img src={imagenAjustada(logo, ancho)} alt={alt} width="320" height="320" loading={loading} />
+      {src && fallo !== src
+        ? <img src={src} alt={alt} width="320" height="320" loading={loading} onError={() => setFallo(src)} />
         : <span className="mh-helmet-initials">{initials(nombre)}</span>}
     </div>
   );

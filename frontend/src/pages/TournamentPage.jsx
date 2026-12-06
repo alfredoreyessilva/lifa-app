@@ -4,12 +4,14 @@ import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import CalendarHead from '../components/CalendarHead.jsx';
 import PreviewBanner from '../components/PreviewBanner.jsx';
-import TeamCard from '../components/TeamCard.jsx';
+import TeamStrip from '../components/TeamStrip.jsx';
 import TeamInfoPanel from '../components/TeamInfoPanel.jsx';
 import Loading from '../components/Loading.jsx';
 import CalendarViewer from '../components/CalendarViewer.jsx';
 import StandingsView from '../components/StandingsView.jsx';
 import BracketView from '../components/BracketView.jsx';
+import { equiposEnOrden } from '../utils/leagueDisplay.js';
+import { imagenAjustada } from '../utils/imagenes.js';
 
 // Pantalla pública de un Torneo específico. Misma idea visual que
 // LeaguePage.jsx (portada, header, sección de contenido), pero solo con
@@ -80,10 +82,6 @@ export default function TournamentPage() {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     });
-  }
-
-  function handleTeamClick(team) {
-    setSelectedTeam((prev) => (prev?.id === team.id ? null : team));
   }
 
   if (error) {
@@ -231,9 +229,7 @@ export default function TournamentPage() {
       {data.preview === true && <PreviewBanner />}
 
       <div className="league-header-panel">
-        {tournament.logo_url && (
-          <img src={tournament.logo_url} alt="" className="league-page-cover-img" />
-        )}
+        <Portada key={tournament.logo_url || 'sin-portada'} url={tournament.logo_url} nombre={tournament.name} />
 
         <CalendarHead
           titulo={tournament.name}
@@ -324,43 +320,64 @@ export default function TournamentPage() {
               />
             </>
           )}
-        </div>
-      </div>
 
-      {mode !== 'calendar' && (
-        <>
-          <div className="section-head" style={{ marginTop: 28 }}>
-            <h2>Equipos</h2>
-            <span className="count">{teams.length}</span>
-          </div>
-          {teams.length === 0 ? (
-            <div className="empty-state">
-              <h3>Sin equipos todavía</h3>
-              <p>Todavía no hay equipos conectados a los partidos de este torneo.</p>
-            </div>
-          ) : (
+          {/* Cada equipo en la franja del filtro "Equipo", igual que en la página
+              de su liga (README, "La página de una liga"): las tarjetas verdes eran
+              de otra app sobre el panel nuevo. */}
+          {mode !== 'calendar' && (
             <>
-              <div className="team-grid">
-                {teams.map((team) => (
-                  <TeamCard
-                    key={team.id}
-                    team={team}
-                    isSelected={selectedTeam?.id === team.id}
-                    onClick={() => handleTeamClick(team)}
-                  />
-                ))}
+              <div className="section-head">
+                <h2>Equipos</h2>
+                <span className="count">{teams.length}</span>
               </div>
-              {selectedTeam && (
-                <TeamInfoPanel
-                  team={selectedTeam}
-                  leagueId={tournament.league_id}
-                  onClose={() => setSelectedTeam(null)}
-                />
+              {teams.length === 0 ? (
+                <p className="lp-vacio">Todavía no hay equipos conectados a los partidos de este torneo.</p>
+              ) : (
+                <div className="filter-grid filter-grid--equipos tp-equipos">
+                  {equiposEnOrden(teams).map((team) => (
+                    <TeamStrip
+                      key={team.id}
+                      name={team.name}
+                      logo={team.logo_url}
+                      verified={team.is_verified}
+                      onClick={() => setSelectedTeam(team)}
+                    />
+                  ))}
+                </div>
               )}
             </>
           )}
-        </>
+        </div>
+      </div>
+
+      {selectedTeam && (
+        <TeamInfoPanel team={selectedTeam} leagueId={tournament.league_id} onClose={() => setSelectedTeam(null)} />
       )}
+    </div>
+  );
+}
+
+// La portada de un torneo sigue la regla de la de una liga (README, "La página
+// de una liga" → "La portada no se recorta"): entera, sin estirar y con su
+// propia proporción, con lo que sobra a los lados lleno de ella misma
+// difuminada. Antes ocupaba el ancho entero del panel a su altura natural, y en
+// una computadora el nombre del torneo empezaba a 822 px. Con el link roto no
+// queda nada: el encabezado del calendario se sostiene solo.
+function Portada({ url, nombre }) {
+  const [proporcion, setProporcion] = useState(null);
+  const [rota, setRota] = useState(false);
+  if (!url || rota) return null;
+  return (
+    <div
+      className="lp-hero-portada"
+      style={{ '--portada': `url("${imagenAjustada(url, 64)}")`, ...(proporcion ? { '--proporcion': proporcion } : {}) }}
+    >
+      <img
+        src={imagenAjustada(url, 1280)}
+        alt={`Portada de ${nombre}`}
+        onLoad={(e) => setProporcion(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)}
+        onError={() => setRota(true)}
+      />
     </div>
   );
 }

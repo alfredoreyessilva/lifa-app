@@ -196,8 +196,8 @@ function OrganizationRow({ org, busy, inQueue, onTogglePublic, onToggleVerified,
           )}
           {/* El perfil de un equipo vive en `teams`, no en su organización:
               /panel/organizacion/:id le enseñaría lo que quedó ahí el día que nació. El
-              link se queda para una organización sin equipo, que no tiene ficha que
-              abrir (PD-42). */}
+              link es para medios, tiendas, clínicas y marcas; un equipo borrado ya no
+              llega a la lista (PD-42). */}
           {org.team ? (
             <button type="button" className="btn btn-ws btn-sm" onClick={onOpenTeam}>Ver</button>
           ) : (

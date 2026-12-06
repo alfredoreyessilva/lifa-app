@@ -9,6 +9,7 @@ import PlayerPaymentForm from './PlayerPaymentForm.jsx';
 import ClubMemberForm from './ClubMemberForm.jsx';
 import MonthlyFlowChart from './MonthlyFlowChart.jsx';
 import { money, moneyShort, fmtDate, timeAgo, balanceClass } from '../utils/money.js';
+import { numeroDeWhatsApp } from '../utils/leagueDisplay.js';
 
 const CATEGORY_LABELS = {
   mensualidad: 'Mensualidad', inscripcion: 'Inscripción', uniforme: 'Uniforme',
@@ -39,8 +40,11 @@ function whatsappReminderUrl(member, teamName) {
     : `${saludo}, te escribo de ${teamName}. ${member.display_name} está al corriente con sus cuotas. `
       + `Puedes consultar su estado de cuenta cuando quieras aquí: ${link}`;
 
-  const phone = String(member.tutor_phone || '').replace(/[^\d]/g, '');
-  return `https://wa.me/${phone}?text=${encodeURIComponent(cuerpo)}`;
+  // Diez dígitos son de México: sin el 52, WhatsApp los lee como de otro país.
+  // Un número incompleto abre WhatsApp con el mensaje escrito para elegir a
+  // quién mandarlo, en vez de mandarlo a un número que no existe.
+  const numero = numeroDeWhatsApp(member.tutor_phone) ?? '';
+  return `https://wa.me/${numero}?text=${encodeURIComponent(cuerpo)}`;
 }
 
 // Cuotas del club hacia sus jugadores. Es el libro equipo → jugador
