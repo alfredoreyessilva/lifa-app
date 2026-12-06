@@ -65,6 +65,16 @@ entradas traen el post-mortem del bug que las provocó.
   - Las pantallas se revisaron con vite y la API pública de producción en solo
     lectura (todo lo que no fuera GET se abortaba), y las dos ventanas montadas
     sueltas, sin sesión ni base. Sin probar en un teléfono real.
+  - **En producción ese mismo día (`ca4ac0f`).** El primer push (`939d254`) subió
+    solo el borrado de `TeamCard.jsx`: el `git add` falló en silencio porque esa
+    ruta ya no existía, y su CI falló al compilar; Vercel no publicó nada roto y el
+    segundo commit trajo el resto. Con `ca4ac0f`: CI verde, Vercel publicado y
+    Render contestando `{"selling":false}` en la vitrina de Deportes Cancún, que
+    antes del push daba 404. En el sitio público, en un navegador limpio y solo con
+    lecturas: la portada del TAZÓN MÉXICO 2025 a 1032×420 con el nombre a 578 px,
+    las dos tablas de ONEFA 2026 y la de la LFA a 360 px sin deslizar, y la vitrina
+    sin errores en la consola. Organizaciones del Panel Admin no se revisó en
+    producción: pide la sesión de admin.
 
 - **Los links de la liga y los de cada equipo salen juntos en un partido, y
   ninguno pisa al otro (2026-12-03).** Lo pidió Alfredo al revisar lo que dejó
