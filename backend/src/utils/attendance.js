@@ -129,6 +129,13 @@ export function resumenDeAsistencia({ convocables = 0, presentes = 0, ausentes =
 // que pase con su membresía. Sin eso, dar de baja a alguien borraría de la
 // pantalla una marca que sigue existiendo en la base: el dato quedaría vivo e
 // invisible, que es la peor de las dos opciones.
+//
+// Pero la fila tiene que ser **de este equipo** (`a.team_id`), aquí y en las
+// cifras de cada renglón. Un jugador traspasado a media temporada a un rival de
+// la misma rama tiene membresía en los dos; sin esa condición, la marca que le
+// puso su equipo nuevo salía también en la lista del viejo, y el viejo no la
+// podía quitar (README, "La marca es del equipo que la puso").
+//
 // Devuelve la consulta COMPLETA y no un pedazo para pegar: la fecha del partido
 // se usa en tres lugares de la misma consulta, y armarla por fragmentos es como
 // se desincronizan.
@@ -154,7 +161,7 @@ export function rosterDelPartidoSql({ conFoto = false, conAsistencia = false } =
       -- Un jugador dado de baja y vuelto a dar de alta tiene DOS membresías en
       -- el mismo equipo y la misma rama. Aparece una vez, con la vigente.
       SELECT DISTINCT ON (ptm.player_id)
-             ptm.player_id, ptm.jersey_number,
+             ptm.player_id, ptm.team_id, ptm.jersey_number,
              COALESCE(ptm.position, p.position) AS position,
              p.first_name, p.last_name, p.photo_url
       FROM player_team_memberships ptm
@@ -164,9 +171,12 @@ export function rosterDelPartidoSql({ conFoto = false, conAsistencia = false } =
         AND (
           ptm.end_date IS NULL
           OR ptm.end_date >= partido.fecha
+          -- La marca de ESTE equipo: la que puso el rival a un jugador que
+          -- se le traspasó no lo trae de vuelta a esta lista.
           OR EXISTS (
             SELECT 1 FROM match_attendance a
             WHERE a.match_id = partido.id AND a.player_id = ptm.player_id
+              AND a.team_id = ptm.team_id
           )
         )
       ORDER BY ptm.player_id, (ptm.end_date IS NULL) DESC, ptm.start_date DESC
@@ -176,6 +186,7 @@ export function rosterDelPartidoSql({ conFoto = false, conAsistencia = false } =
     FROM plantel pl
     CROSS JOIN partido${conAsistencia ? `
     LEFT JOIN match_attendance a ON a.match_id = partido.id AND a.player_id = pl.player_id
+                                AND a.team_id = pl.team_id
     LEFT JOIN users u            ON u.id = a.marked_by_user_id` : ''}
     ORDER BY pl.jersey_number NULLS LAST, pl.last_name
   `;

@@ -739,6 +739,13 @@ router.put('/matches/:matchId/attendance', authRequired, matchAttendanceRequired
   // tumbe un envío viejo: un jugador que ya no está en el roster se ignora en
   // silencio en vez de reventar la petición entera con un error de llave
   // foránea. Impide además marcar a alguien del otro equipo.
+  //
+  // Menos a uno que pasó de un equipo al otro a media temporada: tiene
+  // membresía en los dos. Para él está el `WHERE` del `ON CONFLICT`: la marca
+  // que ya puso el otro equipo no se sobrescribe, y ese renglón cuenta como
+  // ignorado (README, "La marca es del equipo que la puso"). Antes el
+  // `ON CONFLICT` reescribía también `team_id`, y una falta de su equipo viejo
+  // pisaba el presente que le había puesto el nuevo.
   const resultado = await db.prepare(`
     WITH entrada AS (
       SELECT e.player_id, e.status
@@ -759,9 +766,9 @@ router.put('/matches/:matchId/attendance', authRequired, matchAttendanceRequired
       SELECT ?, e.player_id, ?, e.status, ?, CURRENT_TIMESTAMP FROM entrada e
       ON CONFLICT (match_id, player_id) DO UPDATE SET
         status            = EXCLUDED.status,
-        team_id           = EXCLUDED.team_id,
         marked_by_user_id = EXCLUDED.marked_by_user_id,
         marked_at         = EXCLUDED.marked_at
+      WHERE match_attendance.team_id = EXCLUDED.team_id
       RETURNING 1
     )
     SELECT (SELECT COUNT(*)::int FROM guardadas) AS guardadas,
@@ -798,6 +805,17 @@ router.get('/branches/:branchId/teams/:teamId/attendance', authRequired, branchT
   // `convocables` se cuenta por jugador y no como "los partidos del equipo":
   // quien llegó a media temporada arrastraría faltas de partidos que se jugaron
   // antes de que existiera en el roster.
+  //
+  // Y es la misma regla de `rosterDelPartidoSql`, con sus tres condiciones: un
+  // partido cuenta si sigue en el roster, si se fue después de esa fecha o si
+  // ya tiene marca en él. Sin la tercera, a quien se fue antes de un partido
+  // donde ya estaba marcado (un partido pospuesto, una captura sin señal) la
+  // lista de ese partido lo enseñaba y el acumulado no lo contaba, y "sin
+  // marcar" salía de menos. Lo encontró `pase-de-lista.e2e.mjs` (2026-12-06).
+  //
+  // Las marcas que cuentan son las de ESTE equipo (`a.team_id`), igual que en
+  // la lista: a un jugador que se le traspasó al rival no se le suman aquí las
+  // que le puso su equipo nuevo.
   const filas = await db.prepare(`
     WITH partidos AS (
       SELECT m.id, ${fechaDelPartidoMx('m')} AS fecha
@@ -807,7 +825,7 @@ router.get('/branches/:branchId/teams/:teamId/attendance', authRequired, branchT
     ),
     plantel AS (
       SELECT DISTINCT ON (ptm.player_id)
-             ptm.player_id, ptm.jersey_number, ptm.end_date,
+             ptm.player_id, ptm.team_id, ptm.jersey_number, ptm.end_date,
              COALESCE(ptm.position, p.position) AS position,
              p.first_name, p.last_name
       FROM player_team_memberships ptm
@@ -817,12 +835,13 @@ router.get('/branches/:branchId/teams/:teamId/attendance', authRequired, branchT
     )
     SELECT pl.player_id AS id, pl.first_name, pl.last_name,
            pl.jersey_number, pl.position,
-           COUNT(pa.id) FILTER (WHERE pl.end_date IS NULL OR pl.end_date >= pa.fecha) AS convocables,
+           COUNT(pa.id) FILTER (WHERE pl.end_date IS NULL OR pl.end_date >= pa.fecha OR a.id IS NOT NULL) AS convocables,
            COUNT(a.id)  FILTER (WHERE a.status = 'present') AS presentes,
            COUNT(a.id)  FILTER (WHERE a.status = 'absent')  AS ausentes
     FROM plantel pl
     LEFT JOIN partidos pa ON TRUE
     LEFT JOIN match_attendance a ON a.match_id = pa.id AND a.player_id = pl.player_id
+                                AND a.team_id = pl.team_id
     GROUP BY pl.player_id, pl.first_name, pl.last_name, pl.jersey_number, pl.position
     ORDER BY pl.jersey_number NULLS LAST, pl.last_name
   `).all(req.branch.id, req.team.id, req.team.id, req.team.id, req.branch.id);

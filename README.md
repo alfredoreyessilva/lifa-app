@@ -5867,6 +5867,31 @@ que pase con su membresía. Sin eso, dar de baja a alguien borraría de la
 pantalla una marca que sigue existiendo en la base: el dato quedaría vivo e
 invisible, que es la peor de las dos opciones.
 
+**La marca es del equipo que la puso, y solo sale en la lista de ese equipo**
+(2026-12-06). Un jugador tiene una sola fila por partido (`UNIQUE(match_id,
+player_id)`), y casi siempre eso basta: juega de un lado. El caso que lo rompe
+es el traspaso a media temporada entre dos equipos de la misma rama que después
+se enfrentan. Pablo pasa de ALFA a BETA; en el partido ALFA contra BETA, BETA lo
+marca presente. Hasta ese día, esa marca aparecía **también en la lista de
+ALFA**, porque la regla de arriba preguntaba "¿tiene fila en este partido?" sin
+preguntar de qué equipo; ALFA no la podía quitar, y si lo marcaba ausente
+**sobrescribía la de BETA**, que pasaba a verle una falta a alguien que sí jugó
+con ellos. Por eso:
+
+- La lista de un equipo, el resumen del partido y el acumulado leen solo las
+  marcas **de ese equipo**.
+- Un envío nunca sobrescribe la marca que puso el otro equipo: ese renglón se
+  ignora, como el de un jugador que ya no está en el roster, y sale en
+  `ignoradas`.
+
+Queda un caso, y se dejó así a propósito: si la lista vieja de ALFA llega
+primero —una captura sin señal hecha antes del traspaso—, la marca es de ALFA y
+BETA no la puede pisar. Se ve en la lista de ALFA, y quitarla es mandar la de
+ALFA sin él. Decidir quién se queda con la marca por la fecha del traspaso
+obligaría a escoger un ganador el mismo día del cambio, cuando las dos
+membresías están vigentes; que nadie pise lo que capturó otro no obliga a
+escoger nada.
+
 **Un partido sin equipos vinculados no se puede pasar lista.**
 `matches.home_team_id` y `away_team_id` son nullable: un partido cuyo nombre no
 coincide con ningún equipo no sabe de qué equipo habla. Ahí la pantalla tiene
@@ -8743,9 +8768,10 @@ No iniciado para el plan Pro. Lo que sí arrancó el 2026-11-14 es comprar en la
 
 **Fase 3 — Red de seguridad técnica**
 En marcha. **Hecho**: las pruebas unitarias corren solas en cada push, con
-`node --test` (los números al día están en `docs/ESTADO.md`). Las **cinco**
-suites de punta a punta (`backend/tests/*.e2e.mjs`) se corren a mano contra una
-rama de Neon y **no** están en el CI, porque necesitan Postgres vivo.
+`node --test` (los números al día están en `docs/ESTADO.md`). Las **once**
+suites de punta a punta (`backend/tests/*.e2e.mjs`, una por una en
+`backend/tests/README.md`) se corren a mano contra una rama de Neon y **no**
+están en el CI, porque necesitan Postgres vivo.
 
 Lo que falta de esta fase:
 - **Pruebas de lo que toca la base de datos** — todo `routes/` empieza

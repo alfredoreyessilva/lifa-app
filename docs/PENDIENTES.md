@@ -48,7 +48,6 @@ del README y ninguna tenía prioridad; así fue como un pendiente cerrado el
 | PD-21 | P2 | Rotar `CLOUDINARY_API_SECRET` | operación |
 | PD-22 | P2 | Repo público sin `LICENSE` | decisión |
 | PD-23 | P2 | Renombrar `/api/player-billing` | código |
-| PD-25 | P2 | El pase de lista no tiene suite e2e | código |
 | PD-26 | P2 | QA visual de `TournamentMatchesPanel` | verificación |
 | PD-28 | P2 | Tres archivos concentran demasiado | deuda |
 | PD-32 | P2 | Un dueño no se puede retirar aunque haya otros dueños, y el README dice que sí | decisión |
@@ -345,15 +344,6 @@ públicos del papá, y **toda esta clase de cambio tiene ventana de
 incompatibilidad al desplegar** (está explicado en "Fase B"). Con el prefijo van
 `created_by_side = 'player'` y los tipos de notificación `player_*`, que son
 valores guardados y piden migración.
-
-### PD-25 · El pase de lista no tiene suite e2e
-
-Sus rutas se probaron a mano contra la rama de Neon (los cinco casos del `PUT` y
-las cuatro fronteras de permiso) y el resultado está en el CHANGELOG, pero nada
-de eso corre solo. Ya salió barato: `plays.e2e.mjs` construye el mismo andamio
-(liga, torneo, categoría, rama, equipos inscritos, roster con una baja a media
-temporada, partidos vinculados) y no cubre asistencia, así que a esta suite solo
-le queda pagar lo suyo.
 
 ### PD-26 · QA visual de `TournamentMatchesPanel`
 

@@ -141,6 +141,14 @@ test('quien ya tiene fila de asistencia aparece pase lo que pase', () => {
   assert.match(rosterDelPartidoSql(), /EXISTS \(\s*SELECT 1 FROM match_attendance/);
 });
 
+test('la fila tiene que ser de ESTE equipo, en la lista y en la marca de cada renglón', () => {
+  // Un jugador traspasado al rival tiene membresía en los dos equipos. Sin
+  // estas dos condiciones, la marca que le puso el equipo nuevo salía también
+  // en la lista del viejo (README, "La marca es del equipo que la puso").
+  assert.match(rosterDelPartidoSql(), /a\.player_id = ptm\.player_id\s+AND a\.team_id = ptm\.team_id/);
+  assert.match(rosterDelPartidoSql({ conAsistencia: true }), /a\.player_id = pl\.player_id\s+AND a\.team_id = pl\.team_id/);
+});
+
 test('la fecha del partido se corta en hora de México', () => {
   assert.match(rosterDelPartidoSql(), /AT TIME ZONE 'America\/Mexico_City'/);
 });

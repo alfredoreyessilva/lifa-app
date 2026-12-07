@@ -15,6 +15,46 @@ entradas traen el post-mortem del bug que las provocó.
 
 ### Cambios
 
+- **El pase de lista ya tiene su suite, y encontró dos bugs (2026-12-06, PD-25).**
+  El segundo del bloque de los grandes. Cierra PD-25; PD-54 nació y se cerró en el
+  mismo cambio.
+  - **`pase-de-lista.e2e.mjs`, la undécima suite.** Lo que el 2026-09-20 se probó
+    a mano y nunca corrió solo, más lo que esa vez no se miró: quién lo lee (la
+    liga los dos equipos; el coach solo el suyo y sin botones; el tesorero, nadie
+    de fuera ni la liga vecina), quién lo marca, los cinco casos del `PUT`
+    —marcar, repetir el mismo envío sin una fila de más, corregir, ignorar al
+    rival, desmarcar y vaciar— y lo que se rechaza entero sin tocar una fila; un
+    partido a medio conectar y uno sin rama; la baja cortada en hora de México
+    (un partido de hoy a las 8 pm, que en UTC ya es mañana); quien vuelve a darse
+    de alta aparece una vez; un envío viejo de la cola sin señal con un alta ya
+    borrada; el acumulado en tres cifras, sin porcentaje, comparado contra la
+    suma de las listas de cada partido; y que ni el roster publicado ni la tarjeta
+    traigan la asistencia. Da de alta seis cuentas.
+  - **Bug 1: el acumulado contaba un partido menos.** La lista de un partido
+    enseña a quien ya tiene marca en él aunque se haya dado de baja antes (un
+    partido pospuesto, una captura sin señal); el acumulado escribía la misma
+    regla sin esa tercera condición, así que no contaba ese partido como
+    convocable y "sin marcar" salía de menos. Lo encontró la comparación contra
+    las listas. Ahora el acumulado lleva las tres.
+  - **Bug 2, PD-54 (habría sido P0: podía perder datos): la marca de un jugador
+    traspasado al rival.** Pablo pasa de ALFA a BETA y se enfrentan; BETA lo marca
+    presente. Esa marca salía **también en la lista de ALFA**, ALFA no la podía
+    quitar, y si lo marcaba ausente **sobrescribía la de BETA**, que pasaba a verle
+    una falta a alguien que sí jugó con ellos. Se encontró leyendo la consulta
+    para escribir la suite y se reprodujo contra `desarrollo-local` antes de
+    tocar nada. Ahora la marca es del equipo que la puso: la lista, el resumen y
+    el acumulado leen solo las de ese equipo, y el `ON CONFLICT` del `PUT` no
+    sobrescribe la del otro (ese renglón sale en `ignoradas`). README, "La marca
+    es del equipo que la puso", con el caso que se dejó así a propósito.
+  - **Verificado.** Contra `desarrollo-local`, la suite con 97 ok y 0 fallas; con
+    el código de antes, 8 fallas (2 del acumulado, 6 del traspaso) y todo lo demás
+    en verde. `plays.e2e.mjs`, que arma su panel con la misma consulta de la lista,
+    76 ok y 0 fallas. En solo lectura, el SQL de HEAD contra el nuevo sobre los
+    datos copiados de producción: 221 listas de partido y 76 acumulados idénticos;
+    solo cambian los de las ligas que crearon las suites de ese día. Unitarias
+    930 (476 + 454), una nueva: que la condición del equipo no se le caiga a la
+    consulta de la lista.
+
 - **Guardar la ficha de un equipo es todo o nada (2026-12-06, PD-15).** El
   primero del tercer bloque de la revisión de los pendientes de código, el de los
   grandes que van uno por uno. Cierra PD-15.
