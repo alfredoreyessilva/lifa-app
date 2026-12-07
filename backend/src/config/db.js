@@ -1,4 +1,5 @@
 import pg from 'pg';
+import { prepararSobre, enTransaccion } from './consultas.js';
 import { HOY_MX } from '../utils/sqlDates.js';
 import { decidirCandadoProduccion, hoyEnMexico } from '../utils/prodGuard.js';
 import { TODOS_LOS_ROLES } from '../utils/orgRoles.js';
@@ -142,42 +143,23 @@ function getPool() {
   return pool;
 }
 
-function toPgPlaceholders(sql) {
-  let i = 0;
-  return sql.replace(/\?/g, () => `$${++i}`);
-}
-
-function prepare(sql) {
-  const pgSql = toPgPlaceholders(sql);
-  return {
-    async get(...params) {
-      const { rows } = await getPool().query(pgSql, params);
-      return rows[0] || undefined;
-    },
-    async all(...params) {
-      const { rows } = await getPool().query(pgSql, params);
-      return rows;
-    },
-    async run(...params) {
-      let finalSql = pgSql;
-      const isInsert = /^\s*INSERT/i.test(pgSql);
-      if (isInsert && !/RETURNING/i.test(pgSql)) {
-        finalSql = `${pgSql} RETURNING id`;
-      }
-      const result = await getPool().query(finalSql, params);
-      return {
-        lastInsertRowid: result.rows[0]?.id,
-        changes: result.rowCount,
-      };
-    },
-  };
-}
+// La traducción de `?` a `$n` y el envoltorio .get()/.all()/.run() viven en
+// consultas.js, que no abre conexiones; aquí solo se les da el pool.
+const prepare = prepararSobre((texto, params) => getPool().query(texto, params));
 
 async function exec(sql) {
   await getPool().query(sql);
 }
 
-const db = { prepare, exec };
+// `await db.transaction(async (tx) => { await tx.prepare('…').run(…); … })`:
+// todo lo que vaya por `tx.prepare` se guarda junto o no se guarda nada. Las
+// reglas de uso están en consultas.js, junto a enTransaccion().
+async function transaction(trabajo) {
+  const client = await getPool().connect();
+  return enTransaccion(client, trabajo);
+}
+
+const db = { prepare, exec, transaction };
 
 const schemaSql = `
 CREATE TABLE IF NOT EXISTS users (

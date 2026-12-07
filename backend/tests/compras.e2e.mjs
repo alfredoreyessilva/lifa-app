@@ -28,6 +28,11 @@ import { mercadoPagoDeMentira } from './fakes/mercadoPago.mjs';
 
 const API = 'http://localhost:4100/api';
 const stamp = Date.now();
+// La fecha de los partidos que se votan: siempre por venir, una semana después
+// de hoy, que cabe en los 30 días de la lista donde una tienda pone un premio.
+// Hasta el 2026-12-06 era una fecha fija ('2026-12-05T18:00'), y ese día la
+// suite dejó de poder votar: "Ya no se puede votar, el partido ya empezó".
+const EN_UNA_SEMANA = `${new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10)}T18:00`;
 let pass = 0, fail = 0;
 const ok = (c, l, e = '') => { if (c) { console.log(`  OK    ${l}`); pass++; } else { console.log(`  FALLA ${l} ${e}`); fail++; } };
 
@@ -135,7 +140,7 @@ await call(`/admin/leagues/${LEAGUE}/publish`, { method: 'PUT', token: PLAT });
 const crear = async (categoria, local, visita, branch_id = BRANCH) => {
   const r = await call(`/manage/categories/${categoria}/matches`, {
     method: 'POST', token: LIGA,
-    body: { home_team: `${local} ${stamp}`, away_team: `${visita} ${stamp}`, match_date_local: '2026-12-05T18:00', week_label: '1', branch_id },
+    body: { home_team: `${local} ${stamp}`, away_team: `${visita} ${stamp}`, match_date_local: EN_UNA_SEMANA, week_label: '1', branch_id },
   });
   return r.data.match?.id ?? r.data.id;
 };

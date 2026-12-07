@@ -172,8 +172,8 @@ es la regla 2 sin que nadie lo decidiera.
 - **Español** en comentarios, mensajes de error y textos de UI. **Inglés** en
   identificadores, columnas y rutas de la API.
 - **ESM en todo** (`"type": "module"`), Node >= 22.5.
-- **SQL**: `db.prepare('... WHERE id = ?')` con `?` — se traducen a `$n` solos.
-  `.get()` una fila · `.all()` varias · `.run()` escribe.
+- **SQL**: `db.prepare('... WHERE id = ?')` con `?` — se traducen a `$n` solos
+  (igual en `tx.prepare`). `.get()` una fila · `.all()` varias · `.run()` escribe.
   - **Ningún otro signo de interrogación dentro de esa cadena**, ni siquiera en
     un comentario `--`: la traducción cambia **cada** `?` por `$n` sin mirar
     dónde está, así que una pregunta en español entre signos se vuelve un
@@ -189,7 +189,10 @@ es la regla 2 sin que nadie lo decidiera.
 - **Una transacción real no se reparte en varias llamadas**: `db.prepare` toma
   una conexión del pool por consulta y del otro lado hay un pooler en modo
   transacción. Si algo tiene que ser atómico, va en **una sola sentencia** con
-  CTEs (ver `POST /organizations/:id/transfer-owner`).
+  CTEs (ver `POST /organizations/:id/transfer-owner`) o, si no cabe en una, en
+  `db.transaction(async (tx) => …)` con **todas** sus consultas por
+  `tx.prepare` y nada que no sea la base adentro (reglas en
+  `config/consultas.js`; primer uso, `PUT /manage/teams/:id`).
 - **No hay ESLint ni Prettier.** Sigue el estilo del archivo que estés tocando.
 - **Dependencia nueva solo si de verdad hace falta.** El proyecto usa el runner
   de Node en vez de Jest y dibuja sus gráficas en SVG a mano; `xlsx` se instala

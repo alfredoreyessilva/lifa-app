@@ -15,6 +15,42 @@ entradas traen el post-mortem del bug que las provocó.
 
 ### Cambios
 
+- **Guardar la ficha de un equipo es todo o nada (2026-12-06, PD-15).** El
+  primero del tercer bloque de la revisión de los pendientes de código, el de los
+  grandes que van uno por uno. Cierra PD-15.
+  - **El bug.** `PUT /manage/teams/:id` son hasta tres escrituras —el equipo, su
+    color y su organización— y el color se revisaba después de la primera: un
+    "verde" tecleado junto al selector contestaba 400 con el nombre, la ciudad y
+    los links ya guardados. Ahora el color se revisa antes de escribir, y las tres
+    escrituras van en una transacción.
+  - **`db.transaction(async (tx) => …)`, nueva.** Saca un cliente del pool y manda
+    todo por él de `BEGIN` a `COMMIT`; si el callback lanza o una consulta falla,
+    `ROLLBACK` y el error sigue su camino; si el `ROLLBACK` también falla, la
+    conexión se descarta en vez de volver al pool; y una consulta que llega
+    después del `COMMIT` falla con su propio error. La traducción de `?` y el
+    envoltorio `.get()`/`.all()`/`.run()` salieron de `db.js` a
+    `config/consultas.js`, que no importa `pg`, para probarlos sin Postgres. La
+    prueba de los `?` (`sqlPlaceholders.test.mjs`) revisa también las consultas
+    de `tx.prepare`. README, "La ficha de un equipo" → "Guardar es todo o nada";
+    CLAUDE.md ya nombra la transacción junto a la sentencia única con CTEs.
+  - **Verificado.** Contra el pooler de `desarrollo-local`, sin escribir ninguna
+    fila, 10 comprobaciones: fuera de la transacción dos consultas son dos
+    transacciones; dentro, el mismo número de transacción y la misma tabla
+    temporal; `txid_status` la da por `committed` al terminar y por `aborted` si
+    el callback lanza o una consulta falla (una división entre cero); y las
+    conexiones del pool contestan después, ninguna apartada. Con un backend de
+    pruebas en el 4100: `enlace-de-equipos.e2e.mjs` 65 ok con la sección 12
+    nueva, que con el código de antes marca 1 falla —el nombre y la ciudad
+    guardados con el 400—; `predicciones.e2e.mjs` 95, `premios.e2e.mjs` 101,
+    `compras.e2e.mjs` 135 e `invites-roles.e2e.mjs` 415; 0 fallas. Unitarias:
+    929 (475 backend y 454 frontend), 9 nuevas.
+  - **De paso: tres suites tenían una fecha que caducó.** `predicciones`, `premios`
+    y `compras` creaban los partidos que se votan el `'2026-12-05T18:00'` fijo, y
+    desde el 2026-12-06 no dejaban votar ("Ya no se puede votar, el partido ya
+    empezó"). Ahora es una semana después del día en que se corren, que cabe en
+    los 30 días de la lista donde una tienda pone un premio. `predicciones` traía
+    además un `'2026-12-19'` que se habría caído en dos semanas.
+
 - **Los tres pendientes de código que tocaban la cobranza (2026-12-06).** El
   segundo bloque de la revisión de los pendientes de tipo "código": los que piden
   las dos suites de cobranza antes y después. Cierra PD-47, PD-33 y PD-27.

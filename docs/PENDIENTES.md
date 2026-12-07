@@ -42,7 +42,6 @@ del README y ninguna tenía prioridad; así fue como un pendiente cerrado el
 | PD-11 | P1 | `main` sin protección y el CI no frena el despliegue | configuración |
 | PD-12 | P1 | Nadie avisa si el servicio deja de responder | configuración |
 | PD-02 | P2 | El push de partido está en pausa: casi nunca salía a tiempo, y nadie lo recibía | operación |
-| PD-15 | P2 | `PUT /manage/teams/:id` no es atómico | código |
 | PD-16 | P2 | El pie del estado de cuenta público es ilegible | decisión |
 | PD-17 | P2 | Prorrateo de quien entra a media quincena | decisión |
 | PD-18 | P2 | No hay auditoría del padrón | código |
@@ -301,38 +300,6 @@ Admin):
    bandeja corrigió el 2026-09-27 con `gradable_at` (README, "Cuándo terminó un
    partido"); el push se quedó con la regla vieja. Leer de `match_events`, como
    dice el punto 4, lo arregla de paso.
-
-### PD-15 · `PUT /manage/teams/:id` no es atómico
-
-Son hasta tres escrituras sueltas: `UPDATE teams`, el `brand_color` en una
-sentencia aparte (solo si viene en el cuerpo) y `UPDATE organizations` (solo si
-cambian país o descripción). Cualquier error después de la primera deja el
-equipo **guardado** y a la persona viendo un error. Es exactamente lo que
-confundió en el bug del país vacío (ver el CHANGELOG). Hoy el único error
-conocido entre la primera y las otras es un `brand_color` mal formado: el campo
-de texto junto al selector de color acepta lo que se teclee y la ventana no lo
-revisa, así que "verde" contesta 400 ("El color del club debe ser un
-hexadecimal…") con el resto ya guardado (leído en el código el 2026-12-03, sin
-correrlo).
-Guardar otra vez con el color corregido deja todo bien y no se pierde nada; lo
-que queda vivo es el **modo de falla**. Hasta el 2026-12-03 había una cuarta,
-`syncTeamLinksToMatches()`, una consulta por partido; se fue cuando los links
-del equipo dejaron de copiarse a sus partidos (README, "Cómo verlo: los links de
-la liga y los de cada equipo").
-
-Los dos caminos:
-
-1. **Una sola sentencia con CTEs**, el patrón de
-   `POST /organizations/:id/transfer-owner`.
-2. **Exponer una transacción de verdad**, `db.transaction(async (tx) => …)`.
-   `initSchema()` ya saca **un** cliente del pool y hace
-   `BEGIN`/`SAVEPOINT`/`COMMIT` sobre él a través del pooler de Neon, y
-   funciona. Un pooler en modo transacción **sí** soporta transacciones mientras
-   vivan en **una sola conexión**; lo que no soporta es repartirlas entre
-   varias, que es lo que hace `db.prepare`.
-
-La 2 es la preferida: sirve para cualquier otra ruta con el mismo problema. Va
-como cambio aparte, porque toca `db.js`, del que depende todo.
 
 ### PD-16 · El pie del estado de cuenta público es ilegible
 

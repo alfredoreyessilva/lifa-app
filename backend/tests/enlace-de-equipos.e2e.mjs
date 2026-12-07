@@ -346,6 +346,41 @@ ok(json(filas[0]?.stream_links) === json([VIDEO_2]) && json(filas[0]?.ticket_lin
 avisosDeLink = (excelTorneo.data.warningRows || []).filter((w) => /no es una dirección web válida/.test(w.reason));
 ok(json(filas[1]?.stream_links) === '[]' && avisosDeLink.length === 1, 'y deja vacío el javascript:, con su aviso', json([filas[1], excelTorneo.data.warningRows]));
 
+// PD-15: la ficha son hasta tres escrituras (el equipo, su color y su
+// organización) y van en una transacción de verdad, db.transaction. Hasta el
+// 2026-12-06 el color se revisaba después de guardar lo demás: "verde"
+// contestaba 400 con el nombre ya cambiado.
+console.log('\n=== 12. Guardar la ficha de un equipo es todo o nada (PD-15) ===');
+const ficha = async (id) => (await pool.query(
+  `SELECT t.name, t.city, t.brand_color, o.country_id, o.description
+     FROM teams t LEFT JOIN organizations o ON o.id = t.organization_id WHERE t.id = $1`, [id],
+)).rows[0];
+const PAISES = (await pool.query('SELECT id FROM countries ORDER BY id LIMIT 2')).rows.map((r) => r.id);
+const antes = await ficha(A.id);
+ok(!!antes && antes.description == null, 'Águilas tiene organización y todavía sin descripción', json(antes));
+
+const conVerde = await call(`/manage/teams/${A.id}`, { method: 'PUT', token: LIGA,
+  body: { name: N('Aguilas Reales'), city: 'Puebla', description: `Fundado en ${stamp}`, brand_color: 'verde' } });
+ok(conVerde.status === 400 && /hexadecimal/.test(conVerde.data.error || ''), 'un color mal escrito contesta 400', `=${conVerde.status} ${json(conVerde.data)}`);
+ok(json(await ficha(A.id)) === json(antes), 'y no guarda nada: ni el nombre, ni la ciudad, ni la descripción', json(await ficha(A.id)));
+
+const completa = await call(`/manage/teams/${A.id}`, { method: 'PUT', token: LIGA,
+  body: { name: N('Aguilas Reales'), city: 'Puebla', description: `Fundado en ${stamp}`, country_id: PAISES.at(-1), brand_color: ' #1b5e20 ' } });
+let ahora = await ficha(A.id);
+ok(completa.status === 200 && ahora.name.toUpperCase() === N('Aguilas Reales').toUpperCase() && ahora.city === 'Puebla'
+  && ahora.brand_color === '#1b5e20' && ahora.description === `Fundado en ${stamp}` && ahora.country_id === PAISES.at(-1),
+  'con el color bien, guarda las tres cosas: el equipo, su color y su organización', `=${completa.status} ${json(ahora)}`);
+ok(completa.data.brand_color === '#1b5e20' && completa.data.description === `Fundado en ${stamp}`,
+  'y la respuesta ya trae la ficha guardada', json({ color: completa.data.brand_color, descripcion: completa.data.description }));
+
+await call(`/manage/teams/${A.id}`, { method: 'PUT', token: LIGA, body: { city: 'Tlaxcala' } });
+ahora = await ficha(A.id);
+ok(ahora.city === 'Tlaxcala' && ahora.brand_color === '#1b5e20', 'un PUT que no menciona el color no lo borra', json(ahora));
+
+const quitar = await call(`/manage/teams/${A.id}`, { method: 'PUT', token: LIGA, body: { brand_color: null } });
+ahora = await ficha(A.id);
+ok(quitar.status === 200 && ahora.brand_color === null && ahora.city === 'Tlaxcala', '"Quitar" el color lo deja vacío y no toca lo demás', json(ahora));
+
 await pool.end();
 console.log(`\n${pass} OK, ${fail} FALLAS`);
 process.exit(fail ? 1 : 0);

@@ -31,23 +31,29 @@ function archivosJs(dir) {
   });
 }
 
-// Saca el contenido de cada plantilla `...` que le sigue a un db.prepare(.
+// Saca el contenido de cada plantilla `...` que le sigue a un db.prepare( o a
+// un tx.prepare( (la transacción de db.transaction, PD-15: traduce igual).
 // No es un parser de JS y no pretende serlo: busca la apertura literal
-// "db.prepare(`" y corta en el siguiente acento grave, que es como está
-// escrito cada una de las consultas de este proyecto.
+// "db.prepare(`" o "tx.prepare(`" y corta en el siguiente acento grave, que es
+// como está escrita cada una de las consultas de este proyecto.
 function plantillasDePrepare(texto) {
   const out = [];
-  const ABRE = 'db.prepare(`';
-  let i = texto.indexOf(ABRE);
-  while (i !== -1) {
-    const desde = i + ABRE.length;
+  const ABRE = /\b(?:db|tx)\.prepare\(`/g;
+  let m;
+  while ((m = ABRE.exec(texto)) !== null) {
+    const desde = m.index + m[0].length;
     const hasta = texto.indexOf('`', desde);
     if (hasta === -1) break;
     out.push({ sql: texto.slice(desde, hasta), linea: texto.slice(0, desde).split('\n').length });
-    i = texto.indexOf(ABRE, hasta);
+    ABRE.lastIndex = hasta + 1;
   }
   return out;
 }
+
+test('el buscador de consultas también encuentra las de una transacción', () => {
+  const muestra = 'await db.prepare(`SELECT 1`).get();\nawait tx.prepare(`\n  -- sin pregunta\n  UPDATE t SET a = ?`).run(1);';
+  assert.deepEqual(plantillasDePrepare(muestra).map((p) => p.sql.trim().split('\n').pop().trim()), ['SELECT 1', 'UPDATE t SET a = ?']);
+});
 
 // Las líneas de comentario SQL ("--") dentro de una consulta. Lo que va en
 // ellas no lo lee Postgres, pero `toPgPlaceholders()` sí.
@@ -76,4 +82,7 @@ test('ningún comentario SQL dentro de db.prepare() lleva signos de interrogaci�
 test('toPgPlaceholders numera de corrido y no se salta ninguno', async () => {
   const { default: db } = await import('../../src/config/db.js');
   assert.equal(typeof db.prepare, 'function', 'db expone prepare');
+  assert.equal(typeof db.transaction, 'function', 'y transaction');
+  const { toPgPlaceholders } = await import('../../src/config/consultas.js');
+  assert.equal(toPgPlaceholders('a = ? AND b IN (?, ?) OR c = ?'), 'a = $1 AND b IN ($2, $3) OR c = $4');
 });

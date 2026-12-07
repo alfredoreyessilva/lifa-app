@@ -23,6 +23,11 @@ import pg from 'pg';
 
 const API = 'http://localhost:4100/api';
 const stamp = Date.now();
+// La fecha de los partidos que se votan: siempre por venir, una semana después
+// de hoy, que cabe en los 30 días de la lista donde una tienda pone un premio.
+// Hasta el 2026-12-06 era una fecha fija ('2026-12-05T18:00'), y ese día la
+// suite dejó de poder votar: "Ya no se puede votar, el partido ya empezó".
+const EN_UNA_SEMANA = `${new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10)}T18:00`;
 let pass = 0, fail = 0;
 const ok = (c, l, e = '') => { if (c) { console.log(`  OK    ${l}`); pass++; } else { console.log(`  FALLA ${l} ${e}`); fail++; } };
 
@@ -80,7 +85,7 @@ ok(!!LEAGUE && !!CAT && !!BRANCH, 'liga, categoría (sin auto-status) y rama', J
 const crear = async (local, visita, week_label) => {
   const r = await call(`/manage/categories/${CAT}/matches`, {
     method: 'POST', token: LIGA,
-    body: { home_team: `${local} ${stamp}`, away_team: `${visita} ${stamp}`, match_date_local: '2026-12-05T18:00', week_label, branch_id: BRANCH },
+    body: { home_team: `${local} ${stamp}`, away_team: `${visita} ${stamp}`, match_date_local: EN_UNA_SEMANA, week_label, branch_id: BRANCH },
   });
   return r.data.match?.id ?? r.data.id;
 };
@@ -303,7 +308,7 @@ console.log('\n=== 9. Partidos nuevos para predecir ===');
 // partidos nuevos de las secciones 7 y 8 (el de la jornada 1 sin fecha).
 const br2 = await call(`/manage/categories/${CAT}/branches`, { method: 'POST', token: LIGA, body: { name: 'Femenil' } });
 const BRANCH2 = br2.data.branch?.id ?? br2.data.id;
-const crearEn2 = async (local, visita, week_label, match_date_local = '2026-12-19T18:00') => {
+const crearEn2 = async (local, visita, week_label, match_date_local = EN_UNA_SEMANA) => {
   const r = await call(`/manage/categories/${CAT}/matches`, {
     method: 'POST', token: LIGA,
     body: { home_team: `${local} ${stamp}`, away_team: `${visita} ${stamp}`, match_date_local, week_label, branch_id: BRANCH2 },
@@ -370,7 +375,7 @@ const brP = await call(`/manage/categories/${CATP}/branches`, { method: 'POST', 
 const BRP = brP.data.branch?.id ?? brP.data.id;
 const mP = await call(`/manage/categories/${CATP}/matches`, {
   method: 'POST', token: LIGA,
-  body: { home_team: `Rayos ${stamp}`, away_team: `Truenos ${stamp}`, match_date_local: '2026-12-19T18:00', week_label: '1', branch_id: BRP },
+  body: { home_team: `Rayos ${stamp}`, away_team: `Truenos ${stamp}`, match_date_local: EN_UNA_SEMANA, week_label: '1', branch_id: BRP },
 });
 const MP = mP.data.match?.id ?? mP.data.id;
 const borradorP = await call(`/manage/matches/${MP}`, { method: 'PUT', token: LIGA, body: { is_draft: true } });

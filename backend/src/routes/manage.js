@@ -1764,65 +1764,76 @@ router.put('/teams/:id', authRequired, teamOwnerRequired, asyncHandler(async (re
     if (!country) return res.status(400).json({ error: 'El país seleccionado no es válido' });
   }
 
-  await db.prepare(`
-    UPDATE teams SET
-      name              = COALESCE(?, name),
-      logo_url          = COALESCE(?, logo_url),
-      away_logo_url     = COALESCE(?, away_logo_url),
-      cover_url         = COALESCE(?, cover_url),
-      city              = COALESCE(?, city),
-      institution       = COALESCE(?, institution),
-      maps_url          = COALESCE(?, maps_url),
-      contact_email     = COALESCE(?, contact_email),
-      contact_phone     = COALESCE(?, contact_phone),
-      facebook_url      = COALESCE(?, facebook_url),
-      instagram_url     = COALESCE(?, instagram_url),
-      twitter_url       = COALESCE(?, twitter_url),
-      website_url       = COALESCE(?, website_url),
-      sort_order        = COALESCE(?, sort_order),
-      home_stream_links = COALESCE(?, home_stream_links),
-      away_stream_links = COALESCE(?, away_stream_links),
-      home_ticket_links = COALESCE(?, home_ticket_links),
-      away_ticket_links = COALESCE(?, away_ticket_links),
-      show_on_platform  = COALESCE(?, show_on_platform)
-    WHERE id = ?
-  `).run(
-    toNull(name),          toNull(logo_url),      toNull(away_logo_url), toNull(cover_url),
-    toNull(city),          toNull(institution),   toNull(maps_url),
-    toNull(contact_email), toNull(contact_phone),
-    toNull(facebook_url),  toNull(instagram_url), toNull(twitter_url),
-    toNull(website_url),   toNull(sort_order),
-    toLinksJson(home_stream_links), toLinksJson(away_stream_links),
-    toLinksJson(home_ticket_links), toLinksJson(away_ticket_links),
-    toNull(show_on_platform),
-    t.id,
-  );
-
-  // brand_color va aparte del UPDATE de arriba porque ese usa COALESCE(?, col)
-  // en todas sus columnas — con ese patrón un campo nunca se puede vaciar, y
-  // aquí sí hace falta: el botón "Quitar" del selector de color manda null
-  // para que el panel regrese al amarillo de CFBAMX. Solo se toca si la clave
-  // viene en el cuerpo, así que un PUT que no la mencione no borra el color.
-  if (Object.prototype.hasOwnProperty.call(req.body, 'brand_color')) {
-    const color = isNonEmptyString(brand_color) ? brand_color.trim() : null;
-    if (color && !/^#[0-9a-fA-F]{6}$/.test(color)) {
-      return res.status(400).json({ error: 'El color del club debe ser un hexadecimal tipo #1B5E20' });
-    }
-    await db.prepare('UPDATE teams SET brand_color = ? WHERE id = ?').run(color, t.id);
+  // brand_color se revisa aquí, con lo demás y antes de escribir nada. Hasta el
+  // 2026-12-06 se revisaba después del UPDATE de arriba: un color mal escrito
+  // ("verde", en el campo de texto junto al selector) contestaba 400 con el
+  // nombre y los links ya guardados, y quien lo veía creía que no se había
+  // guardado nada (PD-15).
+  const traeColor = Object.prototype.hasOwnProperty.call(req.body, 'brand_color');
+  const color = traeColor && isNonEmptyString(brand_color) ? brand_color.trim() : null;
+  if (color && !/^#[0-9a-fA-F]{6}$/.test(color)) {
+    return res.status(400).json({ error: 'El color del club debe ser un hexadecimal tipo #1B5E20' });
   }
 
-  // country_id/description viven en la organización del equipo (la capa de
-  // identidad común), no en "teams" — solo se tocan si el equipo ya tiene
-  // una (todo equipo nuevo desde ahora la tiene; uno viejo la recibe en el
-  // próximo arranque del servidor, ver backfill en db.js).
-  if (t.organization_id && (country_id !== undefined || description !== undefined)) {
-    await db.prepare(`
-      UPDATE organizations SET
-        country_id  = COALESCE(?, country_id),
-        description = COALESCE(?, description)
+  // Son hasta tres escrituras y se guardan juntas o ninguna (PD-15): si una
+  // falla, las anteriores se deshacen y la ficha queda como estaba.
+  await db.transaction(async (tx) => {
+    await tx.prepare(`
+      UPDATE teams SET
+        name              = COALESCE(?, name),
+        logo_url          = COALESCE(?, logo_url),
+        away_logo_url     = COALESCE(?, away_logo_url),
+        cover_url         = COALESCE(?, cover_url),
+        city              = COALESCE(?, city),
+        institution       = COALESCE(?, institution),
+        maps_url          = COALESCE(?, maps_url),
+        contact_email     = COALESCE(?, contact_email),
+        contact_phone     = COALESCE(?, contact_phone),
+        facebook_url      = COALESCE(?, facebook_url),
+        instagram_url     = COALESCE(?, instagram_url),
+        twitter_url       = COALESCE(?, twitter_url),
+        website_url       = COALESCE(?, website_url),
+        sort_order        = COALESCE(?, sort_order),
+        home_stream_links = COALESCE(?, home_stream_links),
+        away_stream_links = COALESCE(?, away_stream_links),
+        home_ticket_links = COALESCE(?, home_ticket_links),
+        away_ticket_links = COALESCE(?, away_ticket_links),
+        show_on_platform  = COALESCE(?, show_on_platform)
       WHERE id = ?
-    `).run(toId(country_id), toNull(description), t.organization_id);
-  }
+    `).run(
+      toNull(name),          toNull(logo_url),      toNull(away_logo_url), toNull(cover_url),
+      toNull(city),          toNull(institution),   toNull(maps_url),
+      toNull(contact_email), toNull(contact_phone),
+      toNull(facebook_url),  toNull(instagram_url), toNull(twitter_url),
+      toNull(website_url),   toNull(sort_order),
+      toLinksJson(home_stream_links), toLinksJson(away_stream_links),
+      toLinksJson(home_ticket_links), toLinksJson(away_ticket_links),
+      toNull(show_on_platform),
+      t.id,
+    );
+
+    // brand_color va aparte del UPDATE de arriba porque ese usa COALESCE(?, col)
+    // en todas sus columnas — con ese patrón un campo nunca se puede vaciar, y
+    // aquí sí hace falta: el botón "Quitar" del selector de color manda null
+    // para que el panel regrese al amarillo de CFBAMX. Solo se toca si la clave
+    // viene en el cuerpo, así que un PUT que no la mencione no borra el color.
+    if (traeColor) {
+      await tx.prepare('UPDATE teams SET brand_color = ? WHERE id = ?').run(color, t.id);
+    }
+
+    // country_id/description viven en la organización del equipo (la capa de
+    // identidad común), no en "teams" — solo se tocan si el equipo ya tiene
+    // una (todo equipo nuevo desde ahora la tiene; uno viejo la recibe en el
+    // próximo arranque del servidor, ver backfill en db.js).
+    if (t.organization_id && (country_id !== undefined || description !== undefined)) {
+      await tx.prepare(`
+        UPDATE organizations SET
+          country_id  = COALESCE(?, country_id),
+          description = COALESCE(?, description)
+        WHERE id = ?
+      `).run(toId(country_id), toNull(description), t.organization_id);
+    }
+  });
 
   // Guardar la ficha ya no escribe en ningún partido. Hasta el 2026-12-03,
   // syncTeamLinksToMatches() copiaba aquí los links del equipo a sus partidos

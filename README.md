@@ -820,6 +820,8 @@ lifa-app/
   backend/
     src/
       config/db.js          Conexión a Postgres + creación/migración del esquema al arrancar
+      config/consultas.js   db.prepare y db.transaction por dentro: la traducción de `?` a `$n`
+                              y la transacción de verdad (ver "La ficha de un equipo")
       middleware/
         auth.js              JWT: firmar y verificar tokens (authRequired), y rechazar el
                               que se firmó antes de un cambio de contraseña
@@ -6738,6 +6740,49 @@ Los links predeterminados —transmisión y boletos, en casa y de visita— sale
 en la página de cada partido del equipo, junto a los que ponga la liga, y se leen
 de aquí cada vez: cambiarlos los cambia en todos sus partidos y no toca los de la
 liga (ver "Cómo verlo: los links de la liga y los de cada equipo").
+
+### Guardar es todo o nada (2026-12-06, PD-15)
+
+"Guardar cambios" (`PUT /manage/teams/:id`) son hasta tres escrituras: la fila del
+equipo, su color —aparte, porque es el único campo que se puede vaciar— y su
+organización (país y descripción). Hasta el 2026-12-06 iban sueltas, y el color se
+revisaba **después** de guardar lo demás: un color tecleado como "verde" en el campo
+junto al selector contestaba 400 con el nombre, la ciudad y los links ya guardados,
+y quien veía el error creía que no se había guardado nada. Es el mismo modo de falla
+que confundió en el bug del país vacío (ver el CHANGELOG). Ahora:
+
+- **Lo que se valida, se valida antes de escribir.** El color se revisa con todo lo
+  demás, antes de la primera escritura. Eso arregla el caso conocido.
+- **Las tres escrituras van en una transacción de verdad**, `db.transaction`: si
+  cualquiera falla, las otras se deshacen. Eso cubre las que todavía no se conocen.
+
+`db.transaction(async (tx) => …)` nació aquí y sirve para cualquier ruta. Hasta
+entonces lo atómico tenía que ser una sola sentencia con CTEs, porque `db.prepare`
+toma del pool la conexión que esté libre y dos escrituras seguidas pueden ir por
+conexiones distintas: un `BEGIN` mandado por una no protege a la otra. La
+transacción saca **un** cliente del pool y manda todo por él, de `BEGIN` a
+`COMMIT`, y el pooler de Neon (PgBouncer en modo transacción) le deja la misma
+conexión del servidor mientras dura; es lo que `initSchema()` hace en cada arranque
+desde septiembre (ver "El candado de migración: de sesión a transacción"). Se
+comprobó a través del pooler de `desarrollo-local`, sin escribir ninguna fila:
+dentro de la transacción todas las consultas tienen el mismo número de transacción
+y ven la misma tabla temporal, Postgres la da por guardada al terminar y por
+deshecha si el callback lanza o si una consulta falla, y el pool sigue sano después.
+
+Tres reglas para usarla, también escritas junto al código (`config/consultas.js`):
+
+- **Adentro, solo `tx.prepare`.** Un `db.prepare` dentro del callback va por otra
+  conexión: no se deshace con la transacción, y si toca una fila que ella ya
+  bloqueó, se queda esperando a una transacción que lo espera a él.
+- **Adentro, solo la base**: ni un fetch ni subir una imagen. La conexión queda
+  apartada del pool mientras dura, y son 10.
+- **Una consulta que llega después del `COMMIT`** (un `await` olvidado) falla con
+  su propio error en vez de colarse en esa conexión, que para entonces ya puede
+  estar atendiendo a otra petición.
+
+Una sola sentencia con CTEs sigue siendo lo indicado cuando cabe: es un viaje en
+vez de varios y no aparta ninguna conexión. La transacción es para cuando no cabe,
+como aquí, donde dos de las tres escrituras dependen de qué trae la petición.
 
 ### Ciudad, institución y mapa, en vez de "Ubicación" (2026-10-30)
 
