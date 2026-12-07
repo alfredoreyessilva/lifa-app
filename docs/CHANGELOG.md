@@ -64,6 +64,13 @@ entradas traen el post-mortem del bug que las provocó.
   - **Censo de solo lectura de producción**, autorizado por Alfredo para esto:
     0 filas de padrón, 0 movimientos en los dos libros y 0 avisos de cobranza.
     El índice único no choca con nada y ningún aviso viejo cambia de etiqueta.
+  - **En producción desde el 2026-12-06 (`1ea0e8d`).** CI verde; Vercel publica
+    "Cargo cancelado", las etiquetas nuevas de la sección Cron y la llamada a
+    `/members`; Render contestó 401 sin sesión en
+    `GET /player-billing/teams/:id/members` a los 64 s del push (antes, 404).
+    GitHub lee el `cron.yml` nuevo; su primera corrida con la revisión de la
+    cobranza es la siguiente programada. El índice del CURP se crea al arrancar
+    y no se comprobó en la base de producción: no hubo otra consulta.
 
 - **Ocho pendientes que se arreglaban con código, en una tanda (2026-12-06).**
   Alfredo pidió revisar los pendientes de tipo "código": los 17 seguían abiertos,
