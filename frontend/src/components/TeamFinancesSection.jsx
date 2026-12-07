@@ -8,7 +8,7 @@ import PlayerChargeForm from './PlayerChargeForm.jsx';
 import PlayerPaymentForm from './PlayerPaymentForm.jsx';
 import ClubMemberForm from './ClubMemberForm.jsx';
 import MonthlyFlowChart from './MonthlyFlowChart.jsx';
-import { money, moneyShort, fmtDate, timeAgo, balanceClass } from '../utils/money.js';
+import { money, moneyShort, fmtDate, timeAgo, balanceClass, receivableBajaNote } from '../utils/money.js';
 import { numeroDeWhatsApp } from '../utils/leagueDisplay.js';
 
 const CATEGORY_LABELS = {
@@ -144,7 +144,7 @@ export default function TeamFinancesSection({ team, token }) {
     // puede quedar a medias ahí. El miedo era real, pero la solución no era el
     // orden: `keepalive` existe para las peticiones que tienen que sobrevivir a
     // ese cambio. Así se tienen las dos cosas, que es lo que este botón promete.
-    api.markMemberReminded(team.id, member.member_id, token)
+    api.markMemberReminded(team.id, member.id, token)
       .then(refresh)
       .catch(() => { /* que no se pierda el mensaje por un fallo de red */ });
   }
@@ -205,6 +205,7 @@ export default function TeamFinancesSection({ team, token }) {
           <div className={`stat-tile-value ${kpis.receivable > 0 ? 'is-owed' : 'is-zero'}`}>
             {moneyShort(kpis.receivable)}
           </div>
+          {receivableBajaNote(kpis) && <div className="stat-tile-sub">{receivableBajaNote(kpis)}</div>}
         </div>
         <div className="stat-tile">
           <div className="stat-tile-label">Vencido</div>
@@ -327,7 +328,7 @@ export default function TeamFinancesSection({ team, token }) {
               const isBaja = p.status === 'baja';
               const reminded = timeAgo(p.last_reminded_at);
               return (
-                <tr key={p.member_id} className={isBaja ? 'row-muted' : ''}>
+                <tr key={p.id} className={isBaja ? 'row-muted' : ''}>
                   <td>
                     <div className="cell-player">
                       {p.photo_url && <img src={p.photo_url} alt="" />}
@@ -379,8 +380,8 @@ export default function TeamFinancesSection({ team, token }) {
                     <button className="btn btn-ws btn-sm" onClick={() => setModal({ type: 'payment', member: p })}>
                       + Pago
                     </button>
-                    <button className="btn btn-ghost btn-sm" onClick={() => openLedger(p.member_id)}>
-                      {openMemberId === p.member_id ? 'Ocultar' : 'Movimientos'}
+                    <button className="btn btn-ghost btn-sm" onClick={() => openLedger(p.id)}>
+                      {openMemberId === p.id ? 'Ocultar' : 'Movimientos'}
                     </button>
                   </td>
                 </tr>
@@ -454,8 +455,8 @@ export default function TeamFinancesSection({ team, token }) {
             suggestedAmount={Number(modal.member.balance) < 0 ? Math.abs(Number(modal.member.balance)) : null}
             onCancel={() => setModal(null)}
             onSubmit={async (payload) => {
-              await api.recordMemberPayment(team.id, modal.member.member_id, payload, token);
-              await afterWrite(modal.member.member_id);
+              await api.recordMemberPayment(team.id, modal.member.id, payload, token);
+              await afterWrite(modal.member.id);
             }}
           />
         </Modal>
@@ -468,8 +469,8 @@ export default function TeamFinancesSection({ team, token }) {
             statuses={data.account_statuses}
             onCancel={() => setModal(null)}
             onSubmit={async (payload) => {
-              await api.updateTeamMember(team.id, modal.member.member_id, payload, token);
-              await afterWrite(modal.member.member_id);
+              await api.updateTeamMember(team.id, modal.member.id, payload, token);
+              await afterWrite(modal.member.id);
             }}
           />
 
@@ -517,8 +518,8 @@ export default function TeamFinancesSection({ team, token }) {
           danger
           onClose={() => setConfirm(null)}
           onConfirm={async () => {
-            await api.rotateMemberShareToken(team.id, confirm.member.member_id, token);
-            await afterWrite(confirm.member.member_id);
+            await api.rotateMemberShareToken(team.id, confirm.member.id, token);
+            await afterWrite(confirm.member.id);
             setNotice(`Link de ${confirm.member.display_name} regenerado. El anterior ya no funciona — mándale el nuevo.`);
             setTimeout(() => setNotice(''), 6000);
           }}

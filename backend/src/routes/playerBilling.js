@@ -221,6 +221,43 @@ function normalizeChargeItems(body) {
   return { items: [...byMember].map(([member_id, amount]) => ({ member_id, amount })) };
 }
 
+// ─── El padrón del club ─────────────────────────────────────────────────────
+//
+// Las mismas columnas para el overview y para el padrón a secas. Cada miembro
+// sale con su `id`, igual que en POST/PATCH /members y en GET .../entries
+// (`{ member: { id, … } }`). Hasta el 2026-12-06 el overview lo llamaba
+// `member_id`, el nombre de la columna de los MOVIMIENTOS que apuntan a él (M3
+// de PD-27): no rompía nada porque el frontend recargaba el overview después de
+// cada escritura, pero era una trampa para el siguiente que leyera el contrato.
+// `member_id` sigue siendo el nombre correcto donde sí es eso: en un movimiento
+// (`pending_payments`) y en los renglones de "crear cargos".
+//
+// Es lo más sensible de la app —CURP, nacimiento, tutor y el `share_token` de
+// familias que en buena parte son de menores— y solo sale por `teamClubRequired`
+// (regla 7 de CLAUDE.md): ni en público ni a la liga.
+async function padronDelClub(teamId) {
+  return db.prepare(`
+    SELECT a.id, a.display_name,
+           a.photo_url, a.jersey_number, a.position, a.birth_date, a.curp,
+           a.monthly_amount, a.status, a.group_label, a.joined_date, a.note,
+           a.tutor_name, a.tutor_phone, a.tutor_email,
+           a.share_token, a.last_reminded_at
+    FROM club_members a
+    WHERE a.team_id = ?
+    ORDER BY a.group_label NULLS LAST, a.display_name
+  `).all(teamId);
+}
+
+// El padrón a secas, para la pestaña Jugadores: es lo único que usa (M6 de
+// PD-27). Antes pedía el overview completo —saldos, KPIs, 12 movimientos, 12
+// lotes y la vía perezosa de la mensualidad— para pintar una lista de nombres.
+router.get('/teams/:id/members', authRequired, teamClubRequired, asyncHandler(async (req, res) => {
+  res.json({
+    members: await padronDelClub(req.team.id),
+    account_statuses: ACCOUNT_STATUSES,
+  });
+}));
+
 // ─── Panorama del equipo ────────────────────────────────────────────────────
 
 router.get('/teams/:id/overview', authRequired, teamClubRequired, asyncHandler(async (req, res) => {
@@ -248,16 +285,7 @@ router.get('/teams/:id/overview', authRequired, teamClubRequired, asyncHandler(a
   // Sale del padrón del club (club_members), NO del roster de torneo.
   // Un equipo independiente, o uno al que su liga todavía no inscribe en
   // ninguna rama, tiene aquí a toda su gente igual.
-  const members = await db.prepare(`
-    SELECT a.id AS member_id, a.display_name,
-           a.photo_url, a.jersey_number, a.position, a.birth_date, a.curp,
-           a.monthly_amount, a.status, a.group_label, a.joined_date, a.note,
-           a.tutor_name, a.tutor_phone, a.tutor_email,
-           a.share_token, a.last_reminded_at
-    FROM club_members a
-    WHERE a.team_id = ?
-    ORDER BY a.group_label NULLS LAST, a.display_name
-  `).all(teamId);
+  const members = await padronDelClub(teamId);
 
   const agg = await db.prepare(`
     SELECT member_id AS member_id,
@@ -271,7 +299,7 @@ router.get('/teams/:id/overview', authRequired, teamClubRequired, asyncHandler(a
   const byMember = new Map(agg.map((r) => [r.member_id, r]));
 
   const rows = members.map((p) => {
-    const a = byMember.get(p.member_id);
+    const a = byMember.get(p.id);
     const balance = Number(a?.balance || 0);
     const overdueCharges = Number(a?.overdue_charges || 0);
     return {
@@ -286,6 +314,11 @@ router.get('/teams/:id/overview', authRequired, teamClubRequired, asyncHandler(a
   // Los de baja no cuentan para el porcentaje al corriente: ya no son plantel.
   const active = rows.filter((r) => r.status !== 'baja');
   const upToDate = active.filter((r) => r.balance >= 0).length;
+
+  // Pero sí cuentan en "Por cobrar": el que se fue debiendo sigue debiendo.
+  // Se dice cuánto de ese total es de bajas, porque es dinero que quizá nadie
+  // va a perseguir y la pantalla no lo decía (M7 de PD-27).
+  const bajasQueDeben = rows.filter((r) => r.status === 'baja' && r.balance < 0);
 
   const collectedThisMonth = await db.prepare(`
     SELECT COALESCE(SUM(amount), 0) AS total
@@ -373,6 +406,8 @@ router.get('/teams/:id/overview', authRequired, teamClubRequired, asyncHandler(a
     kpis: {
       collected_this_month: Number(collectedThisMonth?.total || 0),
       receivable: rows.reduce((sum, r) => sum + Math.max(-r.balance, 0), 0),
+      receivable_baja: bajasQueDeben.reduce((sum, r) => sum - r.balance, 0),
+      receivable_baja_count: bajasQueDeben.length,
       overdue: rows.reduce((sum, r) => sum + r.overdue_amount, 0),
       up_to_date_count: upToDate,
       active_count: active.length,
@@ -604,6 +639,21 @@ function cleanText(value, max = 120) {
   return value.trim().slice(0, max);
 }
 
+// El CURP no se repite dentro de un padrón: lo validan el alta y la edición, y
+// detrás está el índice único `idx_club_members_team_curp` (config/db.js), que
+// es lo que de verdad lo garantiza — dos altas simultáneas pasaban las dos la
+// validación (M2 de PD-27). Quien choca contra el índice recibe el mismo 409.
+const CURP_REPETIDO = 'Ya tienes a alguien con ese CURP en tu padrón';
+const chocaConElCurp = (err) => err?.code === '23505' && err?.constraint === 'idx_club_members_team_curp';
+
+async function curpOcupado(teamId, curp, salvoMemberId = null) {
+  const dup = await db.prepare(`
+    SELECT id FROM club_members
+    WHERE team_id = ? AND UPPER(curp) = UPPER(?) AND id <> ?
+  `).get(teamId, curp, salvoMemberId ?? 0);
+  return Boolean(dup);
+}
+
 function parseJersey(value) {
   if (value === undefined || value === null || value === '') return null;
   const n = Number(value);
@@ -647,12 +697,8 @@ router.post('/teams/:id/members', authRequired, teamClubRequired, asyncHandler(a
   // opcional: sin él, dos personas homónimas se dan de alta sin problema, que
   // es lo correcto — el club sabe a quién tiene.
   const cleanCurp = cleanText(curp, 18);
-  if (cleanCurp) {
-    const dup = await db.prepare(`
-      SELECT id FROM club_members
-      WHERE team_id = ? AND UPPER(curp) = UPPER(?)
-    `).get(teamId, cleanCurp);
-    if (dup) return res.status(409).json({ error: 'Ya tienes a alguien con ese CURP en tu padrón' });
+  if (cleanCurp && await curpOcupado(teamId, cleanCurp)) {
+    return res.status(409).json({ error: CURP_REPETIDO });
   }
 
   // UNA sola fila, en el padrón del club. Antes eran dos: una en `players` y
@@ -684,7 +730,12 @@ router.post('/teams/:id/members', authRequired, teamClubRequired, asyncHandler(a
     isNonEmptyString(tutor_phone) ? tutor_phone.replace(/[^\d+]/g, '') : null,
     cleanText(tutor_email, 120),
     cleanText(note, 200)
-  );
+  ).catch((err) => {
+    // Otra alta con el mismo CURP ganó la carrera entre la validación y el INSERT.
+    if (chocaConElCurp(err)) return null;
+    throw err;
+  });
+  if (!member) return res.status(409).json({ error: CURP_REPETIDO });
 
   // Una fila, una respuesta. Antes esto devolvía { player, account }: dos
   // mitades de la misma fila, con la forma que tenía cuando la persona vivía
@@ -728,6 +779,13 @@ router.patch('/teams/:id/members/:memberId', authRequired, teamClubRequired, asy
   const jersey = parseJersey(jersey_number);
   if (jersey === undefined) return res.status(400).json({ error: 'El número debe ser un entero entre 0 y 999' });
 
+  // El mismo candado del alta: hasta el 2026-12-06 editar la ficha dejaba poner
+  // el CURP de otra persona del padrón (M2 de PD-27). El suyo propio no cuenta.
+  const cleanCurp = curp !== undefined ? cleanText(curp, 18) : null;
+  if (cleanCurp && await curpOcupado(teamId, cleanCurp, memberId)) {
+    return res.status(409).json({ error: CURP_REPETIDO });
+  }
+
   // Solo se tocan los campos que vinieron en el cuerpo — así el botón de
   // WhatsApp puede mandar únicamente { mark_reminded: true } sin borrar el
   // resto de la cuenta con NULLs.
@@ -746,7 +804,7 @@ router.patch('/teams/:id/members/:memberId', authRequired, teamClubRequired, asy
   if (position !== undefined)      { sets.push('position = ?');      args.push(cleanText(position, 40)); }
   if (jersey_number !== undefined) { sets.push('jersey_number = ?'); args.push(jersey); }
   if (photo_url !== undefined)     { sets.push('photo_url = ?');     args.push(cleanText(photo_url, 500)); }
-  if (curp !== undefined)          { sets.push('curp = ?');          args.push(cleanText(curp, 18)); }
+  if (curp !== undefined)          { sets.push('curp = ?');          args.push(cleanCurp); }
 
   if (monthly_amount !== undefined) {
     sets.push('monthly_amount = ?');
@@ -767,12 +825,18 @@ router.patch('/teams/:id/members/:memberId', authRequired, teamClubRequired, asy
   sets.push('updated_at = NOW()');
   args.push(teamId, memberId);
 
-  const account = await db.prepare(`
-    UPDATE club_members
-    SET ${sets.join(', ')}
-    WHERE team_id = ? AND id = ?
-    RETURNING *
-  `).get(...args);
+  let account;
+  try {
+    account = await db.prepare(`
+      UPDATE club_members
+      SET ${sets.join(', ')}
+      WHERE team_id = ? AND id = ?
+      RETURNING *
+    `).get(...args);
+  } catch (err) {
+    if (chocaConElCurp(err)) return res.status(409).json({ error: CURP_REPETIDO });
+    throw err;
+  }
 
   res.json({ member: account });
 }));
@@ -861,7 +925,10 @@ router.post('/teams/:id/members/import-roster', authRequired, teamClubRequired, 
 
   let imported = 0;
   for (const row of source) {
-    const curp = (row.curp || '').toUpperCase();
+    // El CURP se limpia igual que en el alta (sin espacios, vacío = sin CURP):
+    // el índice único del padrón no distingue "ABC" de " ABC" si nadie lo hace.
+    const cleanCurp = cleanText(row.curp, 18);
+    const curp = (cleanCurp || '').toUpperCase();
     const fullName = `${row.first_name} ${row.last_name}`.toUpperCase();
     if ((curp && byCurp.has(curp)) || byName.has(fullName)) continue;
 
@@ -870,17 +937,24 @@ router.post('/teams/:id/members/import-roster', authRequired, teamClubRequired, 
     // aquí nace un miembro del club que no tiene ninguna relación con aquella
     // fila. Si mañana la liga lo mueve de rama o lo da de baja del roster, el
     // club lo sigue teniendo y cobrándole sin enterarse — y al revés también.
-    await db.prepare(`
-      INSERT INTO club_members
-        (team_id, display_name, birth_date, position, jersey_number, photo_url, curp,
-         share_token, group_label, joined_date)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ${HOY_MX})
-    `).run(
-      teamId,
-      `${row.first_name} ${row.last_name}`.trim(),
-      row.birth_date, row.position, row.jersey_number, row.photo_url, row.curp,
-      crypto.randomUUID(), groupLabel
-    );
+    try {
+      await db.prepare(`
+        INSERT INTO club_members
+          (team_id, display_name, birth_date, position, jersey_number, photo_url, curp,
+           share_token, group_label, joined_date)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ${HOY_MX})
+      `).run(
+        teamId,
+        `${row.first_name} ${row.last_name}`.trim(),
+        row.birth_date, row.position, row.jersey_number, row.photo_url, cleanCurp,
+        crypto.randomUUID(), groupLabel
+      );
+    } catch (err) {
+      // Alguien la dio de alta con ese CURP mientras corría la importación: ya
+      // está en el padrón, que es lo que se buscaba. Cuenta como saltada.
+      if (chocaConElCurp(err)) continue;
+      throw err;
+    }
 
     if (curp) byCurp.add(curp);
     byName.add(fullName);

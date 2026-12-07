@@ -52,11 +52,11 @@ export default function PlayerChargeForm({ members, categories, onSubmit, onCanc
     note: '',
   });
 
-  // amounts: { [member_id]: string }. Vacío o "0" = no se le cobra.
+  // amounts: { [id del miembro]: string }. Vacío o "0" = no se le cobra.
   const [amounts, setAmounts] = useState(() => {
     const initial = {};
     eligible.forEach((p) => {
-      initial[p.member_id] = p.status === 'beca' ? '0' : (p.monthly_amount != null ? String(p.monthly_amount) : '');
+      initial[p.id] = p.status === 'beca' ? '0' : (p.monthly_amount != null ? String(p.monthly_amount) : '');
     });
     return initial;
   });
@@ -82,7 +82,7 @@ export default function PlayerChargeForm({ members, categories, onSubmit, onCanc
     setAmounts((prev) => {
       const next = { ...prev };
       visible.forEach((p) => {
-        next[p.member_id] = p.status === 'beca' ? '0' : (p.monthly_amount != null ? String(p.monthly_amount) : '');
+        next[p.id] = p.status === 'beca' ? '0' : (p.monthly_amount != null ? String(p.monthly_amount) : '');
       });
       return next;
     });
@@ -91,7 +91,7 @@ export default function PlayerChargeForm({ members, categories, onSubmit, onCanc
   function clearVisible() {
     setAmounts((prev) => {
       const next = { ...prev };
-      visible.forEach((p) => { next[p.member_id] = ''; });
+      visible.forEach((p) => { next[p.id] = ''; });
       return next;
     });
   }
@@ -192,7 +192,7 @@ export default function PlayerChargeForm({ members, categories, onSubmit, onCanc
           </thead>
           <tbody>
             {visible.map((p) => (
-              <tr key={p.member_id} className={p.status === 'beca' ? 'row-muted' : ''}>
+              <tr key={p.id} className={p.status === 'beca' ? 'row-muted' : ''}>
                 <td>
                   <div className="cell-player-name">{p.display_name}</div>
                   {p.status === 'beca' && <span className="pill is-muted">Becado</span>}
@@ -201,8 +201,8 @@ export default function PlayerChargeForm({ members, categories, onSubmit, onCanc
                 <td className="col-num">
                   <input
                     type="number" min="0" step="0.01"
-                    value={amounts[p.member_id] ?? ''}
-                    onChange={(e) => setAmounts((prev) => ({ ...prev, [p.member_id]: e.target.value }))}
+                    value={amounts[p.id] ?? ''}
+                    onChange={(e) => setAmounts((prev) => ({ ...prev, [p.id]: e.target.value }))}
                     placeholder="0"
                     style={{ width: 100, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}
                   />

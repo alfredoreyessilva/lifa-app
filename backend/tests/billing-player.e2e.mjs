@@ -36,7 +36,7 @@ const mine = (me.data.teams || []).find((t) => t.id === TEAM);
 ok(!!TEAM && mine && mine.league_id === null, 'equipo creado sin liga');
 
 const overview = () => call(`/player-billing/teams/${TEAM}/overview`, { token: T });
-const balOf = (ov, id) => Number(ov.data.members.find((p) => p.member_id === id).balance);
+const balOf = (ov, id) => Number(ov.data.members.find((p) => p.id === id).balance);
 const rowsOf = async (id) => (await pool.query(
   'SELECT id, kind, status, amount, direction, reverses_entry_id FROM club_ledger_entries WHERE team_id=$1 AND member_id=$2 ORDER BY id', [TEAM, id]
 )).rows;
@@ -49,9 +49,9 @@ const ANA = await add({ display_name: 'Ana Ramirez', group_label: 'Femenil', mon
 let ov = await overview();
 ok(ov.data.members.length === 3, 'el padrón tiene 3');
 ok(ov.data.members.every((p) => p.share_token), 'cada uno con su link');
-ok(ov.data.members.find((p) => p.member_id === CARLOS).display_name === 'Guero',
+ok(ov.data.members.find((p) => p.id === CARLOS).display_name === 'Guero',
   'un nombre de una sola palabra se guarda tal cual (antes last_name era NOT NULL)');
-ok(ov.data.members.find((p) => p.member_id === JUAN).tutor_phone === '5215511111111', 'teléfono normalizado');
+ok(ov.data.members.find((p) => p.id === JUAN).tutor_phone === '5215511111111', 'teléfono normalizado');
 
 console.log('\n=== 3. Cuotas del mes ===');
 const ch = await call(`/player-billing/teams/${TEAM}/charges`, { method: 'POST', token: T, body: {
@@ -78,7 +78,7 @@ ov = await overview();
 ok(balOf(ov, CARLOS) === 0, 'y el saldo sigue cuadrando');
 
 console.log('\n=== 5. Rechazar un pendiente NO infla el saldo ===');
-const tokCarlos = ov.data.members.find((p) => p.member_id === CARLOS).share_token;
+const tokCarlos = ov.data.members.find((p) => p.id === CARLOS).share_token;
 await call(`/player-billing/teams/${TEAM}/charges`, { method: 'POST', token: T, body: {
   category: 'uniforme', concept: 'Uniforme', due_date: '2026-10-15', items: [{ member_id: CARLOS, amount: 1500 }] } });
 await call(`/player-billing/statement/${tokCarlos}/report-payment`, { method: 'POST', body: { amount: 1500, payment_method: 'transferencia' } });
@@ -111,7 +111,7 @@ ov = await overview();
 ok(balOf(ov, CARLOS) === 0, 'saldo en 0 tras confirmar', `=${balOf(ov, CARLOS)}`);
 
 console.log('\n=== 8. Aislamiento ===');
-const tokJuan = ov.data.members.find((p) => p.member_id === JUAN).share_token;
+const tokJuan = ov.data.members.find((p) => p.id === JUAN).share_token;
 const pj = await call(`/player-billing/statement/${tokJuan}`);
 const leak = JSON.stringify(pj.data);
 ok(!leak.includes('Carlos') && !leak.includes('Ana'), 'el link de Juan no filtra a nadie más');
@@ -129,7 +129,7 @@ console.log('=== 9. La situación se guarda desde el alta ===');
 const BECADO = await add({ display_name: 'Becado Real', monthly_amount: 1200, status: 'beca' });
 const DEBAJA = await add({ display_name: 'Ya No Entrena', monthly_amount: 900 });
 ov = await overview();
-const statusBecado = ov.data.members.find((m) => m.member_id === BECADO).status;
+const statusBecado = ov.data.members.find((m) => m.id === BECADO).status;
 ok(statusBecado === 'beca', 'status=beca se guarda en el alta (antes nacía activo)', '=' + statusBecado);
 const malStatus = await call('/player-billing/teams/' + TEAM + '/members', { method: 'POST', token: T,
   body: { display_name: 'Inventado', status: 'jubilado' } });
@@ -168,7 +168,7 @@ await call('/player-billing/teams/' + TEAM + '/charges', { method: 'POST', token
   items: [{ member_id: DEBAJA, amount: 100 }] } });
 await call('/player-billing/teams/' + TEAM + '/members/' + DEBAJA, { method: 'DELETE', token: T });
 ov = await overview();
-ok(ov.data.members.find((m) => m.member_id === DEBAJA).status === 'baja', 'quedó dado de baja, no borrado');
+ok(ov.data.members.find((m) => m.id === DEBAJA).status === 'baja', 'quedó dado de baja, no borrado');
 
 // Juan y Guero arrastran una mensualidad MANUAL de la sección 3 con una fecha
 // escrita a mano, así que no sirven para probar la generación: caen dentro o
@@ -232,6 +232,66 @@ await call('/player-billing/teams/' + TEAM + '/charges', { method: 'POST', token
 const pubJuan = await call('/player-billing/statement/' + tokJuan);
 ok(!JSON.stringify(pubJuan.data).includes('HABLAR-CON-EL-COACH'),
   'la nota interna de un cargo no viaja en el estado de cuenta del papá');
+
+console.log('');
+console.log('=== 12. El CURP no se repite en el padrón (M2 de PD-27) ===');
+const CURP = 'PERJ' + String(stamp).slice(-10);
+const conCurp = await call('/player-billing/teams/' + TEAM + '/members', { method: 'POST', token: T,
+  body: { display_name: 'Con Curp', curp: CURP } });
+ok(conCurp.status === 201, 'alta con CURP', '=' + conCurp.status);
+const CON_CURP = conCurp.data.member?.id;
+const otraVez = await call('/player-billing/teams/' + TEAM + '/members', { method: 'POST', token: T,
+  body: { display_name: 'Otra Persona', curp: CURP.toLowerCase() } });
+ok(otraVez.status === 409, 'el alta con el mismo CURP, en minúsculas, da 409', '=' + otraVez.status);
+const editarAjeno = await call('/player-billing/teams/' + TEAM + '/members/' + JUAN, { method: 'PATCH', token: T,
+  body: { curp: ' ' + CURP + ' ' } });
+ok(editarAjeno.status === 409, 'editar a otro con ese CURP también da 409 (antes pasaba)', '=' + editarAjeno.status);
+const editarPropio = await call('/player-billing/teams/' + TEAM + '/members/' + CON_CURP, { method: 'PATCH', token: T,
+  body: { curp: CURP, note: 'su propio CURP no cuenta' } });
+ok(editarPropio.status === 200, 'guardar la ficha con su propio CURP sí pasa', '=' + editarPropio.status);
+const indice = (await pool.query(
+  "SELECT indexdef FROM pg_indexes WHERE tablename = 'club_members' AND indexname = 'idx_club_members_team_curp'"
+)).rows[0];
+ok(/UNIQUE/.test(indice?.indexdef || ''), 'el índice único existe en la base', indice?.indexdef || 'no existe');
+let choque = null;
+try {
+  await pool.query(
+    "INSERT INTO club_members (team_id, display_name, curp, share_token) VALUES ($1, 'Directo', $2, $3)",
+    [TEAM, CURP.toLowerCase(), 'e2e-' + stamp]
+  );
+} catch (err) { choque = err; }
+ok(choque?.code === '23505', 'la base misma rechaza un CURP repetido, aunque nadie lo valide', choque?.code || 'entró');
+// Cuatro altas a la vez con un CURP nuevo: entra una, las demás 409 (nunca 500).
+const CURP2 = 'CARR' + String(stamp).slice(-10);
+const carrera = await Promise.all([1, 2, 3, 4].map((n) => call('/player-billing/teams/' + TEAM + '/members', {
+  method: 'POST', token: T, body: { display_name: 'Carrera ' + n, curp: CURP2 } })));
+const estados = carrera.map((r) => r.status).sort().join(',');
+ok(estados === '201,409,409,409', 'cuatro altas simultáneas con el mismo CURP: una entra y tres dan 409', estados);
+
+console.log('');
+console.log('=== 13. El padrón a secas para la pestaña Jugadores (M3 y M6 de PD-27) ===');
+const padron = await call('/player-billing/teams/' + TEAM + '/members', { token: T });
+ov = await overview();
+ok(padron.status === 200, 'GET /members contesta', '=' + padron.status);
+ok(padron.data.members?.length === ov.data.members.length && padron.data.members.some((m) => m.status === 'baja'),
+  'trae a todo el padrón, bajas incluidas', padron.data.members?.length + ' vs ' + ov.data.members.length);
+ok(JSON.stringify(padron.data.members.map((m) => m.id)) === JSON.stringify(ov.data.members.map((m) => m.id)),
+  'las mismas personas y en el mismo orden que el overview');
+ok(padron.data.members.every((m) => Number.isInteger(m.id) && !('member_id' in m)), 'cada miembro con su id, como en POST y PATCH');
+ok(padron.data.members.every((m) => !('balance' in m)), 'sin saldos: eso es del overview');
+ok(Array.isArray(padron.data.account_statuses) && padron.data.account_statuses.includes('baja'), 'con las situaciones para el formulario');
+ok((await call('/player-billing/teams/' + TEAM + '/members', { token: intruso })).status === 403, 'otro usuario recibe 403');
+ok((await call('/player-billing/teams/' + TEAM + '/members')).status === 401, 'sin sesión da 401');
+ok(ov.data.members.every((m) => Number.isInteger(m.id) && !('member_id' in m)), 'el overview también dice id');
+
+console.log('');
+console.log('=== 14. "Por cobrar" dice cuánto deben las bajas (M7 de PD-27) ===');
+// DEBAJA se fue debiendo el uniforme de 100 (sección 10).
+ok(balOf(ov, DEBAJA) === -100, 'la baja sigue debiendo 100', '=' + balOf(ov, DEBAJA));
+ok(Number(ov.data.kpis.receivable_baja) === 100 && ov.data.kpis.receivable_baja_count === 1,
+  'el overview dice que 100 de lo por cobrar son de 1 baja', JSON.stringify(ov.data.kpis));
+const porCobrar = ov.data.members.reduce((s, m) => s + Math.max(-Number(m.balance), 0), 0);
+ok(Number(ov.data.kpis.receivable) === porCobrar, 'y el total sigue contándola', ov.data.kpis.receivable + ' vs ' + porCobrar);
 
 console.log(`\n========  ${pass} ok, ${fail} fallas  ========`);
 console.log(JSON.stringify({ TEAM, JUAN, CARLOS, ANA }));

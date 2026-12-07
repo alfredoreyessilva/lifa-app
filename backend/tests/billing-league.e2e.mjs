@@ -89,6 +89,29 @@ ok(rows.some((r) => r.kind === 'adjustment' && r.direction === 'credit'), 'sí g
 st = await stmt();
 ok(Number(st.data.balance) === 2000, 'queda saldo a favor de 2000 (pagó y le cancelaron el cargo)', `=${st.data.balance}`);
 
+// El aviso al equipo tiene su propio tipo: hasta el 2026-12-06 era
+// `billing_payment_recorded` y la bandeja lo enseñaba como «Pago registrado»
+// (PD-47). Y cancelar otra vez el mismo cargo ya no lo repite.
+const avisosDelEquipo = async () => (await pool.query(
+  "SELECT type, title FROM notifications WHERE recipient_type = 'team' AND recipient_id = $1 ORDER BY id", [TEAM]
+)).rows;
+let avisos = await avisosDelEquipo();
+const cancelados = avisos.filter((a) => a.type === 'billing_charge_voided');
+ok(cancelados.length === 1 && cancelados[0].title === 'Tu liga canceló un cargo ✅',
+  'cancelar el cargo le avisa al equipo con billing_charge_voided', JSON.stringify(avisos.map((a) => a.type)));
+ok(avisos.some((a) => a.type === 'billing_payment_recorded' && a.title === 'Tu liga confirmó tu pago ✅'),
+  'confirmar el pago sigue siendo billing_payment_recorded');
+ok(!avisos.some((a) => a.type === 'billing_payment_recorded' && /canceló/.test(a.title)),
+  'ya no hay un «canceló un cargo» con el tipo del pago');
+await call(`/billing/entries/${cargo.id}/void`, { method: 'POST', token: L, body: { reason: 'otra vez' } });
+avisos = await avisosDelEquipo();
+ok(avisos.filter((a) => a.type === 'billing_charge_voided').length === 1, 'cancelarlo otra vez no manda un segundo aviso',
+  `=${avisos.filter((a) => a.type === 'billing_charge_voided').length}`);
+rows = await rowsOf();
+ok(rows.filter((r) => r.kind === 'adjustment').length === 1, 'ni crea otro ajuste');
+st = await stmt();
+ok(Number(st.data.balance) === 2000, 'y el saldo sigue en 2000 a favor', `=${st.data.balance}`);
+
 console.log('\n=== 7. Aislamiento ===');
 const otro = (await call('/auth/register', { method: 'POST', body: { name: 'X', email: `y${stamp}@example.com`, password: 'prueba123' } })).data.token;
 ok((await call(`/billing/leagues/${LEAGUE}/overview`, { token: otro })).status === 403, 'otro usuario no ve la cobranza de la liga');

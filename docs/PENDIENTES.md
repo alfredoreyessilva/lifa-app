@@ -51,11 +51,8 @@ del README y ninguna tenía prioridad; así fue como un pendiente cerrado el
 | PD-23 | P2 | Renombrar `/api/player-billing` | código |
 | PD-25 | P2 | El pase de lista no tiene suite e2e | código |
 | PD-26 | P2 | QA visual de `TournamentMatchesPanel` | verificación |
-| PD-27 | P2 | Los menores del panel del club (M2, M3, M6, M7) | código |
 | PD-28 | P2 | Tres archivos concentran demasiado | deuda |
 | PD-32 | P2 | Un dueño no se puede retirar aunque haya otros dueños, y el README dice que sí | decisión |
-| PD-33 | P2 | Los recordatorios de cobranza esconden su error y pierden el día | código |
-| PD-47 | P2 | Cancelar un cargo llega a la bandeja como "Pago registrado" | código |
 | PD-48 | P2 | Reconectar Mercado Pago deja sin confirmar una ficha de OXXO que se pague después | código |
 | PD-52 | P2 | React Router 6 no tiene parche para un ReDoS: una URL armada traba la pestaña | código |
 | PD-53 | P2 | 65 partidos viejos de la LFA tienen un botón a la portada de YouTube | operación |
@@ -397,18 +394,6 @@ Es la única de las tres pantallas con `.dashboard-panel` que no se ha revisado
 en el navegador: llegar a ella pide categoría, rama y partidos. `Dashboard` y
 `LeagueStructurePanel` se revisaron el 2026-09-17.
 
-### PD-27 · Los menores del panel del club
-
-Siguen abiertos cuatro de la revisión del 2026-09-18, con su detalle en
-[`panel-del-club-hallazgos.md`](panel-del-club-hallazgos.md):
-
-- **M2**: el CURP se valida contra duplicados en el alta pero no en el `PATCH`,
-  y no hay índice único. Dos altas simultáneas con el mismo CURP entran las dos.
-- **M3**: el id del miembro se llama `member_id` en el overview y `member.id`
-  en el resto.
-- **M6**: las tres secciones piden el overview completo.
-- **M7**: "Por cobrar" incluye a los dados de baja y la pantalla no lo dice.
-
 ### PD-28 · Tres archivos concentran demasiado
 
 Hoy funcionan y no hay razón para tocarlos, pero ahí es donde va a doler.
@@ -461,41 +446,6 @@ cede con `transfer-owner`), y los demás dueños se quitan y se retiran como
 cualquiera, mientras quede al menos uno. "Cambiar rol"
 (`PATCH /organizations/:id/members/:userId`) nace copiando el candado de hoy, y
 se mueve con este.
-
-### PD-33 · Los recordatorios de cobranza esconden su error y pierden el día
-
-Encontrado el 2026-09-24 al separar la bandeja del push. `runBillingReminders`
-y `runPlayerBillingReminders` (`utils/billingReminders.js`) capturan su propio
-error y devuelven el conteo parcial como si hubieran terminado bien. Del otro
-lado, `runOncePerDay` ve una tarea que no lanzó, marca el día como hecho y ya no
-reintenta: los recordatorios de ese día se pierden, el error no aparece en la
-respuesta del cron y GitHub no manda correo. Es lo contrario de lo que el mismo
-endpoint dice en `routes/notifications.js`: "capturar no puede significar
-esconder".
-
-La salida es la de la mensualidad: que el error suba a la respuesta
-(`billing_reminders_error`, como `monthly_charges_error`) y que el workflow lo
-trate como falla. P2 porque los dos libros tienen 0 movimientos; pasa a P1 el
-día que una liga cobre.
-
-**La mensualidad tampoco está completa** (leído en el código el 2026-12-06, sin
-correrlo). `monthly_charges_error` sí sube a la respuesta, pero `cron.yml` solo
-marca falla con `partidos_error`, así que GitHub tampoco avisa de ella. Y
-`runMonthlyChargeGeneration` devuelve su error en vez de lanzarlo, así que
-`runOncePerDay` también marca ese día como hecho. Se cierra junto con lo de
-arriba.
-
-### PD-47 · Cancelar un cargo llega a la bandeja como "Pago registrado"
-
-Salió el 2026-11-09 al armar el catálogo de avisos del Panel Admin. `billing_payment_recorded`
-se usa para tres cosas en `routes/billing.js`: la liga registra un pago, **cancela un cargo**, o
-confirma un pago que reportó el equipo. Los tres llevan en la bandeja la etiqueta y el ícono del
-tipo, "✅ PAGO REGISTRADO", así que un cargo cancelado se anuncia como un pago. El título sí dice
-"Tu liga canceló un cargo ✅". Por eso es P2: el título lo aclara, y en el último censo
-(`docs/ESTADO.md`) los libros de dinero de producción tenían 0 movimientos; no se volvió a medir
-al anotarlo. Se resuelve con un tipo propio (`billing_charge_voided`) en los cuatro lados —ruta,
-`PERMISO_POR_AVISO`, `TYPE_META` y el catálogo— y las dos suites e2e de cobranza antes y después;
-los avisos que ya se guardaron se quedan con el tipo viejo (regla 4).
 
 ### PD-48 · Reconectar Mercado Pago deja sin confirmar una ficha de OXXO que se pague después
 

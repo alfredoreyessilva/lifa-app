@@ -40,6 +40,9 @@ export const TYPE_META = {
   billing_due_soon:         { icon: '⏰', label: 'Cargo por vencer', tone: 'gris', cta: 'Ver estado de cuenta →' },
   billing_overdue:          { icon: '🔴', label: 'Cargo vencido',    tone: 'rojo',    cta: 'Ver estado de cuenta →' },
   billing_payment_recorded: { icon: '✅', label: 'Pago registrado',  tone: 'cal',   cta: 'Ver estado de cuenta →' },
+  // La liga canceló un cargo: le baja el adeudo al equipo. Hasta el 2026-12-06
+  // llegaba como «Pago registrado» (PD-47).
+  billing_charge_voided:    { icon: '↩️', label: 'Cargo cancelado',  tone: 'cal',   cta: 'Ver estado de cuenta →' },
   // El equipo le reporta un pago a su liga (lo lee la LIGA), y el aviso de
   // vuelta si se lo rechazan (lo lee el EQUIPO).
   team_payment_reported:    { icon: '🧾', label: 'Pago por confirmar', tone: 'oro', cta: 'Ir a Cobranza →' },

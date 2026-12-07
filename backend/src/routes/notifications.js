@@ -3,9 +3,8 @@ import webpush from 'web-push';
 import db from '../config/db.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { authRequired, optionalAuth } from '../middleware/auth.js';
-import { runBillingReminders, runPlayerBillingReminders } from '../utils/billingReminders.js';
-import { runMonthlyChargeGeneration } from '../utils/monthlyCharges.js';
-import { runOncePerDay, registrarLlamada, podarBitacora } from '../utils/cronSchedule.js';
+import { cobranzaDiaria, cobranzaTerminada } from '../utils/cobranzaDiaria.js';
+import { runOncePerDay, registrarLlamada } from '../utils/cronSchedule.js';
 import { pushEncendido } from '../utils/pushNotifier.js';
 import { premiosGanados } from './prizes.js';
 import {
@@ -495,32 +494,17 @@ router.post('/trigger', asyncHandler(async (req, res) => {
   }
 
   // ── Una vez al día ──
-  // Las tres fases de dinero, en este orden a propósito: la mensualidad va
-  // DESPUÉS de los recordatorios porque un cargo que nace hoy vence dentro de
-  // cinco días, así que alcanza el aviso de "por vencer" de mañana sin
-  // necesidad de adelantarlo, y los recordatorios siguen siendo lo último que
-  // ve una corrida sobre datos estables.
+  // Las tres fases de dinero y la poda de la bitácora: utils/cobranzaDiaria.js.
+  // Son idempotentes, así que el candado diario es una mejora de cadencia, no
+  // la garantía de nada.
   //
-  // Las tres son idempotentes por su cuenta (banderas por fila las dos
-  // primeras, índice único la tercera), así que el candado diario es una
-  // mejora de cadencia, no la garantía de nada: si alguna corriera de más, no
-  // pasaría nada malo. Por eso también se puede seguir llamando desde el panel
-  // (la vía perezosa de la mensualidad) sin coordinarse con esto.
-  const cobranza = await runOncePerDay(db, 'cobranza', async () => {
-    const liga        = await runBillingReminders(db);
-    const jugadores   = await runPlayerBillingReminders(db);
-    const mensualidad = await runMonthlyChargeGeneration(db);
-    // La bitácora se poda aquí y no en cada llamada: es mantenimiento, y este
-    // bloque ya tiene la garantía de correr una sola vez al día.
-    const podadas = await podarBitacora(db);
-    return {
-      billing_reminders:        liga,
-      player_billing_reminders: jugadores,
-      monthly_charges_created:  mensualidad.created,
-      monthly_charges_error:    mensualidad.error,
-      bitacora_podada:          podadas,
-    };
-  }, { force: forzar });
+  // Cada fase captura su error para no tumbar a las otras, y lo devuelve. Si
+  // alguna falló, el día no se cierra: la siguiente llamada reintenta las tres,
+  // y como son idempotentes eso solo completa lo que faltó (PD-33).
+  const cobranza = await runOncePerDay(db, 'cobranza', () => cobranzaDiaria(db), {
+    force: forzar,
+    terminada: cobranzaTerminada,
+  });
 
   res.json({
     ok: true,
@@ -533,6 +517,10 @@ router.post('/trigger', asyncHandler(async (req, res) => {
     // "corrió y no generó nada", que es justo lo contrario.
     monthly_charges_created: cobranza.resultado?.monthly_charges_created ?? null,
     monthly_charges_error:   cobranza.resultado?.monthly_charges_error   ?? null,
+    // Los otros dos errores del bloque diario, también en la raíz y también
+    // `null` cuando no corrió: cron.yml exige que los tres vengan en `null`.
+    billing_reminders_error:        cobranza.resultado?.billing_reminders_error        ?? null,
+    player_billing_reminders_error: cobranza.resultado?.player_billing_reminders_error ?? null,
   });
 }));
 

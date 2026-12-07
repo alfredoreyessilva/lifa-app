@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { formatNumber, toNumber } from '../../utils/adminPanel.js';
+import { cronBillingState, cronBillingSummary, formatNumber, toNumber } from '../../utils/adminPanel.js';
 import { Band, ScoreCell, Scoreboard, SectionError, SectionLoading, Status } from './AdminKit.jsx';
 
 // El cron que dispara POST /api/notifications/trigger vive FUERA del repositorio, y
@@ -51,24 +51,6 @@ function fechaCorta(dia) {
   });
 }
 
-function avisos(n) {
-  return n === 1 ? '1 aviso' : `${n} avisos`;
-}
-
-// Resume en una línea qué hizo la corrida diaria de cobranza. El objeto que guarda la
-// bitácora es el mismo que el endpoint del cron devuelve.
-function resumenCobranza(r) {
-  if (!r) return '—';
-  const piezas = [];
-  const liga = r.billing_reminders;
-  const jug  = r.player_billing_reminders;
-  if (liga && (liga.dueSoon || liga.overdue)) piezas.push(`liga: ${avisos(liga.dueSoon + liga.overdue)}`);
-  if (jug  && (jug.dueSoon  || jug.overdue))  piezas.push(`clubes: ${avisos(jug.dueSoon + jug.overdue)}`);
-  if (r.monthly_charges_created)              piezas.push(`${r.monthly_charges_created} mensualidades`);
-  if (r.monthly_charges_error)                piezas.push(`⚠ ${r.monthly_charges_error}`);
-  return piezas.length ? piezas.join(' · ') : 'Nada que hacer';
-}
-
 export default function AdminCronSection({ cron, error, reload }) {
   const [refreshing, setRefreshing] = useState(false);
 
@@ -81,6 +63,7 @@ export default function AdminCronSection({ cron, error, reload }) {
   const state = cron ? CRON_STATES[cron.estado] ?? CRON_STATES.sin_señal : null;
   const days = cron?.dias ?? [];
   const busiest = Math.max(1, ...days.map((d) => toNumber(d.llamadas)));
+  const today = cronBillingState(days.find((d) => d.dia === cron?.hoy_mx));
 
   return (
     <>
@@ -113,7 +96,12 @@ export default function AdminCronSection({ cron, error, reload }) {
             label="Cobranza de hoy"
             small
             loading={!cron}
-            value={cron && (cron.cobranza_corrio_hoy ? <Status tone="on" check>Corrió</Status> : <Status>Todavía no</Status>)}
+            value={cron && (
+              cron.cobranza_corrio_hoy ? <Status tone="on" check>Corrió</Status>
+                : today === 'fallo' ? <Status tone="bad">Falló</Status>
+                  : <Status>Todavía no</Status>
+            )}
+            sub={cron && !cron.cobranza_corrio_hoy && today === 'fallo' ? 'Se reintenta en la siguiente llamada' : null}
           />
         </Scoreboard>
       </Band>
@@ -160,12 +148,14 @@ export default function AdminCronSection({ cron, error, reload }) {
                           </td>
                           <td className="adm-num">{hora(d.ultima_llamada)}</td>
                           <td>
-                            {d.cobranza_ok
+                            {cronBillingState(d) === 'corrio'
                               ? <Status tone="on" check><span className="adm-num">{hora(d.cobranza_a_las)}</span></Status>
-                              : <span className="adm-faint">—</span>}
+                              : cronBillingState(d) === 'fallo'
+                                ? <Status tone="bad">Falló</Status>
+                                : <span className="adm-faint">—</span>}
                           </td>
-                          <td className="adm-cell-clip" title={resumenCobranza(d.cobranza_resultado)}>
-                            {resumenCobranza(d.cobranza_resultado)}
+                          <td className="adm-cell-clip" title={cronBillingSummary(d.cobranza_resultado)}>
+                            {cronBillingSummary(d.cobranza_resultado)}
                           </td>
                         </tr>
                       ))}
@@ -177,7 +167,8 @@ export default function AdminCronSection({ cron, error, reload }) {
 
             <p className="adm-note">
               Los avisos de partido corren en cada llamada; la cobranza y las mensualidades,
-              una vez al día. La bitácora guarda 120 días.
+              una vez al día. Si una de sus fases falla, el día queda abierto y la siguiente
+              llamada lo reintenta. La bitácora guarda 120 días.
             </p>
           </>
         )}

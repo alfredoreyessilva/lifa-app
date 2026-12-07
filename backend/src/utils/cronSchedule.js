@@ -58,7 +58,8 @@ async function reclamarElDia(db, phase, forzar) {
     // para probar y para recuperar un día perdido a mano; va detrás del mismo
     // CRON_SECRET que el resto del endpoint.
     ? ''
-    // Normal: solo si la corrida anterior se cayó sin soltar su reclamación.
+    // Normal: solo si la corrida anterior se cayó sin soltar su reclamación,
+    // o volvió sin terminar su trabajo (ver `terminada` en runOncePerDay).
     : `AND finished_at IS NULL
        AND started_at < NOW() - INTERVAL '${MINUTOS_PARA_DAR_POR_MUERTA} minutes'`;
 
@@ -121,6 +122,9 @@ export async function podarBitacora(db) {
   }
 }
 
+// Lo que dice la respuesta cuando una corrida no terminó su trabajo.
+export const MOTIVO_SIN_TERMINAR = 'no terminó: se reintenta en la siguiente llamada';
+
 /**
  * Corre `tarea` como mucho una vez por día natural mexicano.
  *
@@ -128,13 +132,22 @@ export async function podarBitacora(db) {
  * que la siguiente llamada del cron reintente hoy mismo, no mañana) y el
  * error sigue subiendo. Quien llama decide si eso tumba la respuesta.
  *
+ * Una tarea también puede volver sin lanzar y aun así no haber terminado: la
+ * cobranza corre tres fases y cada una captura su error para no tumbar a las
+ * otras. Para eso es `terminada(resultado)`: si dice que no, el resultado se
+ * guarda —con sus errores, para que el panel lo enseñe— pero el día NO se
+ * cierra (`finished_at` se queda en NULL). Es la misma marca que deja una
+ * corrida que murió a medias, así que la siguiente llamada que llegue pasados
+ * los 15 minutos la retoma sola. Hasta el 2026-12-06 un error capturado
+ * cerraba el día igual y se perdían los recordatorios de ese día (PD-33).
+ *
  * @param {object} db
  * @param {string} phase   nombre de la fase en la bitácora, p. ej. 'cobranza'
  * @param {() => Promise<any>} tarea
- * @param {{ force?: boolean }} opts
+ * @param {{ force?: boolean, terminada?: (resultado: any) => boolean }} opts
  * @returns {Promise<{corrio: boolean, motivo: string|null, resultado: any}>}
  */
-export async function runOncePerDay(db, phase, tarea, { force = false } = {}) {
+export async function runOncePerDay(db, phase, tarea, { force = false, terminada = () => true } = {}) {
   const corrida = await reclamarElDia(db, phase, force);
 
   if (!corrida) {
@@ -143,6 +156,12 @@ export async function runOncePerDay(db, phase, tarea, { force = false } = {}) {
 
   try {
     const resultado = await tarea();
+    if (!terminada(resultado)) {
+      await db.prepare(`
+        UPDATE cron_runs SET result = ?::jsonb WHERE id = ?
+      `).run(JSON.stringify(resultado ?? {}), corrida.id);
+      return { corrio: true, motivo: MOTIVO_SIN_TERMINAR, resultado };
+    }
     await db.prepare(`
       UPDATE cron_runs SET finished_at = NOW(), result = ?::jsonb WHERE id = ?
     `).run(JSON.stringify(resultado ?? {}), corrida.id);

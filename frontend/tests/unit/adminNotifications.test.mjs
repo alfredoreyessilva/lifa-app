@@ -91,9 +91,9 @@ test('la muestra se arma con la forma de la API de la bandeja', () => {
   assert.deepEqual(prediccion.scope, { league_name: 'Liga del Valle' });
 
   // La variante de un guardado cambia el texto y conserva de quién es.
-  const cancelado = notificationPreview(de('billing_payment_recorded'), de('billing_payment_recorded').variantes[0]);
-  assert.equal(cancelado.title, 'Tu liga canceló un cargo ✅');
-  assert.equal(cancelado.org.name, 'Halcones');
+  const confirmado = notificationPreview(de('billing_payment_recorded'), de('billing_payment_recorded').variantes[0]);
+  assert.equal(confirmado.title, 'Tu liga confirmó tu pago ✅');
+  assert.equal(confirmado.org.name, 'Halcones');
 });
 
 // El mensaje de CFBAMX a una persona (README, "Un mensaje de CFBAMX a una
@@ -127,13 +127,13 @@ test('las celdas del marcador cuentan a quién le llega cada aviso', () => {
   const cuenta = Object.fromEntries(
     NOTIFICATION_FILTERS.map((f) => [f.key, catalogo.avisos.filter(f.test).length]),
   );
-  assert.deepEqual(cuenta, { todos: 30, aficionado: 9, liga: 11, equipo: 9, correo: 2 });
+  assert.deepEqual(cuenta, { todos: 31, aficionado: 9, liga: 11, equipo: 10, correo: 2 });
 });
 
 test('los temas salen en su orden, y uno sin avisos no sale', () => {
   const grupos = groupNotifications(catalogo.avisos, catalogo.temas);
   assert.deepEqual(grupos.map((g) => g.tema.clave), catalogo.temas.map((t) => t.clave));
-  assert.equal(grupos.reduce((n, g) => n + g.avisos.length, 0), 30);
+  assert.equal(grupos.reduce((n, g) => n + g.avisos.length, 0), 31);
 
   const soloCorreos = groupNotifications(catalogo.avisos.filter((a) => a.como === 'correo'), catalogo.temas);
   assert.deepEqual(soloCorreos.map((g) => g.tema.clave), ['cuenta']);

@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import {
   money,
   moneyShort,
+  receivableBajaNote,
   catalogPrice,
   fmtDate,
   timeAgo,
@@ -179,4 +180,14 @@ test('monthLabel devuelve la entrada tal cual si el mes no existe', () => {
   assert.equal(monthLabel('2026-00'), '2026-00');
   assert.equal(monthLabel('basura'), 'basura');
   assert.equal(monthLabel(''), '');
+});
+
+// "Por cobrar" del panel del club cuenta a los dados de baja que se fueron debiendo,
+// y el subtítulo lo dice (M7 de PD-27).
+test('el subtítulo de "Por cobrar" dice cuánto deben las bajas, solo si alguna debe', () => {
+  assert.equal(receivableBajaNote({ receivable_baja: 0, receivable_baja_count: 0 }), null);
+  assert.equal(receivableBajaNote({}), null, 'un overview viejo sin las claves');
+  assert.equal(receivableBajaNote(null), null);
+  assert.equal(receivableBajaNote({ receivable_baja: 900, receivable_baja_count: 1 }), 'incluye $900 de 1 baja');
+  assert.equal(receivableBajaNote({ receivable_baja: 1650.5, receivable_baja_count: 2 }), 'incluye $1,651 de 2 bajas');
 });

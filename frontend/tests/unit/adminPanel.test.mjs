@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 
 import {
   ORGANIZATION_FILTERS, LEAGUE_FILTERS, accessMessage, addMemberNotice, attentionItems, clickRate, countFilters,
+  cronBillingState, cronBillingSummary,
   fillDays, formatNumber, handoverWarning, isHandedOverTeam, isNewThisMonth, leagueHasRequest, matchesSearch,
   membershipsLine, niceScale, normalize, organizationKind, organizationOptions, paginate, planStatus, pluralize,
   prizesSwitch, registeredLeaguesNote, sortLeagues, sponsorTotals, switchChangedBy, toNumber, topRows, userFilters,
@@ -314,4 +315,35 @@ test('el diálogo de borrar dice que sus ligas no se borran, en singular, plural
   assert.equal(registeredLeaguesNote(undefined), null);
   assert.equal(registeredLeaguesNote('1'), 'La liga que registró no se borra.');
   assert.equal(registeredLeaguesNote('3'), 'Las 3 ligas que registró no se borran.');
+});
+
+// La cobranza diaria en la sección Cron (PD-33). Un día que volvió con error guarda su
+// resultado sin `finished_at`, para que la siguiente llamada lo reintente: el panel
+// tiene que decir "falló", no "todavía no".
+test('un día de cobranza corrió, falló o todavía no corre', () => {
+  assert.equal(cronBillingState({ cobranza_ok: true, cobranza_resultado: { bitacora_podada: 0 } }), 'corrio');
+  assert.equal(cronBillingState({ cobranza_ok: false, cobranza_resultado: { monthly_charges_error: 'x' } }), 'fallo');
+  assert.equal(cronBillingState({ cobranza_ok: false, cobranza_resultado: null }), 'pendiente');
+  assert.equal(cronBillingState(undefined), 'pendiente', 'hoy sin ninguna fila');
+});
+
+test('el resumen de la cobranza dice el error de cada fase por separado', () => {
+  assert.equal(cronBillingSummary(null), '—');
+  assert.equal(cronBillingSummary({
+    billing_reminders: { dueSoon: 0, overdue: 0 }, player_billing_reminders: { dueSoon: 0, overdue: 0 },
+    monthly_charges_created: 0, bitacora_podada: 0,
+  }), 'Nada que hacer');
+  assert.equal(cronBillingSummary({
+    billing_reminders: { dueSoon: 1, overdue: 0 }, player_billing_reminders: { dueSoon: 2, overdue: 1 },
+    monthly_charges_created: 23,
+  }), 'liga: 1 aviso · clubes: 3 avisos · 23 mensualidades');
+  assert.equal(cronBillingSummary({
+    billing_reminders: { dueSoon: 0, overdue: 2 },
+    billing_reminders_error: 'Connection terminated',
+    player_billing_reminders_error: 'timeout',
+    monthly_charges_error: 'falta el índice idx_club_ledger_auto_cycle',
+  }), 'liga: 2 avisos · ⚠ recordatorios a equipos: Connection terminated · ⚠ recordatorios de cuotas: timeout'
+    + ' · ⚠ mensualidades: falta el índice idx_club_ledger_auto_cycle');
+  // Una corrida guardada antes del 2026-12-06 no trae las claves nuevas.
+  assert.equal(cronBillingSummary({ billing_reminders: { dueSoon: 0, overdue: 0 }, monthly_charges_error: null }), 'Nada que hacer');
 });

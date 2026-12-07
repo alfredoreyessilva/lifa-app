@@ -68,6 +68,7 @@ ok((await miembros(ORG)).length === 0, 'y está VACÍA: la entrega no la crea, l
 console.log('\n=== 2. Sin entregar, las cuotas del club no existen todavía ===');
 const sinEntregar = await call(`/player-billing/teams/${TEAM}/overview`, { token: LIGA });
 ok(sinEntregar.status === 409, 'la liga recibe 409, no 403: la función no está encendida', `=${sinEntregar.status}`);
+ok((await call(`/player-billing/teams/${TEAM}/members`, { token: LIGA })).status === 409, 'y el padrón a secas, lo mismo');
 
 console.log('\n=== 3. La invitación dice a qué invita ===');
 const nada = await call(`/invites/teams/${TEAM}`, { token: LIGA });
@@ -115,6 +116,11 @@ console.log('\n=== 5. Y con eso, el padrón es del equipo y de nadie más ===');
 ok((await call(`/player-billing/teams/${TEAM}/overview`, { token: REP })).status === 200, 'el representante sí entra al padrón');
 ok((await call(`/player-billing/teams/${TEAM}/overview`, { token: LIGA })).status === 403, 'la liga recibe 403 — ya no es 409, el equipo fue entregado');
 ok((await call(`/player-billing/teams/${TEAM}/overview`, { token: TESO })).status === 403, 'un tercero cualquiera, 403');
+// El padrón a secas de la pestaña Jugadores (2026-12-06, M6 de PD-27) es el
+// mismo padrón por otra puerta: misma frontera.
+ok((await call(`/player-billing/teams/${TEAM}/members`, { token: REP })).status === 200, 'el padrón a secas: el representante sí');
+ok((await call(`/player-billing/teams/${TEAM}/members`, { token: LIGA })).status === 403, 'el padrón a secas: la liga, 403');
+ok((await call(`/player-billing/teams/${TEAM}/members`, { token: TESO })).status === 403, 'el padrón a secas: un tercero, 403');
 
 console.log('\n=== 6. El equipo reparte su propio acceso, con rol ===');
 const malo = await call(`/invites/organizations/${ORG}/admins`, { method: 'POST', token: REP, body: { role: 'presidente' } });
@@ -357,6 +363,10 @@ const padron = (token) => call(`/player-billing/teams/${TEAM2}/overview`, { toke
 ok((await padron(TESO2)).status === 200, 'el TESORERO del equipo sí entra al padrón — para eso existe el rol');
 ok((await padron(ROSTER2)).status === 403, 'el editor de roster NO entra al padrón');
 ok((await padron(COACH2)).status === 403, 'el coach NO entra al padrón: ahí hay CURP de menores');
+const padronSolo = (token) => call(`/player-billing/teams/${TEAM2}/members`, { token });
+ok((await padronSolo(TESO2)).status === 200, 'el padrón a secas: el tesorero sí');
+ok((await padronSolo(ROSTER2)).status === 403, 'el padrón a secas: el editor de roster no');
+ok((await padronSolo(COACH2)).status === 403, 'el padrón a secas: el coach no');
 
 // La bandeja: cada aviso pide el permiso de su tema (README, "Quién ve cada
 // aviso de una organización"). Antes se leía entera con `ver`, y el coach veía

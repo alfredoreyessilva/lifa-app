@@ -1,10 +1,10 @@
 # Panel del club — errores y áreas de oportunidad
 
-> **Estado (2026-09-23).** Los diez hallazgos mayores están cerrados: H1, H2,
+> **Estado (2026-12-06).** Los diez hallazgos mayores están cerrados: H1, H2,
 > H3, H7 y H8 el 2026-09-18; H4, H9 y H10 el 2026-09-19; H6 el 2026-09-20; H5
 > el 2026-09-21. Cada uno tiene su entrada en `docs/CHANGELOG.md` y su marca ✅
-> abajo. De los menores se cerraron M1, M5 y M8; **M2, M3, M6 y M7 siguen
-> abiertos** y viven en `docs/PENDIENTES.md` como `PD-27`, y M4 no es un
+> abajo. De los menores se cerraron M1, M5 y M8 en septiembre, y **M2, M3, M6 y
+> M7 el 2026-12-06** (eran `PD-27`, con su entrada en el CHANGELOG); M4 no es un
 > defecto. Las "Áreas de oportunidad" del final son producto, no pendientes.
 >
 > Este documento se deja como está por lo que explica. Lo que falta ya no se
@@ -293,13 +293,18 @@ modal de la Ficha, que es donde vive el contexto de esa persona.
 "Repetir el mes pasado" anuncia *"$X total · N jugadores"* con montos que ya se
 cancelaron. Lo que de verdad se va a crear es otra cosa.
 
-**M2 · El CURP se protege contra duplicados solo a la mitad.**
+**M2 · ✅ CERRADO (2026-12-06) · El CURP se protege contra duplicados solo a la mitad.**
+Se cerró con el índice `idx_club_members_team_curp` y la misma validación en la
+edición y el importador; quien choca contra el índice recibe el 409, no un 500.
+Lo que sigue es el hallazgo como se escribió.
 Se valida en el alta (409) pero **no en el `PATCH`**, y no hay índice único en
 la base: dos altas simultáneas con el mismo CURP entran las dos. Si el CURP es
 la llave anti-duplicados que usa el importador de rosters, conviene que sea un
 `UNIQUE (team_id, UPPER(curp)) WHERE curp IS NOT NULL` de verdad.
 
-**M3 · El id del miembro se llama distinto según el endpoint.**
+**M3 · ✅ CERRADO (2026-12-06) · El id del miembro se llama distinto según el endpoint.**
+El overview ya manda `id`, igual que el alta y la edición; `member_id` queda
+solo en los movimientos.
 `overview` devuelve `member_id`; `POST /members`, `PATCH /members/:id` y
 `GET .../entries` devuelven `{ member: { id, … } }`. Hoy no rompe nada porque el
 frontend siempre recarga el overview después de escribir, pero es una trampa
@@ -315,14 +320,16 @@ camino es la e2e. No es un bug; es que la prueba no prueba el flujo real.
 *"(member_ledger_entries)"*. La tabla se llama `club_ledger_entries`;
 `member_ledger_entries` no existió nunca.
 
-**M6 · Las tres secciones piden el overview completo.**
+**M6 · ✅ CERRADO (2026-12-06) · Las tres secciones piden el overview completo.**
+Jugadores pide `GET /player-billing/teams/:id/members`, el padrón a secas.
 Resumen, Finanzas y Jugadores llaman al mismo endpoint, que trae padrón + libro
 + KPIs + 12 movimientos + 12 lotes, aunque Jugadores solo use `members` y
 `account_statuses`. Con 30 personas da igual; con 150 y fotos, cada cambio de
 pestaña es una respuesta grande. Es lo primero que va a doler cuando esto crezca,
 y la salida barata es un `?include=` o un endpoint de padrón a secas.
 
-**M7 · "Por cobrar" incluye a los dados de baja; "% al corriente" no.**
+**M7 · ✅ CERRADO (2026-12-06) · "Por cobrar" incluye a los dados de baja; "% al corriente" no.**
+Se siguen sumando, y debajo del monto sale "incluye $900 de 1 baja".
 Es defendible (el que se fue debiendo sigue debiendo), pero la pantalla no lo
 dice, y el KPI más visible del panel puede estar contando dinero que nadie va a
 perseguir. Con un subtítulo tipo "incluye N bajas" se resuelve.

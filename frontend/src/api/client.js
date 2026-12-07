@@ -852,6 +852,9 @@ export const api = {
   // papá abre su estado de cuenta sin cuenta, el share_token es la credencial.
   getPlayerBillingOverview: (teamId, token) =>
     request(`/player-billing/teams/${teamId}/overview`, { token }),
+  // El padrón a secas, sin saldos ni KPIs: lo que usa la pestaña Jugadores.
+  getClubMembers: (teamId, token) =>
+    request(`/player-billing/teams/${teamId}/members`, { token }),
   getMemberLedger: (teamId, memberId, token) =>
     request(`/player-billing/teams/${teamId}/members/${memberId}/entries`, { token }),
   createPlayerCharges: (teamId, payload, token) =>

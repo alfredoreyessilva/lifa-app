@@ -138,6 +138,37 @@ export function attentionItems({ leagues, organizations, cron }) {
   return items;
 }
 
+/* ---------- Cron ---------- */
+
+// Cómo quedó la cobranza diaria de un día de la bitácora (GET /admin/cron, `dias`).
+// Una corrida que volvió con error guarda su resultado pero no su `finished_at`, para
+// que la siguiente llamada la reintente (utils/cronSchedule.js, PD-33): por eso
+// "resultado sin terminar" es una falla, y "sin resultado" es que todavía no corre.
+export function cronBillingState(day) {
+  if (!day) return 'pendiente';
+  if (day.cobranza_ok) return 'corrio';
+  return day.cobranza_resultado ? 'fallo' : 'pendiente';
+}
+
+const notices = (n) => (toNumber(n) === 1 ? '1 aviso' : `${formatNumber(n)} avisos`);
+
+// Una línea con lo que hizo la corrida diaria. El objeto es el mismo que devuelve el
+// endpoint del cron en `cobranza.resultado`. Cada fase dice su error por separado:
+// fallan por separado y se reintentan juntas.
+export function cronBillingSummary(r) {
+  if (!r) return '—';
+  const parts = [];
+  const league = r.billing_reminders;
+  const club   = r.player_billing_reminders;
+  if (league && (league.dueSoon || league.overdue)) parts.push(`liga: ${notices(toNumber(league.dueSoon) + toNumber(league.overdue))}`);
+  if (club && (club.dueSoon || club.overdue))       parts.push(`clubes: ${notices(toNumber(club.dueSoon) + toNumber(club.overdue))}`);
+  if (r.monthly_charges_created)                    parts.push(`${formatNumber(r.monthly_charges_created)} mensualidades`);
+  if (r.billing_reminders_error)                    parts.push(`⚠ recordatorios a equipos: ${r.billing_reminders_error}`);
+  if (r.player_billing_reminders_error)             parts.push(`⚠ recordatorios de cuotas: ${r.player_billing_reminders_error}`);
+  if (r.monthly_charges_error)                      parts.push(`⚠ mensualidades: ${r.monthly_charges_error}`);
+  return parts.length ? parts.join(' · ') : 'Nada que hacer';
+}
+
 /* ---------- Organizaciones ---------- */
 
 // Cómo se dice cada tipo de organización en un panel. La usan /admin y Mi panel

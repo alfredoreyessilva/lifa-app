@@ -15,6 +15,56 @@ entradas traen el post-mortem del bug que las provocó.
 
 ### Cambios
 
+- **Los tres pendientes de código que tocaban la cobranza (2026-12-06).** El
+  segundo bloque de la revisión de los pendientes de tipo "código": los que piden
+  las dos suites de cobranza antes y después. Cierra PD-47, PD-33 y PD-27.
+  - **PD-47 · Cancelar un cargo tiene su aviso.** `billing_payment_recorded`
+    servía para registrar un pago, confirmar uno reportado y cancelar un cargo, y
+    la bandeja enseñaba los tres como "✅ Pago registrado". Cancelar un cargo es
+    ahora `billing_charge_voided` ("↩️ Cargo cancelado") en los cuatro lados: la
+    ruta, `PERMISO_POR_AVISO` (`cobranza_liga`), `TYPE_META` y el catálogo, que
+    pasa a 31 avisos. De paso, cancelar dos veces el mismo cargo ya no avisa dos
+    veces. Los avisos guardados se quedan con su tipo (regla 4); en producción no
+    hay ninguno de cobranza.
+  - **PD-33 · La cobranza diaria ya no esconde su error ni pierde el día.** Los
+    dos recordatorios devuelven `error` en vez de tragárselo, las tres fases
+    salieron a `utils/cobranzaDiaria.js`, y `runOncePerDay` recibe `terminada`:
+    si una fase falló, guarda el resultado con el error y deja el día abierto, y
+    la siguiente llamada pasados 15 minutos lo retoma (las tres fases son
+    idempotentes, así que eso solo completa lo que faltó). La respuesta del cron
+    sube `billing_reminders_error` y `player_billing_reminders_error`, `cron.yml`
+    sale en rojo con cualquiera de los tres errores de la cobranza —antes solo
+    con `partidos_error`—, y Panel Admin → Cron dice "Falló" con la fase y su
+    error.
+  - **PD-27 · Los cuatro menores del panel del club.** M2: el CURP no se repite
+    dentro de un padrón —índice único `idx_club_members_team_curp`, y la misma
+    validación en la edición y el importador, con 409 y nunca 500—. M3: el
+    overview manda el `id` de cada miembro, como el alta y la edición, y
+    `member_id` queda para los movimientos. M6: Jugadores pide
+    `GET /player-billing/teams/:id/members`, el padrón sin saldos ni libros. M7:
+    "Por cobrar" sigue sumando a las bajas que deben y lo dice debajo ("incluye
+    $900 de 1 baja"), en Resumen y en Cuotas.
+  - **Verificado contra `desarrollo-local`**, con un backend de pruebas en el
+    4100. Las suites, antes y después: `billing-league.e2e.mjs` de 21 a 27 ok,
+    `billing-player.e2e.mjs` de 40 a 59 ok (secciones 12 a 14 nuevas),
+    `billing-multiliga.e2e.mjs` con 26 ok las dos veces, y después
+    `invites-roles.e2e.mjs` con 415 ok y la frontera de `/members` (la liga no
+    entra); 0 fallas en todas. **Control positivo**: con el código de antes, la
+    suite nueva de la liga da 3 fallas, justo en lo arreglado, y la del club
+    truena con el contrato viejo. PD-33 se probó aparte con el bloque diario
+    real y una falla simulada, dentro de una transacción con `ROLLBACK`: 11
+    comprobaciones —el día queda abierto con el error, antes de 15 minutos se lo
+    salta, después lo retoma y lo cierra limpio— y ninguna fila escrita.
+    Unitarias: 920 (466 backend y 454 frontend), con 9 nuevas del candado diario.
+  - **En el navegador**, con un club armado por la API: Resumen y Cuotas con
+    "incluye $900 de 1 baja", Jugadores pidiendo solo `/members`, la edición con
+    un CURP repetido (409, el mensaje en la ventana y la ventana abierta) y luego
+    uno bueno (200), la bandeja del equipo con "Cargo cancelado" junto a un "Pago
+    registrado", y Panel Admin → Cron con un día que falló, a 1280 y 360 px.
+  - **Censo de solo lectura de producción**, autorizado por Alfredo para esto:
+    0 filas de padrón, 0 movimientos en los dos libros y 0 avisos de cobranza.
+    El índice único no choca con nada y ningún aviso viejo cambia de etiqueta.
+
 - **Ocho pendientes que se arreglaban con código, en una tanda (2026-12-06).**
   Alfredo pidió revisar los pendientes de tipo "código": los 17 seguían abiertos,
   y se tomaron los ocho chicos que no tocan dinero ni permisos. Cierra PD-24,

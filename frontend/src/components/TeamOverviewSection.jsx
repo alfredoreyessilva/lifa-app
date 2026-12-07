@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api/client.js';
 import Loading from './Loading.jsx';
 import MonthlyFlowChart from './MonthlyFlowChart.jsx';
-import { money, moneyShort, fmtDate, balanceClass } from '../utils/money.js';
+import { money, moneyShort, fmtDate, balanceClass, receivableBajaNote } from '../utils/money.js';
 import { puede } from '../utils/permisos.js';
 
 // La primera pantalla del panel: qué pasó, qué falta, y los tres botones que
@@ -98,6 +98,7 @@ export default function TeamOverviewSection({ team, token }) {
           <div className="stat-tile-sub">
             {kpis.overdue > 0 ? `${moneyShort(kpis.overdue)} ya vencido` : 'nada vencido'}
           </div>
+          {receivableBajaNote(kpis) && <div className="stat-tile-sub">{receivableBajaNote(kpis)}</div>}
         </div>
         <div className="stat-tile">
           <div className="stat-tile-label">Al corriente</div>

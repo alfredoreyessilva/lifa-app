@@ -17,6 +17,7 @@ export const PERMISO_POR_AVISO = {
   // Cobranza liga ↔ equipo, de los dos lados.
   billing_charge_new:       'cobranza_liga',
   billing_payment_recorded: 'cobranza_liga',
+  billing_charge_voided:    'cobranza_liga',
   billing_payment_rejected: 'cobranza_liga',
   billing_due_soon:         'cobranza_liga',
   billing_overdue:          'cobranza_liga',

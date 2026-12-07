@@ -453,24 +453,44 @@ export const CATALOGO_DE_AVISOS = [
     como: 'guardado',
     para: ['equipo'],
     canales: ['bandeja'],
-    cuando: 'Tres momentos con el mismo tipo: la liga registra un pago, cancela un cargo, o confirma un pago que reportó el equipo.',
+    cuando: 'Dos momentos con el mismo tipo: la liga registra un pago, o confirma un pago que reportó el equipo.',
     sinRepetir: [],
-    ojo: ['Cancelar un cargo también sale con la etiqueta «Pago registrado» (PD-47).'],
+    ojo: ['Hasta el 2026-12-06 también salía al cancelar un cargo (PD-47): los avisos de entonces siguen con este tipo y su título dice «canceló un cargo».'],
     muestra: {
       de: EQUIPO,
       titulo: 'Tu liga registró un pago ✅',
       cuerpo: 'Liga del Valle registró un pago de $800.00 MXN a tu cuenta. Saldo actual: $0.00 MXN.',
     },
     variantes: [
-      { titulo: 'Tu liga canceló un cargo ✅', cuerpo: 'Liga del Valle canceló el cargo de $800.00 MXN (Arbitraje Jornada 4). Saldo actual: $0.00 MXN.' },
       { titulo: 'Tu liga confirmó tu pago ✅', cuerpo: 'Liga del Valle confirmó el pago de $800.00 MXN que reportaste. Saldo actual: $0.00 MXN.' },
     ],
     fuentes: {
       [COBRANZA]: [
         "'billing_payment_recorded'",
         'Tu liga registró un pago ✅',
-        'Tu liga canceló un cargo ✅',
         'Tu liga confirmó tu pago ✅',
+      ],
+    },
+  },
+  {
+    tipo: 'billing_charge_voided',
+    tema: 'cobranza_liga',
+    como: 'guardado',
+    para: ['equipo'],
+    canales: ['bandeja'],
+    cuando: 'Cuando la liga cancela un cargo del equipo: le baja el adeudo.',
+    sinRepetir: ['Una sola vez por cargo: cancelarlo otra vez no crea otro ajuste ni vuelve a avisar.'],
+    muestra: {
+      de: EQUIPO,
+      titulo: 'Tu liga canceló un cargo ✅',
+      cuerpo: 'Liga del Valle canceló el cargo de $800.00 MXN (Arbitraje Jornada 4). Saldo actual: $0.00 MXN.',
+    },
+    fuentes: {
+      [COBRANZA]: [
+        "'billing_charge_voided'",
+        'Tu liga canceló un cargo ✅',
+        ' canceló el cargo de ',
+        "entry.kind === 'charge' && cancelado",
       ],
     },
   },

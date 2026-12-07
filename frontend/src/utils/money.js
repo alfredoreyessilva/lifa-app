@@ -20,6 +20,16 @@ export function moneyShort(value) {
   return `$${Math.abs(n).toLocaleString('es-MX', { maximumFractionDigits: 0 })}`;
 }
 
+// Cuánto de "Por cobrar" deben personas dadas de baja, en el panel del club.
+// Cuentan en el total a propósito —el que se fue debiendo sigue debiendo—, pero
+// es dinero que quizá nadie va a perseguir, y la pantalla no lo decía (M7 de
+// PD-27). `null` cuando ninguna baja debe: el subtítulo no aparece.
+export function receivableBajaNote(kpis) {
+  const count = Number(kpis?.receivable_baja_count || 0);
+  if (count <= 0) return null;
+  return `incluye ${moneyShort(kpis.receivable_baja)} de ${count === 1 ? '1 baja' : `${count} bajas`}`;
+}
+
 // El precio de un producto en la vitrina de una tienda. Cerrado —casi
 // siempre— va sin ".00" ("$1,650"), y con centavos lleva los dos: el formato
 // de antes pintaba "$850.5", que se lee como error de captura. A diferencia de

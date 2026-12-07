@@ -603,7 +603,8 @@ router.post('/entries/:id/void', authRequired, asyncHandler(async (req, res) => 
 
   // 'rejected' en vez de 'void' para un pendiente: ver BALANCE_SUM_SQL.
   const nextStatus = isPendingPayment ? 'rejected' : 'void';
-  if (entry.status !== nextStatus) {
+  const cancelado = entry.status !== nextStatus;
+  if (cancelado) {
     await db.prepare(`
       UPDATE team_ledger_entries
       SET status = ?, voided_at = NOW(), voided_by_user_id = ?, updated_at = NOW()
@@ -613,12 +614,18 @@ router.post('/entries/:id/void', authRequired, asyncHandler(async (req, res) => 
 
   const balance = await settleIfPaid(entry.league_id, entry.team_id);
 
-  // Si se canceló un cargo, avisamos al equipo (le baja el adeudo).
-  if (entry.kind === 'charge') {
+  // Si se canceló un cargo, avisamos al equipo (le baja el adeudo). Con su
+  // propio tipo: hasta el 2026-12-06 salía como `billing_payment_recorded` y la
+  // bandeja lo anunciaba con la etiqueta «Pago registrado» (PD-47). Los que ya
+  // se guardaron con el tipo viejo se quedan así (regla 4).
+  //
+  // Solo si esta llamada lo canceló: cancelar dos veces el mismo cargo ya no
+  // creaba otro ajuste, pero sí le mandaba al equipo un segundo aviso.
+  if (entry.kind === 'charge' && cancelado) {
     await notifyTeam(
       entry.team_id,
       entry.league_id,
-      'billing_payment_recorded',
+      'billing_charge_voided',
       'Tu liga canceló un cargo ✅',
       `${league.name} canceló el cargo de ${formatMoney(entry.amount)} (${entry.concept}). `
         + `Saldo actual: ${formatMoney(balance)}.`

@@ -51,7 +51,7 @@ encarga de que cada mitad corra a su ritmo.
 | Bloque | Cuándo corre | Qué hace |
 |---|---|---|
 | Partidos | **cada** llamada | Push de "próximo" / "en vivo" (en pausa, ver "Notificaciones"), y los avisos a la bandeja de la liga de marcador faltante y partido no iniciado |
-| Cobranza | **una vez al día** | `runBillingReminders` (liga→equipo), `runPlayerBillingReminders` (equipo→jugadores) y `runMonthlyChargeGeneration` |
+| Cobranza | **una vez al día** | `runBillingReminders` (liga→equipo), `runPlayerBillingReminders` (equipo→jugadores) y `runMonthlyChargeGeneration`, juntas en `utils/cobranzaDiaria.js` |
 
 **Por qué no podían compartir cadencia.** Los avisos de partido leen una ventana
 de una hora (`match_date BETWEEN NOW() - 3h AND NOW() + 1h`): con un cron diario,
@@ -78,6 +78,14 @@ Tres detalles de esa mecánica:
   un reinicio a media corrida dejaría el día bloqueado hasta la medianoche.
 - Si la tarea diaria lanza, la reclamación **se suelta**, para que el cron
   reintente hoy mismo y no mañana.
+- Si vuelve sin lanzar pero **una de sus fases devolvió error**, el día tampoco
+  se cierra: el resultado se guarda con sus errores —para que la sección Cron
+  del panel lo enseñe— y `finished_at` se queda en `NULL`, la misma marca de una
+  corrida que murió a medias, así que la siguiente llamada que llegue pasados
+  los 15 minutos la retoma. Reintentar las tres fases solo completa lo que
+  faltó, porque son idempotentes. Es `terminada(resultado)` de `runOncePerDay`.
+  Hasta el 2026-12-06 un error capturado cerraba el día igual y se perdían los
+  recordatorios de ese día (PD-33).
 
 **`?force=1`** vuelve a correr las fases diarias aunque ya hayan corrido hoy. Va
 detrás del mismo `CRON_SECRET` y sirve para probar y para recuperar a mano.
@@ -93,8 +101,12 @@ detrás del mismo `CRON_SECRET` y sirve para probar y para recuperar a mano.
 repositorio y no en el panel de un proveedor de fuera porque eso era
 exactamente el problema: nadie sabía cuál era ni si seguía corriendo. Aquí
 queda versionado, se ve en el historial y **falla ruidosamente** — si el
-backend no responde, si el HTTP no es 200, o si `partidos_error` no viene
-`null`, el paso sale con error y GitHub manda correo.
+backend no responde, si el HTTP no es 200, o si `partidos_error` o alguno de
+los tres errores de la cobranza (`billing_reminders_error`,
+`player_billing_reminders_error`, `monthly_charges_error`) no viene `null`, el
+paso sale con error y GitHub manda correo. Los tres de la cobranza se revisan
+desde el 2026-12-06: antes una mensualidad que no se generaba no le avisaba a
+nadie.
 
 **Lo que GitHub entrega de verdad es una llamada cada ~4 horas** (medido el
 2026-09-23: 8, 7, 5, 6 y 4 llamadas del 19 al 23 de septiembre). Las llamadas
@@ -154,6 +166,13 @@ push incompleta —o cualquier error en los avisos de partido— devolvía 500 y
 cobranza y la generación de mensualidades no corrían. Dos cosas que no tienen
 nada que ver entre sí.
 
+Lo mismo adentro del bloque diario: cada una de sus tres fases captura su error
+para no tumbar a las otras —que los recordatorios de la liga fallen no puede
+dejar a un club sin su mensualidad— y lo **devuelve** en su `*_error`. Hasta el
+2026-12-06 los dos recordatorios se lo tragaban: devolvían el conteo parcial
+como si hubieran terminado, contra lo que el mismo handler dice de la fase de
+partidos ("capturar no puede significar esconder") (PD-33).
+
 ### Qué devuelve
 
 Es el único rastro que deja este handler, así que trae todo lo que pasó:
@@ -167,22 +186,29 @@ Es el único rastro que deja este handler, así que trae todo lo que pasó:
     "corrio": true,
     "motivo": null,
     "resultado": {
-      "billing_reminders":        { "dueSoon": 0, "overdue": 2 },
-      "player_billing_reminders": { "dueSoon": 1, "overdue": 0 },
-      "monthly_charges_created":  23,
-      "monthly_charges_error":    null,
-      "bitacora_podada":          0
+      "billing_reminders":              { "dueSoon": 0, "overdue": 2 },
+      "billing_reminders_error":        null,
+      "player_billing_reminders":       { "dueSoon": 1, "overdue": 0 },
+      "player_billing_reminders_error": null,
+      "monthly_charges_created":        23,
+      "monthly_charges_error":          null,
+      "bitacora_podada":                0
     }
   },
   "monthly_charges_created": 23,
-  "monthly_charges_error": null
+  "monthly_charges_error": null,
+  "billing_reminders_error": null,
+  "player_billing_reminders_error": null
 }
 ```
 
 `corrio: false` con `motivo: "ya corrió hoy"` es lo normal en toda llamada que no
-sea la primera del día. Las dos claves de la raíz se conservan porque eran lo
-único que esta respuesta decía antes y del otro lado hay un servicio que no
-podemos inspeccionar; valen `null` —no `0`— cuando el bloque diario no corrió.
+sea la primera del día. Si una fase falló, `corrio: true` con
+`motivo: "no terminó: se reintenta en la siguiente llamada"`. Las claves de la
+raíz valen `null` —no `0`— cuando el bloque diario no corrió. Las dos de la
+mensualidad están ahí porque eran lo único que esta respuesta decía antes; las
+dos de los recordatorios, desde el 2026-12-06, para que `cron.yml` revise los
+tres errores en el mismo lugar sin confundir "no corrió hoy" con "falló".
 
 ## Notificaciones: la bandeja y el push
 
@@ -268,7 +294,7 @@ permiso de su tema**, y lo ve quien tenga ese permiso en esa organización
 
 | Tipo | Llega a | Permiso | En la liga lo ven | En el equipo lo ven |
 |---|---|---|---|---|
-| `billing_charge_new`, `billing_payment_recorded`, `billing_payment_rejected`, `billing_due_soon`, `billing_overdue` | equipo | `cobranza_liga` | — | dueño, admin, tesorero |
+| `billing_charge_new`, `billing_payment_recorded`, `billing_charge_voided`, `billing_payment_rejected`, `billing_due_soon`, `billing_overdue` | equipo | `cobranza_liga` | — | dueño, admin, tesorero |
 | `team_payment_reported` | liga | `cobranza_liga` | dueño, admin, tesorero | — |
 | `player_payment_reported`, `player_billing_due_soon`, `player_billing_overdue` | equipo | `cuotas_club` | — | dueño, admin, tesorero |
 | `score_reminder`, `match_not_started` | liga | `marcadores` | dueño, admin, editor | — |
@@ -2249,9 +2275,19 @@ las veces que lo llamen; ver "Cadencia del cron". Solo corre para ligas con
 `billing_reminders_enabled = TRUE`. Cadencia fija: "por vencer" una vez cuando
 faltan ≤3 días; "vencido" cada 3 días, hasta 4 veces. Todo va a la bandeja in-app
 del equipo (tabla `notifications`, tipos `billing_charge_new` / `billing_due_soon` /
-`billing_overdue` / `billing_payment_recorded`), sin push ni correo. Lo leen, en
-"Mis notificaciones", quienes tienen `cobranza_liga` en el equipo — dueño,
-administrador y tesorero; ver "Notificaciones".
+`billing_overdue` / `billing_payment_recorded` / `billing_charge_voided`), sin push
+ni correo. Lo leen, en "Mis notificaciones", quienes tienen `cobranza_liga` en el
+equipo — dueño, administrador y tesorero; ver "Notificaciones".
+
+**Cancelar un cargo tiene su propio aviso**, `billing_charge_voided` ("↩️ Cargo
+cancelado"), desde el 2026-12-06. Antes salía con el tipo del pago y la bandeja
+lo anunciaba como "✅ Pago registrado", aunque el título dijera "canceló un
+cargo" (PD-47). Los avisos de antes se quedan con su tipo (regla 4). Y sale una
+sola vez: cancelar otra vez el mismo cargo nunca creó otro ajuste, pero sí
+volvía a avisar.
+
+Si una corrida de recordatorios falla, no se pierde el día: devuelve su error,
+el cron lo reporta y la siguiente llamada lo reintenta (ver "Cadencia del cron").
 
 ### Frontend
 
@@ -2324,6 +2360,13 @@ modelo" siempre se refirió a la FORMA del libro, no a compartir filas.
   `tutor_email`), su situación (`activo` / `beca` / `baja`), el token de su estado
   de cuenta público (`share_token`) y cuándo se le recordó por última vez
   (`last_reminded_at`).
+  **El CURP no se repite dentro de un padrón**: lo validan el alta, la edición
+  y el importador, y detrás está `idx_club_members_team_curp`
+  (`UNIQUE (team_id, UPPER(curp))`, sin contar vacíos), que es lo que de verdad
+  lo garantiza. Hasta el 2026-12-06 solo lo revisaba el alta: la edición dejaba
+  poner el CURP de otra persona y dos altas simultáneas entraban las dos (M2 de
+  PD-27). Quien choca contra el índice recibe el mismo 409 que la validación,
+  nunca un 500; el importador se salta a esa persona, que ya está.
   > Las tablas anteriores, `team_player_accounts` y `player_ledger_entries`, ya
   > no las crea ni las usa nadie. Se tiran con
   > `scripts/cleanup-legacy-club-padron.mjs` (simula por defecto).
@@ -2411,12 +2454,14 @@ un número que no existe.
 
 ### Endpoints — `routes/playerBilling.js` (`/api/player-billing`)
 
-Todos los privados van con `teamOwnerRequired`, que ya existía y ya deja pasar
-tanto a la organización del equipo como a la de su liga.
+Todos los privados van con `teamClubRequired`, que deja pasar al club y no a su
+liga: el padrón no se le muestra a la liga (regla 7). Hasta el 2026-09-20 iban con
+`teamOwnerRequired`, que sí la dejaba pasar — ver más abajo.
 
 | Método | Ruta | Para qué |
 |---|---|---|
 | GET | `/teams/:id/overview` | KPIs, padrón con saldo, pagos por confirmar, flujo mensual, lotes repetibles |
+| GET | `/teams/:id/members` | Solo el padrón, sin saldos ni libros — lo que pide la sección Jugadores |
 | POST | `/teams/:id/members` | Alta en el padrón del club (una fila en `club_members`: persona y ficha juntas) |
 | PATCH | `/teams/:id/members/:memberId` | Edita persona **y** ficha de cobranza en una llamada |
 | DELETE | `/teams/:id/members/:memberId` | Baja si ya tiene movimientos; borrado real solo si nunca tuvo (misma URL que el PATCH: lo distingue el método) |
@@ -2438,10 +2483,21 @@ salir el teléfono del tutor, el id interno del jugador, ni rastro de ningún ot
 jugador. Van con su propio limitador (`publicStatementLimiter` /
 `reportPaymentLimiter` en `middleware/rateLimit.js`).
 
-> **Nombres en la API.** El padrón son `members` y su id es `member_id`; el
-> nombre es un solo `display_name`. `first_name` / `last_name` ya no existen
-> en este router — ver "Fase B" más abajo. Lo que sigue diciendo "player" es el
-> prefijo `/api/player-billing`, y ahí está dicho por qué.
+> **Nombres en la API.** El padrón son `members`, y cada uno trae su `id`
+> —en el overview y en `/members`, igual que en el alta y la edición—; el
+> nombre es un solo `display_name`. `member_id` es la columna de **un
+> movimiento** que apunta a quién es: la llevan los pendientes, el libro y lo
+> que se manda al crear cargos. Hasta el 2026-12-06 el overview llamaba
+> `member_id` al id del padrón y el alta lo devolvía como `member.id`, así que
+> el frontend leía uno u otro según de dónde viniera la fila (M3 de PD-27).
+> `first_name` / `last_name` ya no existen en este router — ver "Fase B" más
+> abajo. Lo que sigue diciendo "player" es el prefijo `/api/player-billing`, y
+> ahí está dicho por qué.
+>
+> **Jugadores pide solo el padrón.** El panel del club tiene tres secciones que
+> lo usan: Resumen y Finanzas necesitan saldos, KPIs y flujo, y piden el
+> overview; Jugadores solo enseña quién está, y pide `/members`, que no suma
+> ningún libro (M6 de PD-27, 2026-12-06).
 
 El comprobante no puede pasar por `POST /api/upload` porque ese exige sesión; la
 configuración de Cloudinary se sacó a **`utils/cloudinary.js`** en cuanto hubo un
@@ -2597,6 +2653,17 @@ backend de roster no se tocó; solo se agregó
 `GET /api/players/teams/:id/branches` para poder listarlos, porque hasta ahora la
 única puerta de entrada al roster era el panel de la LIGA aunque
 `branchTeamOwnerRequired` ya le diera acceso al equipo.
+
+**"Por cobrar" dice cuánto es de bajas.** Una baja que se fue debiendo sigue
+debiendo: su libro no se cierra y el KPI la sigue sumando, a propósito —sacarla
+escondería dinero que el club sí puede cobrar, y decidir que esa deuda ya no
+cuenta es del club, no de la plataforma (regla 10). Lo que faltaba era decirlo:
+la baja sale en la tabla de Cuotas, en gris, pero en el KPI su deuda se sumaba
+sin aviso a la del plantel activo, y en el Resumen ni siquiera hay tabla junto
+a la cifra. Desde el 2026-12-06 el overview manda
+`receivable_baja` y `receivable_baja_count`, y Resumen y Cuotas ponen debajo
+del monto "incluye $900 de 1 baja" (`receivableBajaNote` en `utils/money.js`);
+sin bajas que deban, no sale nada (M7 de PD-27).
 
 ### Pasada de estilo (lo que hacía falta para que se vea de herramienta de paga)
 
@@ -7872,7 +7939,7 @@ predicción»"), los otros textos del mismo tipo, su versión de push, y su tipo
 Es lo único que hace un renglón: no hay menú `⋯`, porque en el catálogo no hay nada que
 decidir.
 
-**No hay columna de canal.** 28 de los 30 salen por la bandeja: la columna repetía
+**No hay columna de canal.** 29 de los 31 salen por la bandeja: la columna repetía
 "Bandeja" en cada renglón y le quitaba ancho al nombre, que a 1280 px salía cortado. Debajo
 del nombre se dice solo el canal que no es la bandeja, con su estado en ese servidor: "Push en
 pausa", en gris, porque se apagó a propósito, o "Correo apagado", en rojo, porque es un hueco
@@ -7930,7 +7997,7 @@ interrogación, y corre en el CI:
 Lleva control: cambiar el tipo de una entrada la hace fallar con el archivo y la línea donde se
 escribe (`broadcasts.js:215`), y cambiar un texto, con el pedazo que ya no está. Del lado del
 frontend, `tests/unit/adminNotifications.test.mjs` arma el catálogo real del backend —es puro y
-vive en el mismo repositorio— y comprueba que los 30 se lean completos con las funciones de la
+vive en el mismo repositorio— y comprueba que los 31 se lean completos con las funciones de la
 bandeja, sin un "undefined": si el backend cambia el nombre de un dato de muestra, sale ahí.
 
 Por eso **un aviso nuevo se agrega al catálogo en el mismo commit**, o el CI no pasa.
@@ -7945,8 +8012,10 @@ Por eso **un aviso nuevo se agrega al catálogo en el mismo commit**, o el CI no
 
 #### Lo que dejó a la vista
 
-- **Cancelar un cargo llega con la etiqueta "Pago registrado"**: el mismo tipo sirve para
-  registrar un pago, cancelar un cargo y confirmar un pago reportado (PD-47).
+- ~~**Cancelar un cargo llega con la etiqueta "Pago registrado"**~~: el mismo tipo servía
+  para registrar un pago, cancelar un cargo y confirmar un pago reportado. Desde el
+  2026-12-06 cancelar un cargo tiene su tipo, `billing_charge_voided` ("Cargo cancelado"),
+  y el catálogo pasó a 31 (PD-47, ver "Recordatorios" en Cobranza).
 - **El push de "Marcador final" sale con el primer marcador completo**, aunque sea el parcial
   del primer cuarto: lo que la bandeja corrigió el 2026-09-27 con `gradable_at`. Se sumó a la
   lista de PD-02, para cuando el push se encienda.

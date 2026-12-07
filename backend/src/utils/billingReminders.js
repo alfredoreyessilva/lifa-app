@@ -71,8 +71,15 @@ async function notifyTeam(db, charge, type, title, body) {
   );
 }
 
+// Las dos funciones capturan su error para no tumbar al resto del bloque diario
+// (la mensualidad va después y es dinero), pero lo DEVUELVEN en `error`, igual
+// que runMonthlyChargeGeneration. Hasta el 2026-12-06 lo tragaban: devolvían el
+// conteo parcial como si hubieran terminado, el cron marcaba el día como hecho y
+// esos recordatorios se perdían sin que nadie se enterara (PD-33). Con `error`,
+// routes/notifications.js lo sube a la respuesta, cron.yml lo trata como falla y
+// el día queda sin cerrar para que la siguiente llamada lo reintente.
 export async function runBillingReminders(db) {
-  const result = { dueSoon: 0, overdue: 0 };
+  const result = { dueSoon: 0, overdue: 0, error: null };
 
   try {
     // (1) Cargos por vencer — una sola vez.
@@ -143,8 +150,9 @@ export async function runBillingReminders(db) {
       result.overdue++;
     }
   } catch (err) {
-    // No debe tumbar el resto del cron (avisos de partidos ya corrieron antes).
+    // No debe tumbar el resto del cron, pero tampoco esconderse: ver arriba.
     console.error('runBillingReminders falló:', err);
+    result.error = err.message;
   }
 
   return result;
@@ -191,7 +199,7 @@ async function notifyTeamAggregate(db, teamId, type, title, body) {
 }
 
 export async function runPlayerBillingReminders(db) {
-  const result = { dueSoon: 0, overdue: 0 };
+  const result = { dueSoon: 0, overdue: 0, error: null };
 
   try {
     // (1) Cuotas por vencer — una sola vez por movimiento.
@@ -278,8 +286,10 @@ export async function runPlayerBillingReminders(db) {
       result.overdue++;
     }
   } catch (err) {
-    // Mismo criterio que runBillingReminders: no debe tumbar el resto del cron.
+    // Mismo criterio que runBillingReminders: no tumba el resto del cron, y el
+    // error se devuelve.
     console.error('runPlayerBillingReminders falló:', err);
+    result.error = err.message;
   }
 
   return result;

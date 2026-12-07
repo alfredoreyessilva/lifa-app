@@ -136,6 +136,18 @@ jobs:
             exit 1
           fi
 
+          # Lo mismo para las tres fases de dinero del bloque diario: cada una
+          # captura su error para no tumbar a las otras y lo sube a la raíz de
+          # la respuesta. Hasta el 2026-12-06 solo se revisaba partidos_error,
+          # así que una mensualidad que no se generó no le avisaba a nadie
+          # (PD-33). Las tres vienen en null también cuando el bloque no corrió.
+          for clave in billing_reminders_error player_billing_reminders_error monthly_charges_error; do
+            if ! grep -q "\"$clave\":null" respuesta.json; then
+              echo "::error::La cobranza diaria falló (ver $clave en la respuesta). El día queda abierto y la siguiente llamada lo reintenta."
+              exit 1
+            fi
+          done
+
           # Resumen legible en la pestaña Actions, sin abrir el log.
           {
             echo "### Cron"

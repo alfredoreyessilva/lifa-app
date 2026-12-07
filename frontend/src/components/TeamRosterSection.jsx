@@ -41,7 +41,9 @@ export default function TeamRosterSection({ team, token }) {
   function loadMembers() {
     if (!veElPadron) return Promise.resolve();
     setError('');
-    return api.getPlayerBillingOverview(team.id, token)
+    // El padrón a secas: esta pestaña no usa saldos ni KPIs, que son lo caro
+    // del overview (M6 de PD-27).
+    return api.getClubMembers(team.id, token)
       .then(setData)
       .catch((e) => setError(e.message));
   }
@@ -151,7 +153,7 @@ export default function TeamRosterSection({ team, token }) {
             </thead>
             <tbody>
               {members.map((m) => (
-                <tr key={m.member_id} className={m.status === 'baja' ? 'row-muted' : ''}>
+                <tr key={m.id} className={m.status === 'baja' ? 'row-muted' : ''}>
                   <td>
                     <div className="cell-player">
                       {m.photo_url && <img src={m.photo_url} alt="" />}
@@ -212,7 +214,7 @@ export default function TeamRosterSection({ team, token }) {
             onCancel={() => setModal(null)}
             onSubmit={async (payload) => {
               if (modal.member) {
-                await api.updateTeamMember(team.id, modal.member.member_id, payload, token);
+                await api.updateTeamMember(team.id, modal.member.id, payload, token);
               } else {
                 await api.addTeamMember(team.id, payload, token);
               }
@@ -249,7 +251,7 @@ export default function TeamRosterSection({ team, token }) {
           danger
           onClose={() => setConfirm(null)}
           onConfirm={async () => {
-            await api.removeTeamMember(team.id, confirm.member_id, token);
+            await api.removeTeamMember(team.id, confirm.id, token);
             await afterChange();
           }}
         />

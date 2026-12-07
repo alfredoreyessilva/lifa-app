@@ -2779,6 +2779,17 @@ export async function initSchema() {
     await run(`ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_recipient_type_check`);
     await run(`ALTER TABLE notifications ADD CONSTRAINT notifications_recipient_type_check CHECK (recipient_type IN ('league', 'team', 'user'))`);
 
+    // ─────────────────────────────────────────────────────────────────────────
+    // El CURP no se repite dentro del padrón de un club (M2 de PD-27,
+    // 2026-12-06). El alta ya lo validaba, pero dos altas simultáneas pasaban
+    // las dos la validación, y la edición ni lo revisaba. Sin distinguir
+    // mayúsculas, como la validación de routes/playerBilling.js, que traduce el
+    // choque contra este índice al mismo 409. Un CURP vacío no es un CURP: el
+    // código lo guarda como NULL, y el `<> ''` cuida que una fila vieja con ''
+    // no cuente como repetida. Al crearlo, producción tenía 0 personas en el
+    // padrón y desarrollo-local 0 con CURP.
+    await run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_club_members_team_curp ON club_members (team_id, UPPER(curp)) WHERE curp IS NOT NULL AND curp <> ''`);
+
     await client.query('COMMIT');
   } catch (err) {
     // El ROLLBACK suelta el candado por sí solo (es de transacción). Se
