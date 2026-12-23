@@ -1,9 +1,10 @@
 // La cancha de noche de las imágenes para compartir: el pasto, las end zones, los
 // cascos y la letra con que se escriben. La imagen de un partido
 // (matchShareCard.js) usa la cancha acostada; la de la tabla de posiciones
-// (standingsShareCard.js), la del ranking de predicciones (rankingShareCard.js) y
-// la del bracket (bracketShareCard.js), la cancha de pie. Los cascos, la letra y
-// las end zones son los mismos, para que se reconozcan como la misma pieza.
+// (standingsShareCard.js), la del ranking de predicciones (rankingShareCard.js), la
+// del bracket (bracketShareCard.js), la de una jornada (weekShareCard.js) y la de la
+// temporada de un equipo (seasonShareCard.js), la cancha de pie. Los cascos, la letra
+// y las end zones son los mismos, para que se reconozcan como la misma pieza.
 //
 // Lo único repetido son los estilos de `.mh` en styles.css (end zones, pasto,
 // marcador), que en canvas se escriben a mano: si cambian allá, cambian aquí.
@@ -336,8 +337,9 @@ export function dibujarFranjas(ctx, w, { zonaArriba: cuerpo, franja, franjas }) 
 }
 
 // Las dos end zones son iguales siempre: de un color neutro, de nadie. Son de la
-// imagen, no del primer lugar ni de ningún equipo.
-export function dibujarEndZones(ctx, w, h, { zonaArriba, zonaAbajo }) {
+// imagen, no del primer lugar ni de ningún equipo. La excepción es la imagen de la
+// temporada de un equipo, que sí es de alguien: `color` es el suyo.
+export function dibujarEndZones(ctx, w, h, { zonaArriba, zonaAbajo }, color = ZONA) {
   const zonas = [
     { y: MARGEN, alto: zonaArriba - MARGEN },
     { y: h - zonaAbajo, alto: zonaAbajo - MARGEN },
@@ -347,7 +349,7 @@ export function dibujarEndZones(ctx, w, h, { zonaArriba, zonaAbajo }) {
     ctx.beginPath();
     ctx.rect(MARGEN, y, w - MARGEN * 2, alto);
     ctx.clip();
-    ctx.fillStyle = ZONA;
+    ctx.fillStyle = color;
     ctx.fillRect(MARGEN, y, w - MARGEN * 2, alto);
     franjasDeEndZone(ctx, MARGEN, y, w - MARGEN * 2, alto);
     ctx.restore();
@@ -355,6 +357,17 @@ export function dibujarEndZones(ctx, w, h, { zonaArriba, zonaAbajo }) {
   ctx.fillStyle = CAL;
   ctx.fillRect(MARGEN, zonaArriba - GOL, w - MARGEN * 2, GOL);
   ctx.fillRect(MARGEN, h - zonaAbajo, w - MARGEN * 2, GOL);
+}
+
+// Lo que va en las franjas se queda en la cancha: la sombra del último casco no se
+// derrama sobre la end zone de abajo.
+export function enLaCancha(ctx, w, h, { zonaArriba, zonaAbajo }, dibujar) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(MARGEN, zonaArriba, w - MARGEN * 2, h - zonaAbajo - zonaArriba);
+  ctx.clip();
+  dibujar();
+  ctx.restore();
 }
 
 // Las líneas de yarda, una entre cada dos franjas de banda a banda, y las marcas de
@@ -404,23 +417,43 @@ function bloqueTitulo(ctx, texto, detalle, ancho, escala, theme) {
   };
 }
 
-// La end zone de arriba: la liga, el título y el detalle, y abajo de ellos queda el
-// lugar de las etiquetas de las columnas. `g` trae { arriba, cabeza, zonaArriba }.
-export function dibujarCabecera(ctx, w, g, { header, logo, titulo, detalle }, theme) {
-  const { arriba, cabeza, zonaArriba } = g;
-  const disponible = zonaArriba - GOL - cabeza - arriba;
-  const ancho = w - (MARGEN + BANDA + PADDING_ZONA) * 2;
-  const escala = entre(disponible / ALTO_CABECERA, 0.6, 1.1);
+// La liga, el título y el detalle, centrados en una caja.
+export function dibujarTitular(ctx, caja, { header, logo, titulo, detalle }, theme) {
+  const escala = entre(caja.h / ALTO_CABECERA, 0.6, 1.1);
   const liga = header.league || 'CFBAMX';
   const torneo = [header.tournament, header.year].filter(Boolean).join(' ');
-  const fila = bloqueLiga(ctx, liga, torneo, logo, ancho, theme, escala);
-  const bloque = bloqueTitulo(ctx, titulo, detalle, ancho, escala, theme);
+  const fila = bloqueLiga(ctx, liga, torneo, logo, caja.w, theme, escala);
+  const bloque = bloqueTitulo(ctx, titulo, detalle, caja.w, escala, theme);
 
-  const sobra = Math.max(0, disponible - fila.alto - bloque.alto);
+  const sobra = Math.max(0, caja.h - fila.alto - bloque.alto);
   const hueco = Math.min(HUECO_MAXIMO, sobra / 3);
-  const inicio = arriba + (sobra - hueco) / 2;
-  fila.pintar(w / 2, inicio);
-  bloque.pintar(w / 2, inicio + fila.alto + hueco);
+  const inicio = caja.y + (sobra - hueco) / 2;
+  const cx = caja.x + caja.w / 2;
+  fila.pintar(cx, inicio);
+  bloque.pintar(cx, inicio + fila.alto + hueco);
+}
+
+// La end zone de arriba: el titular, y abajo de él queda el lugar de las etiquetas de
+// las columnas. `g` trae { arriba, cabeza, zonaArriba }.
+export function dibujarCabecera(ctx, w, { arriba, cabeza, zonaArriba }, contenido, theme) {
+  const orilla = MARGEN + BANDA + PADDING_ZONA;
+  dibujarTitular(ctx, { x: orilla, y: arriba, w: w - orilla * 2, h: zonaArriba - GOL - cabeza - arriba }, contenido, theme);
+}
+
+/**
+ * El pie, en la end zone de abajo: la marca al centro y, a los lados, lo que hace falta
+ * para leer la imagen (la fecha de corte, en qué hora están las horas). Lo que no hay no
+ * se escribe.
+ */
+export function dibujarPieDeZona(ctx, w, h, { zonaAbajo }, formatKey, { marca, izquierda, derecha }, theme, color = GRIS) {
+  const top = h - zonaAbajo + GOL;
+  const alto = zonaAbajo - GOL - MARGEN - BANDA;
+  const orilla = MARGEN + BANDA + PADDING_ZONA;
+  const l = letra(500, formatKey === 'story' ? 24 : 22, theme.fontBody);
+  const base = top + alto / 2 + altoDeLetra(ctx, l) / 2;
+  dibujarMarca(ctx, marca, w / 2, top + (alto - ALTO_MARCA[formatKey]) / 2, ALTO_MARCA[formatKey], theme);
+  if (izquierda) escribir(ctx, izquierda, orilla, base, l, color, 'left');
+  if (derecha) escribir(ctx, derecha, w - orilla, base, l, color, 'right');
 }
 
 // ── La tabla sobre la cancha ──
@@ -488,14 +521,27 @@ function anchoDeLineas(lineas, mide, extra) {
   return Math.max(...lineas.map((t, i) => mide(t) + (i === lineas.length - 1 ? extra : 0)));
 }
 
-// La letra más grande con la que caben TODOS los nombres, para que los renglones
-// se vean parejos: en una línea o, si el renglón da para eso y conviene, en dos. Lo
-// que va junto al nombre (`extra`) le quita ancho solo a su renglón: la pill del
-// comodín de un equipo no le quita espacio al de arriba. El nombre que ni a la
-// mínima cabe no cuenta —se va a recortar con "…" de todos modos— para que no
-// arrastre a todos los demás.
-function acomodarNombres(ctx, rows, maxW, extra, renglon, letraDe) {
-  const min = 22;
+// Con qué letra empieza a probarse un nombre en un renglón de la tabla: en una línea y,
+// si el alto da para eso, en dos.
+const tallasDeRenglon = (renglon) => ({
+  una: Math.round(entre(renglon * 0.58, 24, 44)),
+  dos: renglon < RENGLON_DOBLE ? null : Math.round(entre(renglon * 0.38, 24, 44)),
+  min: 22,
+});
+
+/**
+ * La letra más grande con la que caben TODOS los nombres en `maxW`, para que los
+ * renglones se vean parejos: en una línea o, si hay alto para eso y conviene, en dos.
+ * Lo que va junto al nombre (`extra`) le quita ancho solo a su renglón: la pill del
+ * comodín de un equipo no le quita espacio al de arriba. El nombre que ni a la mínima
+ * cabe no cuenta —se va a recortar con "…" de todos modos— para que no arrastre a
+ * todos los demás.
+ *
+ * @param {Array<{name:string}>} rows
+ * @param {{una:number, dos:number|null, min:number}} tallas  la letra con que se empieza
+ *   a probar en una línea y en dos (sin `dos`, solo en una) y la más chica que se acepta.
+ */
+function acomodarNombres(ctx, rows, maxW, extra, { una, dos, min }, letraDe) {
   const anchoEnUna = (r, l) => medir(ctx, r.name, l) + extra(r);
   const anchoEnDos = (r, l) => anchoDeLineas(splitName(r.name, (t) => medir(ctx, t, l), extra(r)), (t) => medir(ctx, t, l), extra(r));
   const talla = (base, anchoDe) => {
@@ -510,11 +556,125 @@ function acomodarNombres(ctx, rows, maxW, extra, renglon, letraDe) {
     return { talla: size, dosLineas, recortados: rows.filter((r) => anchoDe(r, letraDe(size)) > maxW).length };
   };
 
-  const enUna = acomodo(Math.round(entre(renglon * 0.58, 24, 44)), anchoEnUna, false);
-  if (renglon < RENGLON_DOBLE) return enUna;
-  const enDos = acomodo(Math.round(entre(renglon * 0.38, 24, 44)), anchoEnDos, true);
+  const enUna = acomodo(una, anchoEnUna, false);
+  if (!dos) return enUna;
+  const enDos = acomodo(dos, anchoEnDos, true);
   if (enDos.recortados !== enUna.recortados) return enDos.recortados < enUna.recortados ? enDos : enUna;
   return enDos.talla > enUna.talla ? enDos : enUna;
+}
+
+/**
+ * Los nombres de una lista que no es una tabla: con qué letra van todos y en cuántas
+ * líneas cada uno. `tallas` es la de acomodarNombres().
+ */
+export function acomodarLista(ctx, nombres, maxW, tallas, theme) {
+  const letraDe = (size) => letra(400, size, theme.fontDisplay, 0.01);
+  const { talla, dosLineas } = acomodarNombres(ctx, nombres.map((name) => ({ name })), maxW, () => 0, tallas, letraDe);
+  const l = letraDe(talla);
+  const alto = altoDeLetra(ctx, l);
+  const interlinea = alto + Math.round(talla * 0.24);
+  const mide = (t) => medir(ctx, t, l);
+  const lineasDe = (nombre) => (dosLineas && mide(nombre) > maxW ? splitName(nombre, mide) : [nombre]);
+  return {
+    ancho: Math.max(0, ...nombres.flatMap(lineasDe).map(mide)),
+    altoDe: (nombre) => alto + interlinea * (lineasDe(nombre).length - 1),
+    // Lo que sube un acento sobre la mayúscula, si algún nombre lo lleva: en un renglón
+    // apretado, sin contarlo, "ÁGUILAS" tocaría la línea de arriba.
+    acento: Math.max(0, ...nombres.map((n) => ctx.measureText(lineasDe(n)[0]).actualBoundingBoxAscent - alto)),
+    // Centrado en `midY`. La línea que ni a la letra más chica cabe se recorta.
+    escribir(nombre, x, midY, color, align = 'left') {
+      const lineas = lineasDe(nombre);
+      const primera = midY + alto / 2 - (interlinea * (lineas.length - 1)) / 2;
+      lineas.forEach((texto, i) => {
+        ponerLetra(ctx, l);
+        escribir(ctx, ellipsize(ctx, texto, maxW), x, primera + i * interlinea, l, color, align);
+      });
+    },
+  };
+}
+
+// Lo que se deja entre un texto y la línea de yarda, como mínimo, y lo que baja una coma, en
+// altos de letra. La línea se come dos píxeles de la franja de arriba.
+const AIRE_DE_RENGLON = 3;
+const COLA = 0.18;
+const GRUESO_DE_YARDA = 2;
+
+/**
+ * Un nombre y, debajo, su texto chico, en una franja de `alto`. Van centrados por sus
+ * mayúsculas, que es lo que se ve; si un acento tocaría la línea de arriba, o una coma la de
+ * abajo, se corren lo justo.
+ *
+ * @returns {{altoChico:number, arriba:(bloque:number) => number}} lo que le queda de alto al
+ *   texto chico, y dónde empieza el nombre según lo que midan los dos juntos.
+ */
+export function centrarEnRenglon(alto, { altoNombre, acento, hueco, altoChica }) {
+  const minimo = acento + AIRE_DE_RENGLON;
+  const abajo = altoChica * COLA + AIRE_DE_RENGLON + GRUESO_DE_YARDA;
+  return {
+    altoChico: Math.max(altoChica, alto - minimo - altoNombre - hueco - abajo),
+    arriba: (bloque) => Math.max(minimo, Math.min((alto - bloque) / 2, alto - abajo - bloque)),
+  };
+}
+
+// Dónde se parte una sede en dos: después de una coma, que es donde cambia de lugar a
+// ciudad ("CENTRO DEPORTIVO BORREGOS CCM, / CIUDAD DE MÉXICO"), y si no, donde las dos
+// líneas queden más parejas. `mide` dice cuánto ocupa un texto con la letra que lleva.
+export function partirEnDos(texto, mide, maxW) {
+  const cortes = [...texto.matchAll(/, /g)]
+    .map(({ index }) => [texto.slice(0, index + 1), texto.slice(index + 2)])
+    .filter((par) => par.every((t) => mide(t) <= maxW))
+    .sort((a, b) => Math.max(...a.map(mide)) - Math.max(...b.map(mide)));
+  return cortes[0] || splitName(texto, mide);
+}
+
+// De una línea a la siguiente, en altos de letra.
+const PASO_CHICO = 1.6;
+// Una línea se prefiere a dos mientras su letra no sea mucho más chica.
+const PREFERIR_UNA = 0.86;
+
+/**
+ * Un texto chico, como una sede, que se ajusta solo: una de 56 letras no le achica la suya
+ * a las demás. Va con la letra más grande que quepa en `maxW` y en `alto`, de `tope` a
+ * `min`: en una línea o, si así crece y el renglón da para eso, en dos.
+ *
+ * @returns {{alto:number, pintar:(x, y, align, color, primero?) => void}}
+ *   `alto` es lo que ocupa, y `y` donde empieza. `primero` es lo que va al principio en
+ *   otro color: { texto, color }.
+ */
+export function acomodarChico(ctx, texto, maxW, { tope, min, alto }, letraDe) {
+  const capDe = (size) => altoDeLetra(ctx, letraDe(size));
+  const mayor = (partir, altoDe) => {
+    for (let size = tope; size >= min; size -= 1) {
+      const lineas = partir(size);
+      if (altoDe(size) <= alto && lineas.every((t) => medir(ctx, t, letraDe(size)) <= maxW)) return { size, lineas };
+    }
+    return null;
+  };
+  const enUna = mayor(() => [texto], capDe);
+  const enDos = enUna?.size === tope ? null : mayor(
+    (size) => partirEnDos(texto, (t) => medir(ctx, t, letraDe(size)), maxW),
+    (size) => capDe(size) * (1 + PASO_CHICO),
+  );
+  const elegido = enDos && (!enUna || enUna.size < enDos.size * PREFERIR_UNA) ? enDos : enUna;
+  const { size, lineas } = elegido || { size: min, lineas: [texto] };
+  const l = letraDe(size);
+  const cap = capDe(size);
+  return {
+    alto: cap * (1 + PASO_CHICO * (lineas.length - 1)),
+    pintar(x, y, align, color, primero) {
+      lineas.forEach((linea, i) => {
+        ponerLetra(ctx, l);
+        const recortada = ellipsize(ctx, linea, maxW);
+        const base = y + cap * (1 + PASO_CHICO * i);
+        if (i > 0 || !primero) {
+          escribir(ctx, recortada, x, base, l, color, align);
+          return;
+        }
+        escribir(ctx, primero.texto, x, base, l, primero.color, 'left');
+        escribir(ctx, recortada.slice(primero.texto.length), x + medir(ctx, primero.texto, l), base, l, color, 'left');
+      });
+    },
+  };
 }
 
 /**
@@ -548,7 +708,7 @@ export function acomodarTabla(ctx, { columnas, filas, celda, extra = () => 0, ce
       letras: letrasDe,
       medidas,
       libre: sobra,
-      nombres: acomodarNombres(ctx, filas, sobra - SEPARACION_MINIMA * medidas.length, extra, renglon, letraNombre),
+      nombres: acomodarNombres(ctx, filas, sobra - SEPARACION_MINIMA * medidas.length, extra, tallasDeRenglon(renglon), letraNombre),
     };
   };
 

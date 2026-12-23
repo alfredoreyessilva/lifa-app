@@ -2870,6 +2870,17 @@ button.league-card {
   opacity: 0.8;
 }
 
+/* El título de lo elegido y, si aplica, su "Generar imagen": en un renglón, o el botón
+   abajo cuando el nombre del equipo no le deja lugar. */
+.filter-selected-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin: 0 0 16px;
+}
+.filter-selected-head .filter-selected-title { margin: 0; }
 .filter-selected-title {
   display: flex;
   align-items: center;
@@ -6873,9 +6884,10 @@ body.is-storefront .footer-links a:hover { color: var(--sf-ink); }
 
 /* Las dos ventanas que abre la página: necesitan más que los 480 px de siempre. */
 .modal:has(.flight-widget) { max-width: 720px; }
-/* Lo de adentro de la ventana de "Generar imagen", la misma en las cinco: un
-   partido, una tabla de posiciones, un bracket, un ranking de predicciones y la
-   tarjeta de un jugador (los *ImageButton.jsx y PlayerShareButton.jsx). */
+/* Lo de adentro de la ventana de "Generar imagen", la misma en las siete: un
+   partido, una jornada, la temporada de un equipo, una tabla de posiciones, un
+   bracket, un ranking de predicciones y la tarjeta de un jugador (los
+   *ImageButton.jsx y PlayerShareButton.jsx). */
 .share-image-panel {
   display: flex;
   flex-direction: column;

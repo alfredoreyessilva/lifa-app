@@ -295,7 +295,7 @@ export default function TournamentPage() {
                 matches={matchesToShow}
                 title={infoLabel || tournament.name}
                 shareText={tournament.name}
-                rankingHeader={shareHeader}
+                shareHeader={shareHeader}
                 emptyTitle="Calendario sin publicar"
                 emptyText="Este torneo aún no tiene partidos programados."
                 footer={bracketFooter}

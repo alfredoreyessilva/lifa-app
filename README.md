@@ -1029,9 +1029,12 @@ lifa-app/
         matchShareCard.js     "Generar imagen" de un partido: su portada, dibujada
                               en canvas (ver "La imagen para compartir")
         shareCardField.js     La cancha de noche: la acostada de la imagen de un
-                              partido, la de pie de la tabla, del ranking y del
-                              bracket, y lo que comparten: end zones, cascos,
-                              letra y la tabla que va sobre la cancha
+                              partido, la de pie de la tabla, del ranking, del
+                              bracket y del calendario, y lo que comparten: end
+                              zones, cascos, letra y la tabla sobre la cancha
+        weekShareCard.js      "Generar imagen" de una jornada completa, y
+        seasonShareCard.js    la de la temporada de un equipo. Qué dicen sale de
+        calendarImageFormat.js  aquí, pura (ver "Las imágenes del calendario")
         offlineQueue.js       La REGLA de la cola sin señal: qué se fusiona,
                               cuándo se reintenta, qué se enseña. Pura — la
                               cubre el CI (ver "Capturar sin señal")
@@ -1863,12 +1866,77 @@ hasta arriba: quien revisaba la Jornada 9 partido por partido volvía a empezar 
   automático un partido se queda programado para siempre, y el aviso amarillo salía en uno de
   hace semanas (`partidoProximo`).
 
+### Las imágenes del calendario
+
+Son dos, desde el 2026-12-23, y cada una tiene su botón **Generar imagen** junto al título:
+la de **una jornada completa**, en "Ver por: Jornada", y la de **la temporada completa de un
+equipo**, en "Ver por: Equipo". Se dibujan en el navegador con canvas 2D, en publicación
+(1080×1350) y en historia (1080×1920), y se comparten o se descargan. El texto que las
+acompaña lleva el link de ese mismo filtro. No tocan el backend: dibujan los partidos que
+la pantalla ya tiene.
+
+Van sobre la cancha de pie de la tabla de posiciones (`utils/shareCardField.js`): el título
+en la end zone de arriba, el pie en la de abajo y, entre las dos, una franja de pasto por
+partido. El alto de cada franja sale de cuántos partidos hay.
+
+- **No pueden decir otra cosa que la tarjeta.** La hora, el marcador, "Marcador por
+  capturar", la jornada, la sede y la conferencia salen de las mismas funciones que pintan
+  `MatchCard.jsx`. Lo que se arma con ellas vive en `calendarImageFormat.js`, sin canvas y
+  con sus pruebas.
+- **La zona horaria se dice una vez, al pie.** El partido que se juega en otra lo dice junto
+  a su hora, y una jornada ya jugada no lleva ninguna.
+- **La fecha de corte va mientras algo pueda cambiar.** Con todos los marcadores finales, "Al
+  23 de diciembre" en una jornada de octubre solo haría dudar de cuándo se jugó.
+
+**La de una jornada es de la competencia** (`weekShareCard.js`):
+
+- **Es neutra, como la tabla:** las end zones son de nadie y todos los partidos van iguales.
+- **Cada día lleva su banda** ("SÁBADO 3 DE OCTUBRE"), nunca más alta que un partido.
+- **El local a la izquierda, el visitante a la derecha y en medio la hora o el marcador.** En
+  publicación, con tres partidos o menos cada nombre va debajo de su casco, y hasta unos diez
+  la sede tiene su propia línea. Con más, la sede va debajo del local, que es quien recibe, y
+  la conferencia debajo del visitante: así el marcador se queda con el alto del renglón. Desde
+  unos 21 las dos se sueltan, porque ya no se leerían; la jornada más grande de hoy trae 16.
+- **El que ganó va en amarillo y el que perdió se apaga**, como en el bracket: entre dieciséis
+  renglones hay que encontrar al ganador de un vistazo. En vivo van los dos iguales.
+
+**La de la temporada es de un equipo** (`seasonShareCard.js`):
+
+- **La cancha es la suya.** Es la excepción a las end zones de nadie: van del color que la app
+  ya usa para él, con su nombre rotulado en la de arriba. Sale igual para cualquier equipo,
+  así que no toma partido. Su casco va en grande sobre el pasto y nunca sobre su color: uno
+  guinda en una end zone guinda se pierde.
+- **Un renglón por partido:** la fecha y la jornada, el rival, LOCAL o VISITA y dónde, y cómo
+  quedó, con los puntos del equipo primero. G, P y E llevan las tres formas de "Cómo llegan",
+  sin verde ni rojo.
+- **No lleva récord.** Qué partidos cuentan lo sabe la tabla de posiciones, no esta lista: los
+  playoffs y los scrimmages no cuentan. Una imagen con otro número que la tabla sería peor que
+  una sin número.
+- **Su conferencia se dice una vez, arriba**, sacada de sus partidos que no son un cruce. La
+  del rival en un cruce no sale.
+- **Los rivales llevan su logo de local** aunque jueguen de visita: el otro mira al lado
+  contrario, y en una lista los cascos saldrían encontrados.
+- **Con más de 18 partidos** (25 en historia) cada renglón va en una sola línea. Hoy el que
+  más tiene son 12.
+
+Lo que encontró verlas con los datos reales de siete torneos:
+
+1. En un renglón apretado la sede tocaba la línea de yarda. El nombre y su texto chico van
+   centrados por sus mayúsculas, que es lo que se ve, y se corren lo justo si un acento o una
+   coma tocaría una línea (`centrarEnRenglon`).
+2. La sede de la final de la LFA 2025, de 84 letras, salía con "…". La que no cabe se parte en
+   dos, y achica solo la suya.
+3. Safari no siempre tiene `letterSpacing` en canvas, y sin él el nombre rotulado saldría
+   junto y corrido: va letra por letra.
+
 ### Fuera de esta versión
 
 - **Un partido suelto deja media fila vacía.** Pasa cuando uno reprogramado forma su propio
   tramo: es cierto, y se prefirió a estirar la tarjeta y perder la proporción.
 - **El ranking y la quiniela siguen en el verde de `--card`,** sobre el panel nuevo.
-- **Sin probar en un teléfono real ni en Safari.** `content-visibility` llegó a Safari en la 18:
+- **La imagen de una jornada de un solo grupo,** que en "Ver por: Grupo" sí se puede filtrar, y
+  un botón en cada encabezado de "Calendario completo".
+- **Sin probar en un teléfono real ni en Safari,** tampoco las imágenes. `content-visibility` llegó a Safari en la 18:
   antes se ignora, y solo se pierde lo rápido.
 
 ## La página de una liga
@@ -4805,7 +4873,7 @@ protagonismo a las cifras y le quitaba neutralidad al medio.
   junto a su nombre, y la empujaba hacia abajo —440 px en un celular de 390—; lo
   pidió Alfredo, y ese mismo día pasaron a la misma ventana las otras tres que lo
   hacían: el bracket, el ranking de predicciones (también el de una quiniela) y la
-  tarjeta de un jugador. En las cinco la imagen se encoge con la ventana, sin pasar
+  tarjeta de un jugador. En todas la imagen se encoge con la ventana, sin pasar
   de 260 px, y los botones bajan a otro renglón si no caben: a 320 px se deslizaban
   de lado.
 - Cómo se escribe cada cifra (`.750`, `3-1-1`, `+12`) salió de

@@ -58,7 +58,7 @@ export default function CalendarPage() {
             matches={matches}
             title={category.name}
             mostrarTitulo={false}
-            rankingHeader={{
+            shareHeader={{
               league: category.league_name,
               tournament: category.tournament_name || category.name,
               context: category.tournament_name ? category.name : null,

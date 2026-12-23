@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { getMatchStatus, partidoProximo, partidoSiguiente } from '../utils/matchStatus.js';
-import { groupByJornada, jornadaDateRange, ordenarCalendario } from '../utils/matchDisplay.js';
+import { groupByJornada, jornadaDateRange, jornadaLabel, ordenarCalendario } from '../utils/matchDisplay.js';
 import { shareLink } from '../utils/share.js';
+import { generateSeasonCard } from '../utils/seasonShareCard.js';
+import { generateWeekCard } from '../utils/weekShareCard.js';
 import MatchCard from './MatchCard.jsx';
+import CalendarImageButton from './CalendarImageButton.jsx';
 import CalendarRanking from './CalendarRanking.jsx';
 import PoolRanking from './PoolRanking.jsx';
 import TeamStrip from './TeamStrip.jsx';
@@ -48,9 +51,8 @@ function getJornadas(matches) {
   return matches
     .filter((m) => m.week_label)
     .reduce((acc, m) => {
-      const label = /^\d+$/.test(m.week_label) ? `Jornada ${m.week_label}` : m.week_label;
-      const key   = m.week_label;
-      if (!seen.has(key)) { seen.add(key); acc.push({ key, label }); }
+      const key = m.week_label;
+      if (!seen.has(key)) { seen.add(key); acc.push({ key, label: jornadaLabel(key) }); }
       return acc;
     }, [])
     .sort((a, b) => {
@@ -150,10 +152,7 @@ function getConferencias(matches) {
 function getShareLabel(view, selected) {
   if (view === 'completo') return 'Compartir calendario';
   if (!selected) return null; // Oculto: estás viendo la lista de opciones (equipos/sedes/jornadas) sin elegir ninguna
-  if (view === 'jornada') {
-    const label = /^\d+$/.test(selected) ? `Jornada ${selected}` : selected;
-    return `Compartir calendario de la ${label}`;
-  }
+  if (view === 'jornada')     return `Compartir calendario de la ${jornadaLabel(selected)}`;
   if (view === 'equipo')      return `Compartir calendario de ${selected}`;
   if (view === 'sede')        return `Compartir calendario de ${selected}`;
   if (view === 'grupo')       return `Compartir calendario de ${selected}`;
@@ -168,11 +167,12 @@ export default function CalendarViewer({
   matches: matchesProp,
   title,
   shareText,
-  // Encabezado para la imagen del ranking, el mismo que el de la imagen de la
-  // tabla: { league, tournament, year, context, leagueLogo }. Cada página que
-  // usa el visor lo arma con lo que sabe de su contexto (liga / torneo /
-  // categoría · rama). `title` queda como respaldo si no se pasa `tournament`.
-  rankingHeader = {},
+  // Encabezado para las imágenes que salen de aquí —una jornada, la temporada de un
+  // equipo, el ranking—, el mismo que el de la imagen de la tabla: { league, tournament,
+  // year, context, leagueLogo }. Cada página que usa el visor lo arma con lo que sabe de
+  // su contexto (liga / torneo / categoría · rama). `title` queda como respaldo si no se
+  // pasa `tournament`.
+  shareHeader = {},
   emptyTitle = 'Calendario sin publicar',
   emptyText = 'Todavía no hay partidos programados.',
   // Lo que va abajo del último partido, en la pestaña Calendario: el bracket
@@ -338,7 +338,7 @@ export default function CalendarViewer({
     ? (conferencias.find((c) => String(c.id) === selected)?.name || null)
     : null;
   const shareSelected = view === 'sede' ? selectedSedeName : view === 'grupo' ? selectedGrupoName : view === 'conferencia' ? selectedConferenciaName : selected;
-  const subJornadaLabel = subJornada ? (/^\d+$/.test(subJornada) ? `Jornada ${subJornada}` : subJornada) : null;
+  const subJornadaLabel = subJornada ? jornadaLabel(subJornada) : null;
   const shareLabel = view === 'grupo' && selected && subJornadaLabel
     ? `Compartir calendario de ${shareSelected} — ${subJornadaLabel}`
     : getShareLabel(view, shareSelected);
@@ -444,7 +444,18 @@ export default function CalendarViewer({
           )}
           {view === 'jornada' && selected && (
             <>
-              <h3 className="filter-selected-title">{/^\d+$/.test(selected) ? `Jornada ${selected}` : selected}</h3>
+              <div className="filter-selected-head">
+                <h3 className="filter-selected-title">{jornadaLabel(selected)}</h3>
+                {filteredMatches.length > 0 && (
+                  <CalendarImageButton
+                    key={selected}
+                    title="Imagen de la jornada"
+                    subject={jornadaLabel(selected)}
+                    tournament={shareHeader.tournament || title}
+                    generate={(format, date) => generateWeekCard(selected, filteredMatches, format, { header: shareHeader, date })}
+                  />
+                )}
+              </div>
               <MatchGrid matches={filteredMatches} nextMatchIds={nextMatchIds} onAbrir={recordarPartido} />
             </>
           )}
@@ -465,7 +476,20 @@ export default function CalendarViewer({
           {view === 'equipo' && selected && (
             <>
               <button className="filter-back" onClick={clearSelection}>← Todos los equipos</button>
-              <h3 className="filter-selected-title">{selected}</h3>
+              <div className="filter-selected-head">
+                <h3 className="filter-selected-title">{selected}</h3>
+                {filteredMatches.length > 0 && (
+                  <CalendarImageButton
+                    key={selected}
+                    title="Imagen de la temporada"
+                    subject={`Temporada de ${selected}`}
+                    tournament={shareHeader.tournament || title}
+                    generate={(format, date) => generateSeasonCard(
+                      equipos.find((e) => e.name === selected), filteredMatches, format, { header: shareHeader, equipos, date },
+                    )}
+                  />
+                )}
+              </div>
               <MatchGrid matches={filteredMatches} nextMatchIds={nextMatchIds} onAbrir={recordarPartido} byJornada={false} />
             </>
           )}
@@ -565,14 +589,14 @@ export default function CalendarViewer({
       {tab === 'ranking' && (
         <CalendarRanking
           matchIds={matches.map((m) => m.id)}
-          header={{ title, ...rankingHeader }}
+          header={{ title, ...shareHeader }}
         />
       )}
 
       {tab === 'quiniela' && (
         <PoolRanking
           matchIds={matches.map((m) => m.id)}
-          header={{ title, ...rankingHeader }}
+          header={{ title, ...shareHeader }}
         />
       )}
     </div>

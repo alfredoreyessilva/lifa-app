@@ -15,6 +15,27 @@ entradas traen el post-mortem del bug que las provocó.
 
 ### Cambios
 
+- **Imagen de una jornada completa y de la temporada de un equipo (2026-12-23).** Lo pidió
+  Alfredo: ya se podía generar la de un partido. Dos botones "Generar imagen" nuevos en el
+  calendario, en "Ver por: Jornada" y en "Ver por: Equipo", en publicación e historia, sobre
+  la cancha de pie de la tabla. La de la jornada es neutra; la de la temporada lleva el color
+  del equipo y su nombre en la end zone. README, "Las imágenes del calendario". Sin tocar el
+  backend.
+  - **Lo que se movió.** `shareCardField.js` suma lo que comparten las dos (acomodar una
+    lista de nombres, un texto chico y el pie). Un solo botón para ambas,
+    `CalendarImageButton.jsx`. Y "Ver por: Jornada" ya dice "PLAYOFFS", como el calendario
+    completo: decía "PLAYOFF".
+  - **Verificado** en Chrome con los datos públicos de siete torneos (ONEFA 2025 y 2026, LFA
+    2024 a 2027 y PFL), leídos en solo lectura: un detector sobre `fillText` no encontró nada
+    recortado, encimado ni fuera de la cancha en ninguna jornada ni temporada, jugada o por
+    jugarse. Con datos alterados solo en memoria (en vivo, sin marcador, sin fecha, empates,
+    sin logos, hasta 40 partidos) solo se recortan nombres y sedes larguísimos. Por la página
+    real a 1280, 360 y 320 px, y en la compilación. Las imágenes de un partido, la tabla, el
+    ranking y el bracket salen iguales: 83 comparadas contra el código anterior, sin más
+    diferencia que el ruido del control. Unitarias: 952 (476 + 476), 22 nuevas.
+  - Sin desplegar. Sin probar en un teléfono real, en Safari (solo simulado sin
+    `letterSpacing`) ni con el panel nativo de compartir.
+
 - **El pase de lista ya tiene su suite, y encontró dos bugs (2026-12-06, PD-25).**
   El segundo del bloque de los grandes. Cierra PD-25; PD-54 nació y se cerró en el
   mismo cambio.
