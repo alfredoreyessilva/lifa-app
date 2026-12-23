@@ -166,6 +166,23 @@ es la regla 2 sin que nadie lo decidiera.
   que limpia todo es `taskkill /PID <bash de "npm run dev"> /T /F`, y después
   `netstat` para confirmar que el puerto quedó libre.
 
+**12. No se hace commit y push a `main` si las notas no coinciden con lo que se
+sube.** Un push a `main` despliega, así que las notas se escriben como van a ser
+ciertas **después** del push y van en el mismo commit que el cambio. Hasta el
+2026-12-23 decían "Sin desplegar", el push las volvía falsas y hacía falta un
+segundo commit solo para corregirlas.
+
+- **Antes del commit se revisa** que `docs/CHANGELOG.md`, `docs/ESTADO.md` (nivel,
+  fecha y número de pruebas), `docs/PENDIENTES.md` y el README digan lo que hace
+  el código, y que ninguna diga "sin desplegar" de algo que ya está en `main` o
+  se va con ese push. Si algo no coincide, se corrige primero.
+- **Se escribe "En producción desde el <fecha>"**, con la fecha del push y sin el
+  hash, que todavía no existe: `git log` lo dice. Lo que no se probó se sigue
+  diciendo.
+- **Después del push se comprueba** el CI y el despliegue, y el resultado se
+  cuenta en la respuesta. No hay commit de notas para decir que salió bien; solo
+  lo hay si algo falló y las notas quedaron falsas.
+
 ---
 
 ## Convenciones de código

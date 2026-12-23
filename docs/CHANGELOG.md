@@ -33,8 +33,12 @@ entradas traen el post-mortem del bug que las provocó.
     real a 1280, 360 y 320 px, y en la compilación. Las imágenes de un partido, la tabla, el
     ranking y el bracket salen iguales: 83 comparadas contra el código anterior, sin más
     diferencia que el ruido del control. Unitarias: 952 (476 + 476), 22 nuevas.
-  - Sin desplegar. Sin probar en un teléfono real, en Safari (solo simulado sin
-    `letterSpacing`) ni con el panel nativo de compartir.
+  - En producción desde ese día (`daf77f0`): CI verde, Vercel publicado y comprobadas por
+    Alfredo en el sitio público. Sin probar en un teléfono real, en Safari (solo simulado
+    sin `letterSpacing`) ni con el panel nativo de compartir.
+- **Las notas van en el mismo commit que el cambio (2026-12-23).** Lo pidió Alfredo: cada
+  despliegue pedía un segundo commit solo para quitar "Sin desplegar". Es la regla 12 de
+  CLAUDE.md. De paso se corrigieron otras tres notas que seguían diciéndolo.
 
 - **El pase de lista ya tiene su suite, y encontró dos bugs (2026-12-06, PD-25).**
   El segundo del bloque de los grandes. Cierra PD-25; PD-54 nació y se cerró en el
@@ -1681,7 +1685,7 @@ entradas traen el post-mortem del bug que las provocó.
   omitidos, con aviso en las tres que traían algo inservible. Y en el
   navegador, en escritorio: crear el partido sin fecha desde la ventana,
   editarlo para ponerle fecha, la tarjeta del calendario, la página del
-  partido y la imagen para compartir. Sin desplegar.
+  partido y la imagen para compartir.
 
 ## Octubre 2026
 
