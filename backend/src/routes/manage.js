@@ -23,6 +23,7 @@ import { ONEFA_LEAGUE_ID, ONEFA_CHOICES, defaultChoice, blockedReason, planOnefa
 import { interruptoresDeCategoria } from '../utils/rosterVisibility.js';
 import { orgTieneMiembros } from '../utils/orgMembers.js';
 import { equipoParaLaLiga } from '../utils/leagueInvites.js';
+import { lugarDelPartido } from '../utils/lugarDelPartido.js';
 import { equipoElegible, idDelEquipo, idAlEditar, enlazarPartidosDelEquipo, ENLAZAR_LOS_QUE_FALTEN, COLUMNAS_PARA_IMPORTAR } from '../utils/enlaceDeEquipos.js';
 
 const router = express.Router();
@@ -785,14 +786,22 @@ router.post('/categories/:categoryId/matches', authRequired, categoryOwnerRequir
   // "Partidos con fecha por definir"). La llave ausente o una cadena vacía
   // siguen siendo error: un input que se quedó vacío por descuido no debe
   // publicar un partido sin fecha.
-  const { home_team, away_team, match_date_local, venue_id, group_id, group_id_2, conference_id, conference_override_id, stream_links, ticket_links, week_label, status, home_score, away_score, timezone, branch_id, phase_id } = req.body;
+  const { home_team, away_team, match_date_local, stream_links, ticket_links, week_label, status, home_score, away_score, timezone } = req.body;
   const fechaPorDefinir = match_date_local === null;
   if (!isNonEmptyString(home_team) || !isNonEmptyString(away_team) || (!match_date_local && !fechaPorDefinir)) {
     return res.status(400).json({ error: 'Se requieren equipo local, visitante y fecha (o marcar "Fecha por definir")' });
   }
 
+  // La categoría es la de la ruta, que ya pasó la guarda; la que venga en el
+  // cuerpo no cuenta. La rama, la sede y lo demás sí llegan ahí, y tienen que
+  // ser de esta liga (README, "Un partido no sale de su liga").
+  const { lugar, error: lugarError } = await lugarDelPartido(
+    req.league, { ...req.body, category_id: undefined }, { category_id: req.category.id },
+  );
+  if (lugarError) return res.status(400).json({ error: lugarError });
+
   const resolvedStatus = status || 'scheduled';
-  const validationError = validateMatchFields({ home_team, away_team, stream_links, ticket_links, status: resolvedStatus, home_score, away_score, timezone, group_id, group_id_2 });
+  const validationError = validateMatchFields({ home_team, away_team, stream_links, ticket_links, status: resolvedStatus, home_score, away_score, timezone, group_id: lugar.group_id, group_id_2: lugar.group_id_2 });
   if (validationError) return res.status(400).json({ error: validationError });
 
   // Cadena de respaldo de zona horaria: la del partido -> la de la liga
@@ -808,16 +817,16 @@ router.post('/categories/:categoryId/matches', authRequired, categoryOwnerRequir
     INSERT INTO matches (category_id, branch_id, home_team, away_team, home_team_id, away_team_id, match_date, venue_id, group_id, group_id_2, conference_id, conference_override_id, stream_links, ticket_links, week_label, status, home_score, away_score, timezone, phase_id)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
-    req.category.id,
-    branch_id || null,
+    lugar.category_id,
+    lugar.branch_id,
     home_team.trim().toUpperCase(),
     away_team.trim().toUpperCase(),
     homeTeamId,
     awayTeamId,
     matchDateUtc,
-    venue_id  || null,
-    group_id  || null,
-    group_id_2 || null,
+    lugar.venue_id,
+    lugar.group_id,
+    lugar.group_id_2,
     // Si el partido sí tiene grupo, la conferencia se sabe por ahí — no se
     // guardan las dos cosas a la vez, para no tener dos fuentes de verdad.
     //
@@ -825,10 +834,10 @@ router.post('/categories/:categoryId/matches', authRequired, categoryOwnerRequir
     // porque la conferencia se deduce de los equipos. Se sigue aceptando para
     // la liga que todavía no le puso conferencia a sus equipos — ahí este
     // valor es el único que hay, y sirve de respaldo (ver utils/matchScope.js).
-    group_id ? null : (conference_id || null),
+    lugar.group_id ? null : lugar.conference_id,
     // La excepción explícita: "este partido va en ESTA conferencia aunque sus
     // equipos digan otra". Casi siempre null.
-    conference_override_id || null,
+    lugar.conference_override_id,
     JSON.stringify(Array.isArray(stream_links) ? stream_links.filter((u) => u && u.trim()) : []),
     JSON.stringify(Array.isArray(ticket_links) ? ticket_links.filter((u) => u && u.trim()) : []),
     week_label  ? week_label.trim().toUpperCase() : null,
@@ -841,7 +850,7 @@ router.post('/categories/:categoryId/matches', authRequired, categoryOwnerRequir
     // Fase del calendario (temporada regular, playoffs…). En null se deriva
     // de week_label al leer — ver utils/matchPhase.js — así que ninguna liga
     // tiene que capturarla para que su tabla de posiciones salga bien.
-    phase_id || null,
+    lugar.phase_id,
   );
 
   res.status(201).json(await db.prepare('SELECT * FROM matches WHERE id = ?').get(result.lastInsertRowid));
@@ -1354,7 +1363,7 @@ router.get('/matches/:id/venues', authRequired, matchScoreRequired, asyncHandler
 router.put('/matches/:id', authRequired, matchScoreRequired, asyncHandler(async (req, res) => {
   // match_date_local: igual que en creación, el string crudo del input
   // <datetime-local> (o ausente, si esta edición no toca la fecha/hora).
-  const { home_team, away_team, match_date_local, venue_id, group_id, group_id_2, conference_id, conference_override_id, stream_links, ticket_links, week_label, status, home_score, away_score, timezone, branch_id, category_id, is_draft, phase_id } = req.body;
+  const { home_team, away_team, match_date_local, stream_links, ticket_links, week_label, status, home_score, away_score, timezone, is_draft } = req.body;
   const m = req.match;
 
   // El visor tiene `marcadores` y no `partidos`: cambia lo del día del partido
@@ -1370,16 +1379,21 @@ router.put('/matches/:id', authRequired, matchScoreRequired, asyncHandler(async 
     }
   }
 
-  const effectiveCategoryId = category_id || m.category_id;
-  const effectiveCategory   = await db.prepare('SELECT * FROM categories WHERE id = ?').get(effectiveCategoryId);
+  // Dónde queda: la categoría, la rama, la sede, el grupo, la conferencia y la
+  // fase que tenía, o las que pide esta edición, que tienen que ser de la liga
+  // del partido (README, "Un partido no sale de su liga"). La guarda solo miró el
+  // partido, no a dónde lo mandan.
+  const { lugar, error: lugarError } = await lugarDelPartido(req.league, req.body, m);
+  if (lugarError) return res.status(400).json({ error: lugarError });
+
+  const effectiveCategory = await db.prepare('SELECT * FROM categories WHERE id = ?').get(lugar.category_id);
 
   // No se puede publicar (is_draft: false) un partido cuya Categoría o Rama
   // efectiva (la nueva, si se está cambiando en esta misma edición, o si no,
   // la que ya tenía) siga siendo la "Sin clasificar" automática.
   if (is_draft === false) {
-    const effectiveBranchId = branch_id !== undefined ? branch_id : m.branch_id;
-    const br = effectiveBranchId
-      ? await db.prepare('SELECT is_placeholder FROM branches WHERE id = ?').get(effectiveBranchId)
+    const br = lugar.branch_id
+      ? await db.prepare('SELECT is_placeholder FROM branches WHERE id = ?').get(lugar.branch_id)
       : null;
     if (effectiveCategory?.is_placeholder || br?.is_placeholder) {
       return res.status(400).json({ error: 'Este partido sigue en "Sin clasificar" — asígnale una categoría y rama reales antes de publicarlo.' });
@@ -1395,8 +1409,8 @@ router.put('/matches/:id', authRequired, matchScoreRequired, asyncHandler(async 
     home_score:  home_score  !== undefined ? home_score : m.home_score,
     away_score:  away_score  !== undefined ? away_score : m.away_score,
     timezone:    timezone    ?? m.timezone,
-    group_id:    group_id    !== undefined ? group_id   : m.group_id,
-    group_id_2:  group_id_2  !== undefined ? group_id_2 : m.group_id_2,
+    group_id:    lugar.group_id,
+    group_id_2:  lugar.group_id_2,
   };
 
   const validationError = validateMatchFields(resolved);
@@ -1405,9 +1419,7 @@ router.put('/matches/:id', authRequired, matchScoreRequired, asyncHandler(async 
   // Si el partido efectivo termina CON grupo, la conferencia se sabe por
   // ahí (nunca se guardan las dos a la vez, para no tener dos fuentes de
   // verdad) — igual que en creación.
-  const effectiveConferenceId = resolved.group_id
-    ? null
-    : (conference_id !== undefined ? (conference_id || null) : m.conference_id);
+  const effectiveConferenceId = lugar.group_id ? null : lugar.conference_id;
 
   // La fecha que queda. Se escribe directo, sin COALESCE, porque NULL ya no
   // es "no tocar": es "fecha por definir" (README, "Partidos con fecha por
@@ -1470,7 +1482,7 @@ router.put('/matches/:id', authRequired, matchScoreRequired, asyncHandler(async 
       conference_id = ?,
       conference_override_id = ?,
       branch_id    = ?,
-      category_id  = COALESCE(?, category_id),
+      category_id  = ?,
       is_draft     = COALESCE(?, is_draft),
       stream_links = COALESCE(?, stream_links),
       ticket_links = COALESCE(?, ticket_links),
@@ -1488,19 +1500,19 @@ router.put('/matches/:id', authRequired, matchScoreRequired, asyncHandler(async 
     // el "no tocar" es el primer parámetro en false.
     match_date_local !== undefined || timezone !== undefined,
     matchDateUtc,
-    venue_id  !== undefined ? (venue_id  || null) : m.venue_id,
-    group_id  !== undefined ? (group_id  || null) : m.group_id,
-    group_id_2 !== undefined ? (group_id_2 || null) : m.group_id_2,
+    lugar.venue_id,
+    lugar.group_id,
+    lugar.group_id_2,
     effectiveConferenceId,
-    conference_override_id !== undefined ? (conference_override_id || null) : m.conference_override_id,
-    branch_id !== undefined ? (branch_id || null) : m.branch_id,
-    toNull(category_id),
+    lugar.conference_override_id,
+    lugar.branch_id,
+    lugar.category_id,
     toNull(is_draft),
     toLinksJson(stream_links), toLinksJson(ticket_links), toNull(week_label), toNull(status),
     toNull(home_score), toNull(away_score), toNull(resolvedTimezone),
     // Se escribe directo (sin COALESCE) para poder BORRAR la fase mandando
     // null; con COALESCE, quitarla una vez puesta seria imposible.
-    phase_id !== undefined ? (phase_id || null) : m.phase_id,
+    lugar.phase_id,
     m.id
   );
 

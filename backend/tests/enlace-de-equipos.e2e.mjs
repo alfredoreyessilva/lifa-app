@@ -17,6 +17,9 @@
 // pierde porque alguien capture el marcador, aunque ese equipo haya salido de
 // la liga o se haya cambiado el nombre.
 //
+// La sección 14 es a dónde puede ir un partido: a ningún lado que no sea de su
+// liga (README, "Un partido no sale de su liga").
+//
 // Por qué una suite y no bastan las unitarias: todo el enlace es SQL —una
 // subconsulta que se pega dentro de otras sentencias— y lo único que puede
 // fallar en silencio es el viaje completo: el Excel subido de verdad, la
@@ -470,6 +473,88 @@ const C0 = (await call(`/leagues/${L1}/categories`, { method: 'POST', token: LIG
 const M_C0 = await aMano(C0, null, YAQUIS, AGUILAS);
 const enC0 = await partido(M_C0);
 ok(C0 && enC0?.home_team_id === Y.id && enC0?.away_team_id === A2.id, 'en una categoría sin torneo también cuentan los que juegan en la liga', lados(enC0));
+
+// README, "Un partido no sale de su liga" (PD-56). La categoría, la rama y lo
+// demás llegan por id en el cuerpo, y la guarda de la ruta solo mira la URL.
+// Las dos ligas de esta suite son de la misma cuenta, y es a propósito: quien
+// lleva dos tampoco las mezcla, y así no pasa una revisión que preguntara "¿tienes
+// permiso allá?" en vez de "¿es de la liga del partido?".
+console.log('\n=== 14. Un partido no sale de su liga (PD-56) ===');
+const crear = async (ruta, body) => (await call(ruta, { method: 'POST', token: LIGA, body })).data.id;
+async function estructura(leagueId, categoryId, branchId) {
+  const venue_id = await crear(`/manage/leagues/${leagueId}/venues`, { name: `Campo ${leagueId} ${stamp}`, city: 'Puebla' });
+  const conference_id = await crear(`/manage/branches/${branchId}/conferences`, { name: 'Norte' });
+  const group_id = await crear(`/manage/categories/${categoryId}/groups`, { name: `Grupo A ${stamp}` });
+  const group_id_2 = await crear(`/manage/branches/${branchId}/groups`, { name: 'Grupo B' });
+  const phase_id = await crear(`/manage/branches/${branchId}/phases`, { name: 'Temporada regular', type: 'round_robin' });
+  return { branch_id: branchId, venue_id, group_id, group_id_2, conference_id, conference_override_id: conference_id, phase_id };
+}
+const PROPIO = await estructura(L1, C1, B1);
+const AJENO = await estructura(L2, C3, B3);
+ok([...Object.values(PROPIO), ...Object.values(AJENO)].every(Boolean), 'las dos ligas tienen sede, conferencia, grupos y fase', json({ PROPIO, AJENO }));
+
+const completo = async (id) => json((await pool.query('SELECT * FROM matches WHERE id = $1', [id])).rows[0]);
+const cuantos = async () => json((await pool.query(
+  'SELECT category_id, COUNT(*)::int AS n FROM matches WHERE category_id = ANY($1::int[]) GROUP BY 1 ORDER BY 1', [[C1, C2, C3]])).rows);
+const vecinos = async () => (await call(`/manage/branches/${B3}/matches`, { token: LIGA })).data.length;
+const enLaVecina = await vecinos();
+const editar = (id, body) => call(`/manage/matches/${id}`, { method: 'PUT', token: LIGA, body });
+const nuevo = (body) => call(`/manage/categories/${C1}/matches`, {
+  method: 'POST', token: LIGA, body: { home_team: AGUILAS, away_team: FANTASMA, match_date_local: null, ...body },
+});
+const RECHAZO = /no es de esta (liga|categoría) o ya no existe/;
+
+// a) Crear.
+let contados = await cuantos();
+for (const [campo, id] of Object.entries(AJENO)) {
+  const r = await nuevo({ [campo]: id });
+  ok(r.status === 400 && RECHAZO.test(r.data.error || ''), `crear con ${campo} de la vecina: 400`, `=${r.status} ${json(r.data).slice(0, 160)}`);
+}
+const deOtraCategoria = await nuevo({ branch_id: B2 });
+ok(deOtraCategoria.status === 400, 'crear con la rama de otra categoría de la misma liga: 400', `=${deOtraCategoria.status}`);
+ok(await cuantos() === contados, 'y ninguno dejó un partido, ni aquí ni allá', `${contados} → ${await cuantos()}`);
+const conTodo = await nuevo({ ...PROPIO, category_id: C3 });
+ok(conTodo.status === 201 && conTodo.data.category_id === C1
+  && ['branch_id', 'venue_id', 'group_id', 'group_id_2', 'conference_override_id', 'phase_id'].every((c) => conTodo.data[c] === PROPIO[c]),
+  'crear con todo lo de su liga: 201, en la categoría de la ruta y no en la del cuerpo', `=${conTodo.status} ${json(conTodo.data).slice(0, 300)}`);
+
+// b) Editar. Con un marcador en la misma petición: se rechaza entera.
+const M_FIJO = await aMano(C1, B1, AGUILAS, FANTASMA);
+const antesDeMover = await completo(M_FIJO);
+for (const [campo, id] of Object.entries({ category_id: C3, ...AJENO })) {
+  const r = await editar(M_FIJO, { home_score: 50, [campo]: id });
+  ok(r.status === 400 && RECHAZO.test(r.data.error || ''), `editar con ${campo} de la vecina: 400`, `=${r.status} ${json(r.data).slice(0, 160)}`);
+}
+const mudanza = await editar(M_FIJO, { category_id: C3, ...AJENO });
+ok(mudanza.status === 400, 'mandarlo completo a la vecina, con su categoría y su rama: 400', `=${mudanza.status}`);
+ok(await completo(M_FIJO) === antesDeMover, 'y el partido no cambió en nada, ni en el marcador', `${antesDeMover} → ${await completo(M_FIJO)}`);
+ok(await vecinos() === enLaVecina, 'el calendario de la vecina sigue con sus mismos partidos', `${enLaVecina} → ${await vecinos()}`);
+
+// c) Un id que no es un id. Antes contestaban 500, al llegar a Postgres.
+const basura = [];
+for (const valor of ['abc', [PROPIO.venue_id], -1, 99999999999, true]) basura.push((await editar(M_FIJO, { venue_id: valor })).status);
+ok(basura.every((s) => s === 400), 'una sede que no es un id contesta 400', json(basura));
+
+// d) Lo que sí se puede: dentro de su liga, todo como siempre.
+const conLoSuyo = await editar(M_FIJO, Object.fromEntries(Object.entries(PROPIO).map(([c, v]) => [c, String(v)])));
+ok(conLoSuyo.status === 200 && ['venue_id', 'group_id', 'group_id_2', 'phase_id'].every((c) => conLoSuyo.data[c] === PROPIO[c]) && conLoSuyo.data.conference_id === null,
+  'ponerle lo de su liga, en texto como lo manda un <select>: 200', `=${conLoSuyo.status} ${json(conLoSuyo.data).slice(0, 300)}`);
+const sinRama = await editar(M_FIJO, { category_id: C2 });
+ok(sinRama.status === 400, 'cambiar la categoría y dejarle la rama de la otra: 400', `=${sinRama.status}`);
+const reubicado = await editar(M_FIJO, { category_id: String(C2), branch_id: String(B2) });
+ok(reubicado.status === 200 && reubicado.data.category_id === C2 && reubicado.data.branch_id === B2,
+  'moverlo a otra categoría de su liga, con su rama: 200', `=${reubicado.status} ${json(reubicado.data).slice(0, 200)}`);
+const vaciado = await editar(M_FIJO, { venue_id: null, group_id: '', group_id_2: null, conference_override_id: null, phase_id: '' });
+ok(vaciado.status === 200 && ['venue_id', 'group_id', 'group_id_2', 'conference_override_id', 'phase_id'].every((c) => vaciado.data[c] === null)
+  && vaciado.data.branch_id === B2, 'y quitarle la sede, los grupos y la fase: 200', `=${vaciado.status} ${json(vaciado.data).slice(0, 300)}`);
+
+// e) Uno que ya traía algo ajeno (se escribe en la base: por la app ya no se
+// puede). No es culpa de quien captura el marcador, así que no lo frena.
+await pool.query('UPDATE matches SET venue_id = $1 WHERE id = $2', [AJENO.venue_id, M_FIJO]);
+const captura = await editar(M_FIJO, { home_score: 14, away_score: 7, venue_id: AJENO.venue_id });
+ok(captura.status === 200 && captura.data.home_score === 14, 'capturar el marcador de uno que ya traía una sede ajena: 200', `=${captura.status} ${json(captura.data).slice(0, 160)}`);
+const corregido = await editar(M_FIJO, { venue_id: PROPIO.venue_id });
+ok(corregido.status === 200 && corregido.data.venue_id === PROPIO.venue_id, 'y ponerle la buena', `=${corregido.status}`);
 
 await pool.end();
 console.log(`\n${pass} OK, ${fail} FALLAS`);

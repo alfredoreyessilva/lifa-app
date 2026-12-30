@@ -15,6 +15,30 @@ entradas traen el post-mortem del bug que las provocó.
 
 ### Cambios
 
+- **Un partido no sale de su liga (2026-12-29, PD-56).** Era P0. README, "Un partido no sale
+  de su liga".
+  - **El hueco.** Al crear o editar un partido, el servidor revisaba que el partido fuera de
+    quien lo manda, y no a dónde lo mandaba: aceptaba la categoría, la rama, la sede, el grupo,
+    la conferencia y la fase de otra liga. Una liga podía publicar un partido en el calendario
+    de otra, y desde ahí solo la otra lo podía corregir o borrar. No enseñaba datos de nadie, y
+    desde las pantallas no se podía: había que mandar la petición a mano.
+  - **El arreglo.** `utils/lugarDelPartido.js`, una sola función para las dos rutas: todo lo
+    que llega con un partido es de su liga, y la rama, de su categoría. Lo que no, contesta 400
+    y no guarda nada de esa petición. Un id borrado o mal escrito también contesta 400; antes,
+    500.
+  - **Si llegó a pasar.** En lo público de producción, no: los 477 partidos publicados de las 3
+    ligas están en una categoría, una rama y una sede de su propia liga (API pública, solo
+    lectura, el mismo día). Los borradores y las ligas sin publicar no se han revisado. En
+    `desarrollo-local`, 0 de 1,047.
+  - **Verificado contra `desarrollo-local`**: las once suites, 0 fallas. `enlace-de-equipos`
+    pasa de 82 a 111 comprobaciones con su sección 14, que contra el código de antes marca 22
+    fallas. Además se calculó, en solo lectura, lo que manda cada una de las tres pantallas que
+    editan un partido para los 1,193 que había al terminar: solo se rechazan 2, que son los que
+    la propia prueba ensució al correr contra el código de antes. Unitarias: 1000 (503 + 497),
+    13 nuevas. Las pantallas no cambiaron y no se abrieron en el navegador.
+  - **Lo que dejó a la vista**, sin arreglar aquí: PD-59.
+  - En producción desde el 2026-12-29.
+
 - **Un equipo vive en varias ligas (2026-12-29, PD-07).** Alfredo contestó las cuatro
   preguntas que faltaban, y con eso `teams.league_id` dejó de significar dos cosas: dice qué
   liga creó al equipo, y da permisos solo mientras no se entrega. Cierra PD-07. README, "Un

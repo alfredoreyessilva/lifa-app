@@ -35,7 +35,6 @@ del README y ninguna tenía prioridad; así fue como un pendiente cerrado el
 |-|-|-|-|
 | PD-03 | P0 | La API tarda ~40 s en despertar | dinero |
 | PD-38 | P0 | Producción no puede mandar correos: recuperar la contraseña está apagado | configuración |
-| PD-56 | P0 | Una liga puede meter un partido en el calendario de otra | código |
 | PD-06 | P1 | `DELETE /admin/leagues/:id` borra el libro liga↔equipo | decisión |
 | PD-09 | P1 | El día del partido no se ha probado en una cancha | verificación |
 | PD-10 | P1 | Nadie le dice al visor que instale la app | decisión |
@@ -56,6 +55,7 @@ del README y ninguna tenía prioridad; así fue como un pendiente cerrado el
 | PD-53 | P2 | 65 partidos viejos de la LFA tienen un botón a la portada de YouTube | operación |
 | PD-57 | P2 | Las estadísticas de un partido sin publicar se leen sin cuenta | código |
 | PD-58 | P2 | La tarjeta de un jugador trae una parte de "perfil reclamado" que ya no va a existir | código |
+| PD-59 | P2 | Un partido que se cambia de rama se lleva la fase de la anterior | código |
 
 ---
 
@@ -108,21 +108,6 @@ Lo que hace falta, sin tocar código:
 - `RESEND_API_KEY` y `EMAIL_FROM` en las variables de entorno de Render. Al
   reiniciar, recuperar la contraseña y la verificación se prenden solas.
 - Probarlo una vez con una cuenta real: pedir el código y canjearlo.
-
-### PD-56 · Una liga puede meter un partido en el calendario de otra
-
-**Encontrado y comprobado el 2026-12-29**, con dos ligas de prueba en
-`desarrollo-local`, al revisar los permisos de un equipo (PD-07). Es P0 porque
-nadie sabía que existía, no porque haya pasado. Las pantallas no lo permiten:
-solo ofrecen las categorías y ramas de la propia liga. No enseña datos de nadie;
-ensucia lo que otra liga publica.
-
-Se cierra en el servidor, comprobando que lo que llega con un partido sea de la
-misma liga, como ya lo hace el importador de Excel con la rama. Va con su sección
-en una suite de punta a punta.
-
-Cómo se reproduce no se escribe aquí hasta que esté cerrado: el repositorio es
-público (PD-22).
 
 ---
 
@@ -475,8 +460,8 @@ publicar", en el README); sus estadísticas no preguntan lo mismo. Que las estad
 públicas es a propósito; que lo sean antes que su partido, no.
 
 Es P2 porque la captura todavía no se usa en una cancha (PD-09). Se cierra preguntando lo mismo
-que la página del partido antes de contestar. Cómo se reproduce, igual que en PD-56, no se escribe
-aquí.
+que la página del partido antes de contestar. Cómo se reproduce no se escribe aquí hasta que esté
+cerrado: el repositorio es público (PD-22).
 
 ### PD-58 · La tarjeta de un jugador trae una parte de "perfil reclamado" que ya no va a existir
 
@@ -485,6 +470,19 @@ jugador que "ya reclamó su perfil" (`players.user_id`), y `PlayerCardPage.jsx` 
 Nada llena esa columna: 0 filas en `desarrollo-local`. Y ese día quedó decidido que en CFBAMX no
 hay perfil por jugador (README, "Un roster es un documento, no un perfil"). Se cierra quitando esa
 parte de la ruta y de la pantalla; la columna se queda (regla 8).
+
+### PD-59 · Un partido que se cambia de rama se lleva la fase de la anterior
+
+Encontrado el 2026-12-29 al cerrar PD-56, leyendo el código. En "Partidos del Torneo", "Editar"
+deja cambiar la categoría y la rama de un partido, y su fase, su grupo y su conferencia puestos a
+mano se quedan con los de la rama vieja; esa ventana ni siquiera los enseña. En la rama nueva el
+partido no sale en el bracket ni decide el título, que buscan sus propias fases, y cuenta o no en
+la tabla según la fase de la otra.
+
+Es P2 porque los partidos que de verdad se mudan son los de "Sin clasificar", que llegan del Excel
+sin nada de eso, y porque se corrige eligiendo la fase en la ventana de la rama nueva. Se cierra
+soltando, al cambiar de rama, lo que era de la anterior: `lugarDelPartido()` ya sabe de quién es
+cada cosa.
 
 ---
 

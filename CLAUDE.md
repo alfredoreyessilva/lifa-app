@@ -251,6 +251,7 @@ lo inventaba el mismo código que se estaba probando.
   `EMAIL_TRANSPORT=log`) y las demás: `authRequired` está en todas las rutas
   con sesión. Cambio de cómo un partido se enlaza con sus equipos —crear,
   editar, los Excel, publicar, o dar de alta, invitar o inscribir un equipo—
+  o de a qué categoría, rama o sede puede ir (`utils/lugarDelPartido.js`)
   → `enlace-de-equipos.e2e.mjs`, más `predicciones.e2e.mjs` si toca publicar.
   Cambio del pase de lista, de su acumulado o de quién aparece en la lista de
   un partido (`utils/attendance.js`, las altas y bajas del roster) →

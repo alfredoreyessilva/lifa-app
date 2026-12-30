@@ -927,6 +927,9 @@ lifa-app/
                               liga, quién contesta por él, y cuándo un equipo
                               sale en el home. Puro, también con su versión de
                               SQL — ver "Un equipo vive en varias ligas"),
+                              lugarDelPartido.js (a qué categoría, rama, sede,
+                              grupo, conferencia y fase puede ir un partido:
+                              solo a las de su liga),
                               email.js (los dos correos con código, por Resend;
                               EMAIL_TRANSPORT=log para el backend de pruebas)
       seed.js                Datos de ejemplo para desarrollo local
@@ -1358,6 +1361,36 @@ en la lista, con la razón debajo ("Hoy se llama…", "Ya no está en tu liga"),
 puede guardar sin cambiarlo. Solo se avisa del nombre que no está conectado con
 ningún equipo, que es el que no cuenta en la tabla; ese también se puede dejar, y
 si el equipo ya está invitado se conecta cuando acepte.
+
+### Un partido no sale de su liga
+
+Además de sus equipos, un partido dice dónde va: su categoría, su rama, su sede, y
+el grupo, la conferencia y la fase que traiga puestos a mano. **Todo eso es de la
+misma liga que el partido, y la rama, de su categoría.** Lo comprueba
+`lugarDelPartido()` (`utils/lugarDelPartido.js`) en las dos rutas que lo reciben,
+crear y editar; los dos Excel ya lo hacían, porque buscan cada cosa por su nombre
+dentro de la liga.
+
+Hasta el 2026-12-29 nadie lo comprobaba (PD-56). La guarda de esas rutas mira la
+categoría o el partido de la URL, que sí es de quien pregunta, y no lo que viene en
+la petición. Desde las pantallas no se podía, porque solo ofrecen lo de la propia
+liga; mandando la petición a mano, una liga publicaba un partido en el calendario
+de otra, y desde ese momento solo la otra lo podía borrar.
+
+Tres decisiones de esa función:
+
+- **Se pregunta de qué liga es, no si quien edita tiene permiso allá.** Quien lleva
+  dos ligas tampoco pasa un partido de una a la otra: sus equipos, sus rosters y su
+  tabla se quedarían en la primera.
+- **Solo se revisa lo que cambia.** Si un partido ya traía algo que no es de su
+  liga, capturar el marcador no se frena por eso.
+- **Lo ajeno y lo que no existe se contestan igual** ("no es de esta liga o ya no
+  existe", 400), para no decir qué hay en una liga ajena. Un id que ya se borró
+  contestaba 500.
+
+Lo recorre la sección 14 de `tests/enlace-de-equipos.e2e.mjs`. Lo que sigue
+abierto es más chico y dentro de una misma liga: un partido que se cambia de rama se
+lleva la fase de la anterior (PD-59).
 
 ### Lo que no se hizo, a propósito
 
