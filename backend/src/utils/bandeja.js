@@ -37,6 +37,10 @@ export const PERMISO_POR_AVISO = {
   league_publish_declined:  'perfil',
   league_verified:          'perfil',
   league_unverified:        'perfil',
+  // Una liga quiere a un equipo, y lo que el equipo contesta: lo lee quien lo
+  // puede contestar o invitar, de los dos lados.
+  league_team_invite:       'participacion',
+  league_team_answer:       'participacion',
   // Quién entró a la organización.
   team_claimed:             'miembros',
   org_admin_claimed:        'miembros',

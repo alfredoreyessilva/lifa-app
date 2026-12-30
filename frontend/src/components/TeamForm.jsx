@@ -63,7 +63,9 @@ function UploadButton({ onUploaded, label, disabled }) {
 // /registrar-equipo o editado desde su propio panel sin liga de origen).
 // Ahí, y solo ahí, se muestran país/descripción (viven en la organización
 // del equipo, no en "teams") y el interruptor de aparecer en el home — un
-// equipo de liga sigue exactamente igual que antes, sin estos campos.
+// equipo de liga sigue exactamente igual que antes, sin estos campos. El que
+// juega en una liga sin publicar tiene ese interruptor en su perfil, no aquí
+// (TeamProfileSection).
 export default function TeamForm({ initial, onSubmit, onCancel, submitLabel, independent = false, countries = [] }) {
   const [form, setForm] = useState({
     name:          initial?.name          || '',
@@ -121,8 +123,10 @@ export default function TeamForm({ initial, onSubmit, onCancel, submitLabel, ind
     // solo se editan en el formulario del equipo independiente. Desde el panel
     // de liga ni siquiera se muestran, así que tampoco se mandan: mandarlos con
     // el valor con el que arrancó el formulario pisaba la descripción de la
-    // organización con una cadena vacía.
-    const { country_id, description, ...resto } = form;
+    // organización con una cadena vacía. Con el interruptor del home pasa lo
+    // mismo: apagaría el que se acaba de prender en el perfil, con este
+    // formulario abierto.
+    const { country_id, description, show_on_platform, ...resto } = form;
     try {
       await onSubmit({
         ...resto,
@@ -143,7 +147,7 @@ export default function TeamForm({ initial, onSubmit, onCancel, submitLabel, ind
         // El <select> de país manda '' cuando no hay ninguno elegido, y del
         // otro lado es una columna INTEGER: '' la truena (22P02) y el guardado
         // completo respondía "Error interno del servidor".
-        ...(independent ? { country_id: country_id || null, description } : {}),
+        ...(independent ? { country_id: country_id || null, description, show_on_platform } : {}),
       });
     } catch (e) {
       setError(e.message);

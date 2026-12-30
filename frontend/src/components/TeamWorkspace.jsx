@@ -1,8 +1,10 @@
 import { NavLink } from 'react-router-dom';
 import OrgLogoBar from './OrgLogoBar.jsx';
+import TeamLeagueInvites from './TeamLeagueInvites.jsx';
 import { initials } from '../utils/matchDisplay.js';
 import { useAccentColor } from '../utils/color.js';
 import { puedeAlguno, etiquetaDeMiRol } from '../utils/permisos.js';
+import { hasLeagueAccount, leaguesLabel } from '../utils/teamLeagues.js';
 
 // Cascarón común de todas las secciones del panel de un equipo.
 //
@@ -29,7 +31,7 @@ const SECTIONS = [
   // guardados y abriría una ventana de incompatibilidad al desplegar, que es
   // caro por una etiqueta. Lo que cambia es cómo se llama, no dónde vive.
   { to: '/jugadores',         label: 'Padrón',       permisos: ['cuotas_club', 'roster'] },
-  { to: '/estado-de-cuenta',  label: 'Con la liga',  hideWhenIndependent: true, permisos: ['cobranza_liga'] },
+  { to: '/estado-de-cuenta',  label: 'Con la liga',  needsLeagueAccount: true, permisos: ['cobranza_liga'] },
   // El perfil lo VE todo el que puede ver el panel —un coach incluido— y lo
   // edita quien tiene 'perfil'. La pestaña no se esconde: lo que se apaga son
   // los campos, adentro. Esconderle a un coach el equipo entero le dejaría un
@@ -50,9 +52,9 @@ export default function TeamWorkspace({ team, children }) {
   useAccentColor(team.brand_color);
 
   const base = `/panel/equipo/${team.id}`;
-  const isIndependent = !team.league_id;
+  const withAccount = hasLeagueAccount(team);
   const sections = SECTIONS.filter((s) => (
-    !(s.hideWhenIndependent && isIndependent) && puedeAlguno(team, ...s.permisos)
+    !(s.needsLeagueAccount && !withAccount) && puedeAlguno(team, ...s.permisos)
   ));
 
   return (
@@ -70,7 +72,7 @@ export default function TeamWorkspace({ team, children }) {
           <span className="eyebrow">Panel del club</span>
           <h1>{team.name}</h1>
           <div className="ws-head-meta">
-            <span>{isIndependent ? 'Equipo independiente' : team.league_name}</span>
+            <span>{leaguesLabel(team)}</span>
             {team.is_verified && <span className="pill is-ok">✓ Verificado</span>}
             {/* Con qué rol entró quien mira. Sin esto, alguien que ve menos
                 pestañas que su compañero no tiene forma de saber por qué. */}
@@ -91,6 +93,8 @@ export default function TeamWorkspace({ team, children }) {
           </NavLink>
         ))}
       </nav>
+
+      <TeamLeagueInvites team={team} />
 
       {children}
     </div>

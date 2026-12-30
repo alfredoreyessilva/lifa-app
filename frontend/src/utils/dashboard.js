@@ -10,6 +10,7 @@ import { getMatchStatus } from './matchStatus.js';
 import { mediaHref } from './mediaPanel.js';
 import { etiquetaDeMiRol } from './permisos.js';
 import { storeHref } from './storePanel.js';
+import { isIndependent, leaguesLabel } from './teamLeagues.js';
 
 /* ---------- La banda ---------- */
 
@@ -49,8 +50,8 @@ export function organizationsOf({ leagues, teams, organizations } = {}) {
     name: team.name,
     logo: team.logo_url || null,
     // Lo mismo que dice el encabezado de su panel (TeamWorkspace).
-    what: !team.league_id ? 'Equipo independiente'
-      : team.league_name ? `Equipo · ${team.league_name}` : 'Equipo',
+    what: isIndependent(team) ? leaguesLabel(team)
+      : ['Equipo', leaguesLabel(team)].filter(Boolean).join(' · '),
     role: etiquetaDeMiRol(team),
     href: `/panel/equipo/${team.id}`,
   }));

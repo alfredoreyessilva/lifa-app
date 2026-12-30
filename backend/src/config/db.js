@@ -4,6 +4,7 @@ import { HOY_MX } from '../utils/sqlDates.js';
 import { decidirCandadoProduccion, hoyEnMexico } from '../utils/prodGuard.js';
 import { TODOS_LOS_ROLES } from '../utils/orgRoles.js';
 import { ESTADOS_ASISTENCIA } from '../utils/attendance.js';
+import { ESTADOS_DE_INVITACION } from '../utils/leagueInvites.js';
 import { NIVELES_DE_CAPTURA, TIPOS_DE_JUGADA, ROLES_DE_PARTICIPANTE } from '../utils/plays.js';
 import {
   FORMAS_DE_ENTREGA, LADOS, MOVIMIENTOS, RENGLONES_DE_PAGO, RENGLONES_UNICOS, TIPOS_DE_RENGLON,
@@ -1314,15 +1315,14 @@ export async function initSchema() {
     // existían con la restricción vieja.
     await run(`ALTER TABLE teams ALTER COLUMN league_id DROP NOT NULL`);
 
-    // "¿Aparece en el home?" para un equipo INDEPENDIENTE es decisión propia
-    // del equipo, sin aprobación de nadie de por medio — mismo criterio que
-    // products.show_on_platform, no el de leagues.is_public/publish_requested
-    // (esos sí pasan por un admin). Un equipo que SÍ tiene liga sigue
-    // apareciendo exactamente igual que hoy (por ser miembro del roster de
-    // una liga pública, ver /leagues/all-teams) sin que este campo le afecte
-    // en nada. Nace en FALSO: un equipo independiente nuevo no aparece en el
-    // home hasta que su representante lo pida expresamente desde su panel —
-    // no se le limita ninguna otra función de la plataforma por seguir así.
+    // "¿Aparece en el home?" es decisión propia del equipo, sin aprobación de
+    // nadie de por medio — mismo criterio que products.show_on_platform, no el
+    // de leagues.is_public/publish_requested (esos sí pasan por un admin). A uno
+    // que juega en una liga publicada este campo no le afecta: sale por ella
+    // (equipoEnElHomeSql, en utils/leagueInvites.js). Nace en FALSO: un equipo
+    // nuevo no aparece en el home hasta que su representante lo pida
+    // expresamente desde su panel — no se le limita ninguna otra función de la
+    // plataforma por seguir así.
     await run(`ALTER TABLE teams ADD COLUMN IF NOT EXISTS show_on_platform BOOLEAN NOT NULL DEFAULT FALSE`);
     await run(`CREATE INDEX IF NOT EXISTS idx_teams_show_on_platform ON teams(show_on_platform) WHERE league_id IS NULL`);
 
@@ -2771,6 +2771,30 @@ export async function initSchema() {
     // no cuente como repetida. Al crearlo, producción tenía 0 personas en el
     // padrón y desarrollo-local 0 con CURP.
     await run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_club_members_team_curp ON club_members (team_id, UPPER(curp)) WHERE curp IS NOT NULL AND curp <> ''`);
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // La invitación de una liga a un equipo que ya existe (PD-07, 2026-12-29;
+    // README, "Un equipo vive en varias ligas"). Aceptarla crea su fila en
+    // `league_teams`; esta tabla solo guarda quién invitó y qué contestaron.
+    //
+    // El índice único es solo de las pendientes: una liga puede volver a
+    // invitar a quien le dijo que no, pero no tener dos sin contestar. La lista
+    // de estados sale de utils/leagueInvites.js, como la de los roles (regla 6).
+    await run(`
+      CREATE TABLE IF NOT EXISTS league_team_invites (
+        id SERIAL PRIMARY KEY,
+        league_id INTEGER NOT NULL REFERENCES leagues(id) ON DELETE CASCADE,
+        team_id INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+        status TEXT NOT NULL DEFAULT 'pending'
+          CHECK (status IN (${ESTADOS_DE_INVITACION.map((e) => `'${e}'`).join(', ')})),
+        invited_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        answered_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        answered_at TIMESTAMP
+      )
+    `);
+    await run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_league_team_invites_pending ON league_team_invites (league_id, team_id) WHERE status = 'pending'`);
+    await run(`CREATE INDEX IF NOT EXISTS idx_league_team_invites_team ON league_team_invites (team_id)`);
 
     await client.query('COMMIT');
   } catch (err) {

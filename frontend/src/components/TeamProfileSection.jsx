@@ -3,6 +3,7 @@ import { api } from '../api/client.js';
 import TeamForm from './TeamForm.jsx';
 import { initials } from '../utils/matchDisplay.js';
 import { puede } from '../utils/permisos.js';
+import { choosesHome, isIndependent } from '../utils/teamLeagues.js';
 import { useTeamPaint } from '../utils/useTeamPaint.js';
 
 // El perfil público del equipo: lo que ve cualquiera en CFBAMX. Es el
@@ -13,7 +14,9 @@ export default function TeamProfileSection({ team, token, onChange }) {
   const [mode, setMode] = useState('view');
   const [error, setError] = useState('');
   const [countries, setCountries] = useState([]);
-  const isIndependent = !team.league_id;
+  // Con una liga publicada sale en el home por ella; si no, lo decide el equipo.
+  const decidesHome = choosesHome(team);
+  const independent = isIndependent(team);
   // El perfil lo VE cualquiera que pueda ver el panel —un coach incluido, que
   // para eso existe ese rol— y lo EDITA quien tiene 'perfil'. Por eso esta
   // pestaña no se esconde: lo que desaparece es el botón de editar. Esconderle
@@ -21,15 +24,15 @@ export default function TeamProfileSection({ team, token, onChange }) {
   const puedeEditar = puede(team, 'perfil');
 
   useEffect(() => {
-    if (!isIndependent) return;
+    if (!independent) return;
     api.getCountries().then((d) => setCountries(d.countries)).catch(() => setCountries([]));
-  }, [isIndependent]);
+  }, [independent]);
 
   return (
     <div>
       {error && <div className="form-error">{error}</div>}
 
-      {isIndependent && puedeEditar && (
+      {decidesHome && puedeEditar && (
         <div
           className="form-error"
           style={{
@@ -43,7 +46,9 @@ export default function TeamProfileSection({ team, token, onChange }) {
           <span>
             {team.show_on_platform
               ? 'Tu equipo aparece en el home de CFBAMX.'
-              : 'Tu equipo es privado por ahora — puedes usar todas las herramientas sin que nadie más lo vea.'}
+              : independent
+                ? 'Tu equipo es privado por ahora — puedes usar todas las herramientas sin que nadie más lo vea.'
+                : 'Tu equipo no aparece en el home de CFBAMX: no juega en ninguna liga publicada. Puedes mostrarlo tú.'}
           </span>
           <button
             className={`btn btn-sm ${team.show_on_platform ? 'btn-ghost' : 'btn-accent'}`}
@@ -68,7 +73,7 @@ export default function TeamProfileSection({ team, token, onChange }) {
         <TeamForm
           key={team.id}
           initial={team}
-          independent={isIndependent}
+          independent={independent}
           countries={countries}
           submitLabel="Guardar cambios"
           onCancel={() => setMode('view')}

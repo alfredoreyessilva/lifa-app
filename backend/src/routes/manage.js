@@ -22,7 +22,8 @@ import { buildBranchStandings } from '../utils/branchStandings.js';
 import { ONEFA_LEAGUE_ID, ONEFA_CHOICES, defaultChoice, blockedReason, planOnefaMode } from '../utils/onefaMode.js';
 import { interruptoresDeCategoria } from '../utils/rosterVisibility.js';
 import { orgTieneMiembros } from '../utils/orgMembers.js';
-import { equipoElegible, idDelEquipo, enlazarPartidosDelEquipo, ENLAZAR_LOS_QUE_FALTEN, COLUMNAS_PARA_IMPORTAR } from '../utils/enlaceDeEquipos.js';
+import { equipoParaLaLiga } from '../utils/leagueInvites.js';
+import { equipoElegible, idDelEquipo, idAlEditar, enlazarPartidosDelEquipo, ENLAZAR_LOS_QUE_FALTEN, COLUMNAS_PARA_IMPORTAR } from '../utils/enlaceDeEquipos.js';
 
 const router = express.Router();
 
@@ -625,6 +626,23 @@ router.post('/branches/:branchId/teams', authRequired, branchOwnerRequired, asyn
 
   const team = await db.prepare('SELECT * FROM teams WHERE id = ?').get(team_id);
   if (!team) return res.status(404).json({ error: 'Equipo no encontrado' });
+
+  // Solo los de la liga, que ya aceptaron jugar en ella, los que ya eran
+  // invitados de este torneo o los que ya estaban en esta rama. Hasta el
+  // 2026-12-29 entraba cualquier equipo por su id, sin preguntarle (README, "Un
+  // equipo vive en varias ligas").
+  const { elegible } = await db.prepare(`
+    SELECT (
+      EXISTS (SELECT 1 FROM league_teams WHERE league_id = ? AND team_id = ?)
+      OR EXISTS (SELECT 1 FROM tournament_teams WHERE tournament_id = ? AND team_id = ?)
+      OR EXISTS (SELECT 1 FROM branch_teams WHERE branch_id = ? AND team_id = ?)
+    ) AS elegible
+  `).get(req.league.id, team.id, req.category.tournament_id, team.id, req.branch.id, team.id);
+  if (!elegible) {
+    return res.status(409).json({
+      error: 'Ese equipo no está en tu liga. Invítalo desde Equipos y, cuando acepte, inscríbelo aquí.',
+    });
+  }
 
   const scopeError = await validateScopeForBranch(req.branch, conference_id, group_id);
   if (scopeError) return res.status(400).json({ error: scopeError });
@@ -1431,11 +1449,13 @@ router.put('/matches/:id', authRequired, matchScoreRequired, asyncHandler(async 
     ? ((timezone !== undefined ? timezone : m.timezone) || req.league.timezone || 'America/Mexico_City')
     : null; // null aquí = "no tocar" para el COALESCE de abajo
 
-  // Se re-resuelve en cada edición (no solo cuando cambia el nombre) — así,
-  // si un equipo se inscribe al torneo DESPUÉS de haberse creado el
-  // partido, la próxima vez que se edite el partido queda conectado solo.
-  const homeTeamId = await idDelEquipo(effectiveCategory, resolved.home_team);
-  const awayTeamId = await idDelEquipo(effectiveCategory, resolved.away_team);
+  // Un lado que todavía no tenía equipo se busca en cada edición, no solo
+  // cuando cambia el nombre. Uno que ya lo tenía se queda con él mientras no le
+  // cambien el nombre: capturar un marcador no lo saca de la tabla (idAlEditar).
+  const homeTeamId = await idAlEditar(effectiveCategory, resolved.home_team,
+    { nombreAnterior: m.home_team, idAnterior: m.home_team_id });
+  const awayTeamId = await idAlEditar(effectiveCategory, resolved.away_team,
+    { nombreAnterior: m.away_team, idAnterior: m.away_team_id });
 
   await db.prepare(`
     UPDATE matches SET
@@ -1584,23 +1604,6 @@ async function getTeamWithOrgFields(id) {
   `).get(id);
 }
 
-// Busca equipos de CUALQUIER liga por nombre — para inscribir a un
-// torneo un equipo que no sea de la liga dueña de ese torneo.
-router.get('/teams/search', authRequired, asyncHandler(async (req, res) => {
-  const q = (req.query.q || '').trim();
-  if (q.length < 2) return res.json([]);
-
-  const teams = await db.prepare(`
-    SELECT t.*, l.name AS home_league_name
-    FROM teams t
-    LEFT JOIN leagues l ON l.id = t.league_id
-    WHERE t.name ILIKE ?
-    ORDER BY t.name ASC
-    LIMIT 20
-  `).all(`%${q}%`);
-  res.json(teams);
-}));
-
 router.post('/leagues/:leagueId/teams', authRequired, leagueOwnerRequired, asyncHandler(async (req, res) => {
   const {
     name, logo_url, away_logo_url, cover_url, city, institution, maps_url, contact_email, contact_phone,
@@ -1642,8 +1645,9 @@ router.post('/leagues/:leagueId/teams', authRequired, leagueOwnerRequired, async
   // Y lo da de alta en el roster de la liga (`league_teams`), que es la tabla
   // que contesta "¿este equipo es de esta liga?" en el modelo nuevo — la que
   // usa la cobranza, y la que permite que un equipo esté en varias ligas.
-  // `teams.league_id` de arriba es la columna del modelo viejo y sigue ahí
-  // porque medio `leagues.js` la lee todavía (ver "Pendientes abiertos").
+  // `teams.league_id` de arriba dice otra cosa: qué liga lo creó, que es quien
+  // lo administra mientras no lo entregue (README, "Un equipo vive en varias
+  // ligas").
   //
   // Sin esta línea, la fila de league_teams solo aparecía en el SIGUIENTE
   // arranque del servidor, por el backfill de initSchema(): un equipo recién
@@ -1663,7 +1667,7 @@ router.post('/leagues/:leagueId/teams', authRequired, leagueOwnerRequired, async
 
   // Los partidos de la liga que ya lo nombraban en texto —los que se
   // capturaron antes de que el equipo existiera— quedan enlazados ahora,
-  // igual que al agregar a la liga un equipo que ya existía (PD-50). Así
+  // igual que cuando uno que ya existía acepta la invitación (PD-50). Así
   // entró ONEFA 2025: Borregos Querétaro no existía, sus 10 partidos se
   // cargaron con su nombre, y crearlo no los enlazó.
   await enlazarPartidosDelEquipo(newTeam, { leagueId: req.league.id });
@@ -1868,6 +1872,11 @@ router.put('/teams/:id', authRequired, teamOwnerRequired, asyncHandler(async (re
 // volver a quedar vacía, porque `DELETE /organizations/:id/members/:userId`
 // rechaza quitar al último (400) y rechaza quitar a un owner sin ceder antes el
 // puesto (409).
+//
+// Y desde el 2026-12-29 hay un segundo candado, porque el equipo puede jugar en
+// varias ligas: si ya está en la lista de otra, inscrito en una de sus ramas o
+// con movimientos en su cuenta, borrarlo se llevaría lo de esa otra —también su
+// libro, que la regla 5 declara inborrable—, y eso ya no es dañarse a sí misma.
 router.delete('/teams/:id', authRequired, teamOwnerRequired, asyncHandler(async (req, res) => {
   if (await orgTieneMiembros(req.team.organization_id)) {
     return res.status(409).json({
@@ -1875,7 +1884,26 @@ router.delete('/teams/:id', authRequired, teamOwnerRequired, asyncHandler(async 
     });
   }
 
-  await db.prepare('DELETE FROM teams WHERE id = ?').run(req.team.id);
+  const { id, league_id: creadoPor } = req.team;
+  const { en_otra: enOtra } = await db.prepare(`
+    SELECT (
+      EXISTS (SELECT 1 FROM league_teams WHERE team_id = ? AND league_id IS DISTINCT FROM ?)
+      OR EXISTS (SELECT 1 FROM team_ledger_entries WHERE team_id = ? AND league_id IS DISTINCT FROM ?)
+      OR EXISTS (
+        SELECT 1 FROM branch_teams bt
+        JOIN branches b   ON b.id = bt.branch_id
+        JOIN categories c ON c.id = b.category_id
+        WHERE bt.team_id = ? AND c.league_id IS DISTINCT FROM ?
+      )
+    ) AS en_otra
+  `).get(id, creadoPor, id, creadoPor, id, creadoPor);
+  if (enOtra) {
+    return res.status(409).json({
+      error: 'Este equipo también juega en otra liga, así que no se puede eliminar: se llevaría su cuenta y sus rosters allá. Si ya no participa en la tuya, sácalo de tu liga.',
+    });
+  }
+
+  await db.prepare('DELETE FROM teams WHERE id = ?').run(id);
   res.json({ ok: true });
 }));
 
@@ -1980,9 +2008,15 @@ router.get('/leagues/:leagueId/manage', authRequired, leagueOwnerRequired, async
       groups:  await db.prepare('SELECT * FROM groups WHERE category_id = ? ORDER BY sort_order ASC, name ASC').all(cat.id),
     }))
   );
-  const teams  = await db.prepare('SELECT * FROM teams WHERE league_id = ? ORDER BY sort_order ASC, name ASC').all(league.id);
+  // Los de su lista (`league_teams`), no los que creó: de aquí se eligen los
+  // equipos de un partido, y uno que llegó por invitación también juega.
+  const teams  = await db.prepare(`
+    SELECT t.* FROM league_teams lt JOIN teams t ON t.id = lt.team_id
+    WHERE lt.league_id = ?
+    ORDER BY t.sort_order ASC, t.name ASC
+  `).all(league.id);
   const venues = await db.prepare('SELECT * FROM venues WHERE league_id = ? ORDER BY sort_order ASC, name ASC').all(league.id);
-  res.json({ league, categories: categoriesWithMatches, teams, venues });
+  res.json({ league, categories: categoriesWithMatches, teams: teams.map(equipoParaLaLiga), venues });
 }));
 
 

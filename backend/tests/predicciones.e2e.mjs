@@ -246,8 +246,11 @@ ok(detalle6.prev_match_id === M2 && detalle6.next_match_id === M4,
 ok((await votar(F1, M5, 'home')).status === 201, 'sin fecha se puede votar');
 ok((await call('/notifications/mine', { token: F1 })).status === 200, 'y la bandeja de quien lo votó sigue respondiendo');
 
-const conFecha = await call(`/manage/matches/${M5}`, { method: 'PUT', token: LIGA, body: { match_date_local: '2026-12-12T18:00' } });
-ok(conFecha.status === 200 && conFecha.data.match_date === '2026-12-13T00:00:00.000Z', 'al editar se le pone fecha', JSON.stringify(conFecha.data.match_date));
+// Una fecha por venir: de un partido que ya se jugó no se avisa. Era fija
+// (el 12 de diciembre de 2026) y al día siguiente esta sección empezó a fallar.
+const conFecha = await call(`/manage/matches/${M5}`, { method: 'PUT', token: LIGA, body: { match_date_local: EN_UNA_SEMANA } });
+const enUTC = new Date(Date.parse(`${EN_UNA_SEMANA}Z`) + 6 * 36e5).toISOString(); // 18:00 del Centro
+ok(conFecha.status === 200 && conFecha.data.match_date === enUTC, 'al editar se le pone fecha', JSON.stringify([conFecha.data.match_date, enUTC]));
 const otraVez = await call(`/manage/matches/${M5}`, { method: 'PUT', token: LIGA, body: { match_date_local: null } });
 ok(otraVez.status === 200 && otraVez.data.match_date === null, 'y se le puede volver a quitar', JSON.stringify(otraVez.data.match_date));
 // Los dos avisos se escriben después de responder: se espera a que estén los dos.

@@ -422,8 +422,23 @@ router.get('/me', authRequired, asyncHandler(async (req, res) => {
   // simplemente desaparecía de "Mi panel" para su propio dueño.
   // country_id/description/is_verified vienen de su organización (la capa
   // de identidad común), no existen como columna propia de "teams".
+  //
+  // `leagues` son las ligas en las que juega, que pueden ser varias (README, "Un
+  // equipo vive en varias ligas"); `league_name` y `league_slug`, la que lo creó.
+  // `is_public` va porque de eso depende si salir en el home lo decide el equipo.
+  // `has_league_account` es si tiene cuenta con alguna: también con una de la que
+  // ya lo sacaron y le quedaron movimientos (`leaguesOfTeam` en billing.js).
   const teams = await db.prepare(`
     SELECT t.*, l.name AS league_name, l.slug AS league_slug,
+           COALESCE((
+             SELECT json_agg(json_build_object(
+                      'id', jl.id, 'name', jl.name, 'slug', jl.slug, 'is_public', jl.is_public
+                    ) ORDER BY jl.name)
+             FROM league_teams lt JOIN leagues jl ON jl.id = lt.league_id
+             WHERE lt.team_id = t.id
+           ), '[]'::json) AS leagues,
+           (EXISTS (SELECT 1 FROM league_teams lt WHERE lt.team_id = t.id)
+            OR EXISTS (SELECT 1 FROM team_ledger_entries e WHERE e.team_id = t.id)) AS has_league_account,
            o.country_id AS country_id, o.description AS description, o.is_verified AS is_verified,
            COALESCE(om.role, CASE WHEN t.owner_user_id = ? THEN 'owner' END) AS my_role
     FROM teams t

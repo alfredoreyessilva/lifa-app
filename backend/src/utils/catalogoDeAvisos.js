@@ -77,7 +77,7 @@ export const TEMAS = [
   {
     clave: 'miembros',
     nombre: 'Quién entra y quién transmite',
-    nota: 'Quién se suma al equipo de trabajo de una liga o un equipo, y qué medio se suma a un partido.',
+    nota: 'Qué equipo entra a una liga, quién se suma al equipo de trabajo de una liga o un equipo, y qué medio se suma a un partido.',
   },
   {
     clave: 'cfbamx',
@@ -115,6 +115,7 @@ const CUOTAS = 'backend/src/routes/playerBilling.js';
 const RECORDATORIOS = 'backend/src/utils/billingReminders.js';
 const ADMIN = 'backend/src/routes/admin.js';
 const INVITACIONES = 'backend/src/routes/invites.js';
+const INVITACIONES_DE_LIGA = 'backend/src/routes/leagueInvites.js';
 const TRANSMISIONES = 'backend/src/routes/broadcasts.js';
 const CORREO = 'backend/src/utils/email.js';
 const MENSAJES = 'backend/scripts/mandar-mensaje.mjs';
@@ -711,6 +712,65 @@ export const CATALOGO_DE_AVISOS = [
   },
 
   // ── Quién entra y quién transmite ───────────────────────────────────────
+  {
+    tipo: 'league_team_invite',
+    tema: 'miembros',
+    como: 'guardado',
+    para: ['equipo', 'liga'],
+    canales: ['bandeja'],
+    cuando: 'Cuando una liga invita a jugar en ella a un equipo que ya existe, desde Equipos → «Invitar equipo».',
+    sinRepetir: [
+      'Una sola invitación sin contestar por liga y equipo: mientras no contesten, la liga no puede mandar otra.',
+      'Le llega a uno de los dos, nunca a los dos: al equipo si ya se administra solo y, si no, a la liga que lo creó.',
+    ],
+    ojo: [
+      'Crear un equipo nuevo en la liga no avisa a nadie: nace siendo suyo.',
+      'Si la liga cancela la invitación, el aviso se queda; al abrirlo ya no hay nada que contestar.',
+    ],
+    muestra: {
+      de: EQUIPO,
+      titulo: 'Liga del Valle invitó a Halcones a jugar en su liga',
+      cuerpo: 'Contesta desde el panel de tu equipo. Si aceptas, la liga lo puede inscribir en sus torneos; no edita tu perfil ni ve tu padrón.',
+    },
+    variantes: [
+      { titulo: 'Liga del Norte invitó a Halcones a jugar en su liga', cuerpo: 'Todavía no le entregas su perfil, así que contestas tú, en Equipos.' },
+    ],
+    fuentes: {
+      [INVITACIONES_DE_LIGA]: [
+        "'league_team_invite'",
+        ' a jugar en su liga',
+        'Contesta desde el panel de tu equipo. Si aceptas, la liga lo puede inscribir en sus torneos; no edita tu perfil ni ve tu padrón.',
+        'Todavía no le entregas su perfil, así que contestas tú, en Equipos.',
+      ],
+    },
+  },
+  {
+    tipo: 'league_team_answer',
+    tema: 'miembros',
+    como: 'guardado',
+    para: ['liga'],
+    canales: ['bandeja'],
+    cuando: 'Cuando un equipo contesta la invitación de una liga, sí o no. Por uno sin entregar contesta la liga que lo creó.',
+    sinRepetir: ['Uno por invitación: se contesta una sola vez.'],
+    ojo: ['A quien contestó no le llega nada: lo acaba de hacer.'],
+    muestra: {
+      de: LIGA,
+      titulo: 'Halcones ya juega en Liga del Valle',
+      cuerpo: 'Aceptó tu invitación. Ya sale en Equipos, y lo puedes inscribir en tus ramas.',
+    },
+    variantes: [
+      { titulo: 'Halcones no aceptó la invitación', cuerpo: 'No va a jugar en Liga del Valle. Sigue sin salir en tu lista de equipos.' },
+    ],
+    fuentes: {
+      [INVITACIONES_DE_LIGA]: [
+        "'league_team_answer'",
+        ' ya juega en ',
+        'Aceptó tu invitación. Ya sale en Equipos, y lo puedes inscribir en tus ramas.',
+        ' no aceptó la invitación',
+        '. Sigue sin salir en tu lista de equipos.',
+      ],
+    },
+  },
   {
     tipo: 'team_claimed',
     tema: 'miembros',

@@ -182,10 +182,20 @@ export const ORG_TYPE_LABELS = {
   team: 'Equipo independiente',
 };
 
-// Un equipo entra a esta lista de dos formas: independiente (sin liga) o entregado
-// por su liga. Ver GET /admin/organizations y README, "Organizaciones: publicar y
-// verificar".
-export const isHandedOverTeam = (org) => org.type === 'team' && org.league_id != null;
+// Un equipo entra a esta lista cuando se administra solo. `league_id` dice si juega
+// en alguna liga (la primera, si son varias; `league_name` las trae todas). Ver GET
+// /admin/organizations y README, "Organizaciones: publicar y verificar".
+export const isLeagueTeam = (org) => org.type === 'team' && org.league_id != null;
+
+// Si un equipo sale en el home y por qué: juega en una liga publicada, o decidió
+// mostrarse. El admin lo ve, no lo toca. `in_home` lo calcula el backend; mientras
+// no viene se lee lo que decidió el equipo.
+export function teamInHome(org) {
+  if (!(org.in_home ?? org.show_on_platform)) {
+    return { shown: false, why: 'No juega en una liga publicada ni ha decidido mostrarse' };
+  }
+  return { shown: true, why: org.show_on_platform ? 'Lo decidió el equipo, desde su panel' : 'Juega en una liga publicada' };
+}
 
 // `plan='pro'` con la fecha vencida ya no es Pro. Sin fecha, Pro no vence.
 export function planStatus(org, now = new Date()) {
@@ -205,7 +215,7 @@ export function membershipsLine(memberships) {
   return (memberships ?? []).map((m) => `${m.role_label || m.role} de ${m.name}`).join(' · ');
 }
 
-// Qué es cada organización de la lista. Un equipo dice de qué liga es, y si
+// Qué es cada organización de la lista. Un equipo dice en qué ligas juega, y si
 // agregar a alguien ahí es su entrega, que no se deshace.
 export function organizationKind(org) {
   if (org.type === 'league') return 'Liga';
@@ -230,7 +240,7 @@ export function organizationOptions(organizations, query, limit = 40) {
 export function handoverWarning(org) {
   if (!org?.handover) return '';
   return org.league_name
-    ? `Esto es la entrega de ${org.name}: pasa a administrarse solo, ${org.league_name} deja de ver su padrón y ya no lo puede entregar ni eliminar. No se deshace.`
+    ? `Esto es la entrega de ${org.name}: pasa a administrarse solo, ${org.league_name} deja de ver su padrón y de editar su perfil, y ya no lo puede entregar ni eliminar. No se deshace.`
     : `Esto es la entrega de ${org.name}: quien entre queda como su dueño y reparte su acceso. No se deshace.`;
 }
 

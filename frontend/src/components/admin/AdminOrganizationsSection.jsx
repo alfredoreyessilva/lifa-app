@@ -3,7 +3,7 @@ import { api } from '../../api/client.js';
 import Modal from '../Modal.jsx';
 import TeamInfoPanel from '../TeamInfoPanel.jsx';
 import {
-  ORGANIZATION_FILTERS, ORG_TYPE_LABELS, countFilters, isHandedOverTeam, matchesSearch, planStatus,
+  ORGANIZATION_FILTERS, ORG_TYPE_LABELS, countFilters, isLeagueTeam, matchesSearch, planStatus, teamInHome,
 } from '../../utils/adminPanel.js';
 import {
   Band, FilterScoreboard, Identity, NoResults, RowMenu, SearchBox, SectionError, SectionLoading,
@@ -14,7 +14,7 @@ import {
    liga. Un equipo de liga sin entregar no sale: lo administra su liga desde su
    panel. Ver GET /admin/organizations. */
 const typeLabel = (org) => (
-  isHandedOverTeam(org) ? 'Equipo entregado' : ORG_TYPE_LABELS[org.type] || org.type
+  isLeagueTeam(org) ? 'Equipo de liga' : ORG_TYPE_LABELS[org.type] || org.type
 );
 
 export default function AdminOrganizationsSection({ organizations, error, reload, token }) {
@@ -146,15 +146,12 @@ export default function AdminOrganizationsSection({ organizations, error, reload
   );
 }
 
-// Un equipo independiente decide solo si sale en el home (show_on_platform): aquí se
-// ve, pero no se toca. A uno entregado no le aplica: sale si su liga es pública.
+// Un equipo sale en el home por una liga publicada o porque él lo decidió: aquí se
+// ve, pero no se toca.
 function OrganizationVisibility({ org }) {
-  if (isHandedOverTeam(org)) return <Status title="Sale si su liga es pública">Según su liga</Status>;
   if (org.type === 'team') {
-    const title = 'Lo decide el equipo desde su panel';
-    return org.show_on_platform
-      ? <Status tone="on" title={title}>En el home</Status>
-      : <Status title={title}>Fuera del home</Status>;
+    const { shown, why } = teamInHome(org);
+    return <Status tone={shown ? 'on' : undefined} title={why}>{shown ? 'En el home' : 'Fuera del home'}</Status>;
   }
   return org.is_public ? <Status tone="on">Pública</Status> : <Status>Privada</Status>;
 }
@@ -167,7 +164,7 @@ function planLine(org) {
 }
 
 function OrganizationRow({ org, busy, inQueue, onTogglePublic, onToggleVerified, onPlan, onOpenTeam }) {
-  const place = [org.country_name || 'Sin país', isHandedOverTeam(org) ? org.league_name : null]
+  const place = [org.country_name || 'Sin país', isLeagueTeam(org) ? org.league_name : null]
     .filter(Boolean).join(', ');
   const plan = planLine(org);
 

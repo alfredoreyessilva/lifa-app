@@ -102,7 +102,6 @@ function LeagueRail({ league, tree, section }) {
     }
   }, [section]);
 
-  const pending = tree ? attentionCount(tree) : 0;
   const visibility = visibilityOf(tree?.league);
   const role = etiquetaDeMiRol(league);
 
@@ -128,22 +127,25 @@ function LeagueRail({ league, tree, section }) {
         )}
 
         <nav className="adm-nav" aria-label="Secciones de la liga">
-          {leagueSections(league).map(({ key, label, icon: Icon }) => (
-            <Link
-              key={key}
-              ref={key === section ? current : null}
-              to={sectionHref(league.id, key)}
-              aria-current={key === section ? 'page' : undefined}
-            >
-              <Icon />
-              <span>{label}</span>
-              {key === 'torneos' && pending > 0 && (
-                <span className="adm-nav-badge" aria-label={`${pending} por atender`}>
-                  {formatNumber(pending)}
-                </span>
-              )}
-            </Link>
-          ))}
+          {leagueSections(league).map(({ key, label, icon: Icon }) => {
+            const pending = tree ? attentionCount(tree, key) : 0;
+            return (
+              <Link
+                key={key}
+                ref={key === section ? current : null}
+                to={sectionHref(league.id, key)}
+                aria-current={key === section ? 'page' : undefined}
+              >
+                <Icon />
+                <span>{label}</span>
+                {pending > 0 && (
+                  <span className="adm-nav-badge" aria-label={`${pending} por atender`}>
+                    {formatNumber(pending)}
+                  </span>
+                )}
+              </Link>
+            );
+          })}
         </nav>
       </div>
     </aside>

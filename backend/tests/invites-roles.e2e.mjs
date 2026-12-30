@@ -717,7 +717,7 @@ ok(sinLibro.length === 0, 'este equipo no tiene ni un movimiento', `filas=${sinL
 ok((await miembros(ORG)).length > 0, 'pero sí tiene quien lo administre', JSON.stringify(await miembros(ORG)));
 
 const borrarEntregado = await call(`/manage/teams/${TEAM}`, { method: 'DELETE', token: LIGA });
-ok(borrarEntregado.status === 409, 'la liga recibe 409 — ya no es suyo', `=${borrarEntregado.status}`);
+ok(borrarEntregado.status === 403, 'la liga recibe 403 — entregado, ya no llega a él', `=${borrarEntregado.status}`);
 const { rows: sigueVivo } = await pool.query('SELECT id FROM teams WHERE id=$1', [TEAM]);
 ok(sigueVivo.length === 1, 'y el equipo sigue existiendo', JSON.stringify(sigueVivo));
 ok((await call(`/player-billing/teams/${TEAM}/overview`, { token: REP })).status === 200,
@@ -896,6 +896,11 @@ const fichaEntregado = (await enOrganizaciones(ORG5))?.team;
 ok(fichaEntregado?.id === TEAM5 && fichaEntregado?.name === `Equipo Entregado ${stamp}` && fichaEntregado?.logo_url === LOGO5,
   '"Ver" trae la ficha del equipo, con su nombre y su logo de hoy', JSON.stringify(fichaEntregado)?.slice(0, 140));
 ok(fichaEntregado?.contact_email === CONTACTO5 && !!fichaEntregado?.city, 'y lo que llenó en su perfil', JSON.stringify({ c: fichaEntregado?.contact_email, ciudad: fichaEntregado?.city }));
+// Si sale en el home: su liga no está publicada, así que solo si él lo decide.
+ok((await enOrganizaciones(ORG5))?.in_home === false, 'la lista dice que no sale en el home: su liga no está publicada');
+await call(`/manage/teams/${TEAM5}`, { method: 'PUT', token: MEDIO, body: { show_on_platform: true } });
+ok((await enOrganizaciones(ORG5))?.in_home === true, 'su dueño lo muestra, y la lista lo dice');
+await call(`/manage/teams/${TEAM5}`, { method: 'PUT', token: MEDIO, body: { show_on_platform: false } });
 const { rows: [ligaDe5] } = await pool.query('SELECT is_public FROM leagues WHERE id=$1', [LEAGUE]);
 const paginaPublica5 = await call(`/organizations/${ORG5}`);
 ok(ligaDe5.is_public === false && paginaPublica5.status === 200 && !JSON.stringify(paginaPublica5.data).includes(CONTACTO5),
@@ -1355,7 +1360,7 @@ ok((await call(`/invites/teams/${TEAM_SL}`, { method: 'POST', token: LIGA })).st
   'la liga ya no le puede generar su link de entrega: ya se administra solo');
 ok((await call(`/player-billing/teams/${TEAM_SL}/overview`, { token: LIGA })).status === 403, 'ni entra a su padrón');
 ok((await call(`/player-billing/teams/${TEAM_SL}/overview`, { token: COACH })).status === 200, 'su nuevo dueño sí');
-ok((await call(`/manage/teams/${TEAM_SL}`, { method: 'DELETE', token: LIGA })).status === 409, 'y la liga ya no lo puede eliminar');
+ok((await call(`/manage/teams/${TEAM_SL}`, { method: 'DELETE', token: LIGA })).status === 403, 'y la liga ya no lo puede eliminar');
 
 // ── Borrar una cuenta no vacía un equipo ──
 const borrarCoach = await call(`/admin/users/${idCoach}`, { method: 'DELETE', token: PLAT2 });

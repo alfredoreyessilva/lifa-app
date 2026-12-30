@@ -13,9 +13,9 @@ el README; lo histórico, en `docs/CHANGELOG.md`.
 
 ```
 backend/    Node 22 + Express, ESM. Postgres en Neon.
-  src/config/db.js      El esquema COMPLETO (59 tablas) + migraciones al arrancar
-  src/routes/           Aquí vive todo el SQL — 23 archivos
-  src/middleware/       auth (JWT) · ownership (28 guardas, por permiso) · rateLimit
+  src/config/db.js      El esquema COMPLETO (60 tablas) + migraciones al arrancar
+  src/routes/           Aquí vive todo el SQL — 24 archivos
+  src/middleware/       auth (JWT) · ownership (30 guardas, por permiso) · rateLimit
   src/utils/            Funciones PURAS — lo único que se puede probar sin Postgres
     orgRoles.js         Qué puede cada rol, por tipo de organización. Fuente única
     catalogoDeAvisos.js Todo lo que la app avisa. Antes de crear un aviso, buscar aquí
@@ -122,6 +122,12 @@ un perfil que lo persigue: no publica su historial de equipos. Que alguien
 cambie de equipo se nota porque deja de aparecer en un roster y aparece en otro,
 que es como se entera todo el mundo en la práctica.
 
+**No hay traspasos ni perfil por jugador, y no se van a construir** (decidido el
+2026-12-29). Un roster es un documento con el que la liga identifica a sus
+jugadores: quien cambia de equipo es un renglón nuevo en el de su equipo nuevo.
+Ninguna ruta toma a un jugador por su id sin comprobar antes que está, o estuvo,
+en un roster que quien pregunta puede ver.
+
 **8. El esquema se agrega, no se edita.** `db.js` corre ~280 instrucciones
 idempotentes en cada arranque, protegidas con `pg_advisory_xact_lock()` y un
 `SAVEPOINT` por migración. Una migración ya aplicada no se toca: se agrega otra
@@ -226,7 +232,9 @@ lo inventaba el mismo código que se estaba probando.
 
 - Cambio de cobranza → las dos suites e2e de cobranza contra una rama de Neon,
   antes y después, **más `billing-multiliga.e2e.mjs`** si toca qué liga le cobra
-  a quién. Cambio de permisos, invitaciones, entrega de un equipo, o de qué se
+  a quién. Cambio de cómo un equipo entra o sale de una liga, o de qué puede la
+  liga que lo creó → `billing-multiliga.e2e.mjs` y `enlace-de-equipos.e2e.mjs`.
+  Cambio de permisos, invitaciones, entrega de un equipo, o de qué se
   ve de una organización (publicar, verificar, transmitir) →
   `invites-roles.e2e.mjs`, la tercera. Cambio de puntos, ranking o avisos de
   predicciones → `predicciones.e2e.mjs`, y comparar en solo lectura el ranking

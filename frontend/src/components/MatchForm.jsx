@@ -9,6 +9,7 @@ import TimezoneSelect from './TimezoneSelect.jsx';
 import LinkListField from './LinkListField.jsx';
 import { utcIsoToLocalInputValue } from '../utils/timezones.js';
 import { inheritedConference } from '../utils/matchScope.js';
+import { savedTeamOption } from '../utils/matchTeams.js';
 
 function initials(name) {
   return (name || '')
@@ -22,8 +23,9 @@ function initials(name) {
 
 // Selector de equipo (obligatorio, de la lista ya registrada) + botón para
 // crear uno nuevo sin salir del formulario del partido — mismo patrón que el
-// selector de sedes.
-function TeamSelect({ label, value, onChange, teams, onCreateNew }) {
+// selector de sedes. `saved` es el equipo que el partido ya trae cuando no está
+// en la lista de la liga: sin él no se podría guardar ni el marcador.
+function TeamSelect({ label, value, onChange, teams, saved, onCreateNew }) {
   const selectedTeam = (teams || []).find(
     (t) => t.name.toLowerCase() === (value || '').toLowerCase()
   );
@@ -42,13 +44,24 @@ function TeamSelect({ label, value, onChange, teams, onCreateNew }) {
             {initials(selectedTeam.name)}
           </div>
         )}
-        <select required value={value || ''} onChange={(e) => onChange(e.target.value)} style={{ flex: 1 }}>
+        {/* minWidth 0: un <select> no se encoge por debajo de su opción más
+            larga, igual que el de la sede. */}
+        <select
+          required
+          value={selectedTeam?.name ?? value ?? ''}
+          onChange={(e) => onChange(e.target.value)}
+          style={{ flex: 1, minWidth: 0 }}
+        >
           <option value="">— Selecciona un equipo —</option>
+          {saved && <option value={saved.value}>{saved.label}</option>}
           {(teams || []).map((t) => (
             <option key={t.id} value={t.name}>{t.name}</option>
           ))}
         </select>
       </div>
+      {saved?.note && value === saved.value && (
+        <div style={{ fontSize: 12, color: 'var(--ink-dim)', marginTop: 4 }}>{saved.note}</div>
+      )}
       <button type="button" className="btn btn-outline btn-sm" style={{ marginTop: 6 }} onClick={onCreateNew}>
         + Crear equipo
       </button>
@@ -204,9 +217,16 @@ export default function MatchForm({
   // `pendientes` son los equipos elegidos a los que todavía no se les asignó
   // conferencia: se nombran para saber exactamente a cuál hay que ir a
   // arreglarle el dato en la rama (una vez, no en este partido).
+  //
+  // Un equipo que se cambió el nombre se busca en la rama con el de hoy: con el
+  // que trae el partido saldría como si no tuviera conferencia.
+  const savedHome = savedTeamOption(initial?.home_team, initial?.home_team_id, localTeams, branchTeams);
+  const savedAway = savedTeamOption(initial?.away_team, initial?.away_team_id, localTeams, branchTeams);
+  const homeInBranch = (form.home_team === savedHome?.value && savedHome?.today) || form.home_team;
+  const awayInBranch = (form.away_team === savedAway?.value && savedAway?.today) || form.away_team;
   const inherited = useMemo(
-    () => inheritedConference(form.home_team, form.away_team, branchTeams),
-    [form.home_team, form.away_team, branchTeams],
+    () => inheritedConference(homeInBranch, awayInBranch, branchTeams),
+    [homeInBranch, awayInBranch, branchTeams],
   );
 
   // El selector manual queda escondido detrás de un "cambiar": es la excepción,
@@ -456,6 +476,7 @@ export default function MatchForm({
               value={form.home_team}
               onChange={(v) => update('home_team', v)}
               teams={localTeams}
+              saved={savedHome}
               onCreateNew={() => setCreatingTeamFor('home')}
             />
             <TeamSelect
@@ -463,20 +484,21 @@ export default function MatchForm({
               value={form.away_team}
               onChange={(v) => update('away_team', v)}
               teams={localTeams}
+              saved={savedAway}
               onCreateNew={() => setCreatingTeamFor('away')}
             />
           </div>
           {teamError && <div className="form-error">{teamError}</div>}
-          {initial?.home_team && !localTeams.some((t) => t.name.toLowerCase() === initial.home_team.toLowerCase()) && (
-            <small style={{ color: 'var(--flag)', display: 'block', marginTop: -8, marginBottom: 12 }}>
-              El equipo local “{initial.home_team}” ya no coincide con ningún equipo registrado. Selecciónalo de nuevo arriba (o créalo).
-            </small>
-          )}
-          {initial?.away_team && !localTeams.some((t) => t.name.toLowerCase() === initial.away_team.toLowerCase()) && (
-            <small style={{ color: 'var(--flag)', display: 'block', marginTop: -8, marginBottom: 12 }}>
-              El equipo visitante “{initial.away_team}” ya no coincide con ningún equipo registrado. Selecciónalo de nuevo arriba (o créalo).
-            </small>
-          )}
+          {/* Solo del que no está conectado con ningún equipo, y mientras siga
+              elegido. Uno que salió de la liga sigue contando: no se avisa. */}
+          {[[savedHome, form.home_team], [savedAway, form.away_team]].map(([saved, elegido]) => (
+            saved && !saved.linked && elegido === saved.value && (
+              <small key={saved.value} style={{ color: 'var(--flag)', display: 'block', marginTop: -8, marginBottom: 12 }}>
+                “{saved.value}” no está entre los equipos de tu liga, y así el partido no cuenta en la tabla de
+                posiciones. Elige al equipo arriba o créalo. Si ya lo invitaste, déjalo así: se conecta solo cuando acepte.
+              </small>
+            )
+          ))}
         </>
       )}
 

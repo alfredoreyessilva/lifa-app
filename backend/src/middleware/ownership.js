@@ -50,6 +50,10 @@ export const leagueOwnerRequired = guardaDeLiga('estructura');
 // Es la razón de ser de ese rol: lleva el dinero sin tocar la competencia.
 export const leagueBillingRequired = guardaDeLiga('cobranza_liga');
 
+// Invitar a un equipo que ya existe, y contestar por uno suyo que todavía no
+// entrega. Dueño y administrador (README, "Un equipo vive en varias ligas").
+export const leagueTeamsRequired = guardaDeLiga('participacion');
+
 export const tournamentOwnerRequired = asyncHandler(async (req, res, next) => {
   const tournamentId = Number(req.params.tournamentId);
   const tournament = await db.prepare('SELECT * FROM tournaments WHERE id = ?').get(tournamentId);
@@ -150,39 +154,53 @@ export const matchScoreRequired = guardaDePartido('marcadores');
 // para la liga, tocar un equipo es `estructura` (ahí viven "equipos"); para el
 // equipo, es lo que la ruta haga con él.
 //
-// Lo que esta guarda todavía NO hace, y está anotado en el README: una liga
-// que ya entregó un equipo sigue pasando por aquí. Separar "administra" de
-// "participa" es un cambio de modelo aparte.
+// **La liga solo entra mientras el equipo no se administre solo** (2026-12-29,
+// README, "Un equipo vive en varias ligas"). `teams.league_id` dice qué liga lo
+// creó, y eso no cambia al entregarlo; lo que cambia es quién lo administra. Hasta
+// ese día la columna sola bastaba, así que la liga seguía editando el perfil de
+// un equipo entregado y viendo su cuenta con cualquier otra liga.
+//
+// "¿Ya se entregó?" es `orgTieneMiembros()`, la misma pregunta del padrón y de la
+// entrega: dos redacciones abrirían un estado en el que nadie lo administra, o
+// los dos.
+//
+// Es una función y no solo la guarda porque contestar una invitación llega por
+// el id de la invitación, no por el del equipo (routes/leagueInvites.js).
+export async function puedeEnEquipo(user, team, permisoDeLiga, permisoDeEquipo) {
+  const entregado = await orgTieneMiembros(team.organization_id);
+  // Un equipo independiente (registrado sin liga) no tiene league_id — no hay
+  // liga de la que preguntar membresía ni owner_user_id.
+  const league = team.league_id && !entregado
+    ? await db.prepare('SELECT * FROM leagues WHERE id = ?').get(team.league_id)
+    : null;
+  if (user.role === 'admin' || team.owner_user_id === user.id) return { puede: true, league, entregado };
+  // Se pregunta por membresía tanto en la organización de la liga como en la
+  // del equipo (son organizaciones distintas), cada una con los roles que en SU
+  // catálogo tienen el permiso que pide la ruta. owner_user_id sigue de
+  // respaldo por los dos lados.
+  const puede = (league && (
+    league.owner_user_id === user.id
+    || await isOrgMember(user.id, league.organization_id, rolesConPermiso('league', permisoDeLiga))
+  )) || await isOrgMember(user.id, team.organization_id, rolesConPermiso('team', permisoDeEquipo));
+  return { puede: Boolean(puede), league, entregado };
+}
+
 function guardaDeEquipo(permisoDeLiga, permisoDeEquipo) {
   return asyncHandler(async (req, res, next) => {
     const teamId = Number(req.params.id);
     const team = await db.prepare('SELECT * FROM teams WHERE id = ?').get(teamId);
     if (!team) return res.status(404).json({ error: 'Equipo no encontrado' });
-    // Un equipo independiente (registrado sin liga) no tiene league_id — no
-    // hay liga de la que preguntar membresía ni owner_user_id.
-    const league = team.league_id
-      ? await db.prepare('SELECT * FROM leagues WHERE id = ?').get(team.league_id)
-      : null;
-    // Se pregunta por membresía tanto en la organización de la liga como en la
-    // del equipo (son organizaciones distintas), cada una con los roles que en
-    // SU catálogo tienen el permiso que pide la ruta. owner_user_id sigue de
-    // respaldo por los dos lados.
-    const isLeagueMember = league
-      ? await isOrgMember(req.user.id, league.organization_id, rolesConPermiso('league', permisoDeLiga))
-      : false;
-    const isTeamMember = await isOrgMember(req.user.id, team.organization_id, rolesConPermiso('team', permisoDeEquipo));
-    if (
-      req.user.role === 'admin' ||
-      isLeagueMember ||
-      isTeamMember ||
-      (league && league.owner_user_id === req.user.id) ||
-      team.owner_user_id === req.user.id
-    ) {
+    const { puede, league, entregado } = await puedeEnEquipo(req.user, team, permisoDeLiga, permisoDeEquipo);
+    if (puede) {
       req.league = league;
       req.team = team;
       return next();
     }
-    return res.status(403).json({ error: 'No tienes permiso sobre este equipo' });
+    return res.status(403).json({
+      error: entregado
+        ? 'Este equipo se administra solo: esto lo hacen sus propios administradores'
+        : 'No tienes permiso sobre este equipo',
+    });
   });
 }
 
@@ -197,6 +215,10 @@ export const teamBillingRequired = guardaDeEquipo('cobranza_liga', 'cobranza_lig
 // Leer el equipo sin cambiarlo: su bandeja de avisos y en qué ramas está
 // inscrito. Es el único lugar donde el COACH pasa, y para eso existe ese rol.
 export const teamViewRequired = guardaDeEquipo('estructura', 'ver');
+
+// Ver las invitaciones que le hicieron otras ligas (contestarlas llega por el id
+// de la invitación, con `puedeEnEquipo` y este mismo permiso).
+export const teamParticipationRequired = guardaDeEquipo('participacion', 'participacion');
 
 // Da acceso al DOMINIO DEL CLUB de un equipo: su padrón (`club_members`) y sus
 // cuotas (`club_ledger_entries`). Es la guarda que NO deja entrar a la liga, y

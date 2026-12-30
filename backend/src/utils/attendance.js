@@ -131,10 +131,11 @@ export function resumenDeAsistencia({ convocables = 0, presentes = 0, ausentes =
 // invisible, que es la peor de las dos opciones.
 //
 // Pero la fila tiene que ser **de este equipo** (`a.team_id`), aquí y en las
-// cifras de cada renglón. Un jugador traspasado a media temporada a un rival de
-// la misma rama tiene membresía en los dos; sin esa condición, la marca que le
-// puso su equipo nuevo salía también en la lista del viejo, y el viejo no la
-// podía quitar (README, "La marca es del equipo que la puso").
+// cifras de cada renglón. La marca es del equipo que la puso (README, "La marca
+// es del equipo que la puso"): si un mismo jugador llega a tener renglón en los
+// dos rosters de la rama —así lo dejaba la ruta que movía jugadores, quitada el
+// 2026-12-29—, sin esa condición la marca de un equipo salía también en la
+// lista del otro, que no la podía quitar.
 //
 // Devuelve la consulta COMPLETA y no un pedazo para pegar: la fecha del partido
 // se usa en tres lugares de la misma consulta, y armarla por fragmentos es como
@@ -171,8 +172,8 @@ export function rosterDelPartidoSql({ conFoto = false, conAsistencia = false } =
         AND (
           ptm.end_date IS NULL
           OR ptm.end_date >= partido.fecha
-          -- La marca de ESTE equipo: la que puso el rival a un jugador que
-          -- se le traspasó no lo trae de vuelta a esta lista.
+          -- La marca de ESTE equipo: la que puso el rival no trae a nadie
+          -- de vuelta a esta lista.
           OR EXISTS (
             SELECT 1 FROM match_attendance a
             WHERE a.match_id = partido.id AND a.player_id = ptm.player_id

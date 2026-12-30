@@ -8,6 +8,7 @@ import ClubMemberForm from './ClubMemberForm.jsx';
 import ImportRosterModal from './ImportRosterModal.jsx';
 import { money } from '../utils/money.js';
 import { puede } from '../utils/permisos.js';
+import { isIndependent, leaguesOf } from '../utils/teamLeagues.js';
 
 // Jugadores del club. Son DOS padrones distintos y la pantalla lo dice con
 // todas sus letras, porque confundirlos fue el error de la primera versión:
@@ -48,11 +49,10 @@ export default function TeamRosterSection({ team, token }) {
       .catch((e) => setError(e.message));
   }
 
-  // Un equipo independiente no tiene liga que lo inscriba en ramas, así que ni
-  // se pregunta — y si la consulta falla por lo que sea, el padrón del club
-  // tiene que seguir funcionando igual.
+  // Se pregunta siempre, juegue o no en una liga: si lo sacaron, los rosters que
+  // entregó siguen siendo suyos. Y si la consulta falla por lo que sea, el padrón
+  // del club tiene que seguir funcionando igual.
   function loadBranches() {
-    if (!team.league_id) { setBranches([]); return Promise.resolve(); }
     return api.getTeamBranches(team.id, token)
       .then((d) => setBranches(d.branches))
       .catch(() => setBranches([]));
@@ -274,7 +274,9 @@ export default function TeamRosterSection({ team, token }) {
 // liga; el club lo administra pero no lo crea, y lo que pase aquí no afecta en
 // nada a su cobranza.
 function TournamentRosters({ team, branches, onOpen }) {
-  if (!team.league_id) {
+  if (!branches) return <Loading />;
+
+  if (branches.length === 0 && isIndependent(team)) {
     return (
       <p style={{ color: 'var(--ws-ink-faint)', fontSize: 13 }}>
         Tu equipo es independiente, así que no participa en ninguna rama todavía. Cuando
@@ -284,23 +286,26 @@ function TournamentRosters({ team, branches, onOpen }) {
     );
   }
 
-  if (!branches) return <Loading />;
-
   if (branches.length === 0) {
     return (
       <p style={{ color: 'var(--ws-ink-faint)', fontSize: 13 }}>
-        Tu liga todavía no te inscribe en ninguna rama. Cuando lo haga, aquí vas a poder subir
+        {leaguesOf(team).length > 1 ? 'Ninguna de tus ligas te inscribe todavía en una rama' : 'Tu liga todavía no te inscribe en ninguna rama'}. Cuando lo haga, aquí vas a poder subir
         el roster con el que juegan (incluida la plantilla de Excel). Tu padrón y tu cobranza
         no dependen de esto.
       </p>
     );
   }
 
+  // De qué liga es cada uno se dice cuando hay de dónde confundirse: dos ligas
+  // pueden tener cada una su "Varonil".
+  const severalLeagues = new Set(branches.map((b) => b.league_name).filter(Boolean)).size > 1;
+
   return (
     <div className="table-wrap">
       <table className="data-table">
         <thead>
           <tr>
+            {severalLeagues && <th>Liga</th>}
             <th>Torneo</th>
             <th>Categoría</th>
             <th>Rama</th>
@@ -311,6 +316,7 @@ function TournamentRosters({ team, branches, onOpen }) {
         <tbody>
           {branches.map((b) => (
             <tr key={b.branch_id}>
+              {severalLeagues && <td>{b.league_name}</td>}
               <td>{b.tournament_name || '—'}{b.tournament_year ? ` ${b.tournament_year}` : ''}</td>
               <td>{b.category_name}</td>
               <td>{b.branch_name}</td>

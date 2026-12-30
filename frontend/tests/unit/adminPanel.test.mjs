@@ -8,9 +8,10 @@ import assert from 'node:assert/strict';
 import {
   ORGANIZATION_FILTERS, LEAGUE_FILTERS, accessMessage, addMemberNotice, attentionItems, clickRate, countFilters,
   cronBillingState, cronBillingSummary,
-  fillDays, formatNumber, handoverWarning, isHandedOverTeam, isNewThisMonth, leagueHasRequest, matchesSearch,
+  fillDays, formatNumber, handoverWarning, isLeagueTeam, isNewThisMonth, leagueHasRequest, matchesSearch,
   membershipsLine, niceScale, normalize, organizationKind, organizationOptions, paginate, planStatus, pluralize,
-  prizesSwitch, registeredLeaguesNote, sortLeagues, sponsorTotals, switchChangedBy, toNumber, topRows, userFilters,
+  prizesSwitch, registeredLeaguesNote, sortLeagues, sponsorTotals, switchChangedBy, teamInHome, toNumber, topRows,
+  userFilters,
 } from '../../src/utils/adminPanel.js';
 
 test('un conteo que llega como texto se lee como número', () => {
@@ -124,10 +125,19 @@ test('un cron atrasado avisa menos fuerte que uno sin señal', () => {
   assert.equal(item.tone, 'ask');
 });
 
-test('un equipo entregado trae liga; uno independiente, no', () => {
-  assert.ok(isHandedOverTeam({ type: 'team', league_id: 3 }));
-  assert.ok(!isHandedOverTeam({ type: 'team', league_id: null }));
-  assert.ok(!isHandedOverTeam({ type: 'media', league_id: 3 }));
+test('un equipo que juega en una liga la trae; uno independiente, no', () => {
+  assert.ok(isLeagueTeam({ type: 'team', league_id: 3 }));
+  assert.ok(!isLeagueTeam({ type: 'team', league_id: null }));
+  assert.ok(!isLeagueTeam({ type: 'media', league_id: 3 }));
+});
+
+test('si un equipo sale en el home se dice con el porqué: su liga, o él', () => {
+  assert.deepEqual(teamInHome({ in_home: true, show_on_platform: false }), { shown: true, why: 'Juega en una liga publicada' });
+  assert.deepEqual(teamInHome({ in_home: true, show_on_platform: true }), { shown: true, why: 'Lo decidió el equipo, desde su panel' });
+  assert.equal(teamInHome({ in_home: false, show_on_platform: false }).shown, false);
+  // El backend anterior no manda `in_home`.
+  assert.equal(teamInHome({ show_on_platform: true }).shown, true);
+  assert.equal(teamInHome({}).shown, false);
 });
 
 test('un plan Pro con la fecha vencida ya no está activo', () => {
@@ -285,7 +295,7 @@ test('la lista enseña a lo más un tope, y dice cuántas hay en total', () => {
 
 test('la entrega se advierte con lo que pierde la liga, y solo en la entrega', () => {
   assert.match(handoverWarning(COYOTES), /entrega de Coyotes/);
-  assert.match(handoverWarning(COYOTES), /PFL deja de ver su padrón/);
+  assert.match(handoverWarning(COYOTES), /PFL deja de ver su padrón y de editar su perfil/);
   assert.match(handoverWarning(COYOTES), /No se deshace/);
   assert.match(handoverWarning(HUERFANO), /queda como su dueño/);
   assert.equal(handoverWarning(HALCONES), '');

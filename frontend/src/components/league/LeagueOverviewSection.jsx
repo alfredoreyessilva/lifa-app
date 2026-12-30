@@ -52,7 +52,7 @@ export default function LeagueOverviewSection({ league, tree, error, setModal })
           <ScoreCell
             label="Equipos"
             value={formatNumber(totals?.teams)}
-            sub={totals?.handedOver ? `${formatNumber(totals.handedOver)} se administran solos` : null}
+            sub={totals?.handedOver ? pluralize(totals.handedOver, 'se administra solo', 'se administran solos') : null}
             loading={!totals}
           />
           <ScoreCell label="Sedes" value={formatNumber(totals?.venues)} loading={!totals} />

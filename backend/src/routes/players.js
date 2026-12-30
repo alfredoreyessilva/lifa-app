@@ -112,6 +112,7 @@ router.get('/teams/:id/branches', authRequired, teamViewRequired, asyncHandler(a
     SELECT b.id AS branch_id, b.name AS branch_name,
            c.id AS category_id, c.name AS category_name, c.season, c.year,
            tn.id AS tournament_id, tn.name AS tournament_name, tn.year AS tournament_year,
+           l.id AS league_id, l.name AS league_name,
            (
              SELECT COUNT(*)::int
              FROM player_team_memberships ptm
@@ -120,6 +121,7 @@ router.get('/teams/:id/branches', authRequired, teamViewRequired, asyncHandler(a
     FROM branch_teams bt
     JOIN branches b   ON b.id = bt.branch_id
     JOIN categories c ON c.id = b.category_id
+    JOIN leagues l    ON l.id = c.league_id
     LEFT JOIN tournaments tn ON tn.id = c.tournament_id
     WHERE bt.team_id = ?
     ORDER BY tn.year DESC NULLS LAST, tn.name ASC, c.sort_order ASC, b.sort_order ASC
@@ -203,31 +205,12 @@ router.post('/branches/:branchId/teams/:teamId/roster', authRequired, branchTeam
   res.status(201).json({ player, membership });
 }));
 
-// Mueve a un jugador YA EXISTENTE (dado de alta antes, en otra rama u otro
-// equipo) al roster de este equipo, en esta rama. Cierra su membresía
-// activa anterior (donde sea que estuviera) y abre una nueva aquí — mismo
-// patrón de historial que el traspaso de abajo.
-router.post('/branches/:branchId/teams/:teamId/roster/:playerId/move', authRequired, branchTeamOwnerRequired, asyncHandler(async (req, res) => {
-  const playerId = Number(req.params.playerId);
-  const { season, jersey_number, position } = req.body;
-
-  const player = await db.prepare('SELECT * FROM players WHERE id = ?').get(playerId);
-  if (!player) return res.status(404).json({ error: 'Jugador no encontrado' });
-
-  await db.prepare(`
-    UPDATE player_team_memberships
-    SET end_date = ${HOY_MX}, status = 'ended'
-    WHERE player_id = ? AND end_date IS NULL
-  `).run(playerId);
-
-  const membership = await db.prepare(`
-    INSERT INTO player_team_memberships (player_id, team_id, branch_id, tournament_id, season, jersey_number, position)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-    RETURNING *
-  `).get(playerId, req.team.id, req.branch.id, req.category.tournament_id || null, season || null, jersey_number || null, position || null);
-
-  res.status(201).json({ player, membership });
-}));
+// No hay traspasos entre rosters, y no los va a haber (README, "Un roster es un
+// documento, no un perfil", 2026-12-29). Quien cambia de equipo sale del roster
+// de uno y su equipo nuevo lo captura en el suyo, como un renglón nuevo. Hasta
+// ese día aquí vivía `POST .../roster/:playerId/move`, que ninguna pantalla
+// usaba: tomaba a cualquier jugador por su id sin preguntar de quién era, y
+// contestaba con su CURP y su fecha de nacimiento.
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ROSTER POR PLANTILLA DE EXCEL
@@ -497,7 +480,7 @@ router.patch('/branches/:branchId/teams/:teamId/roster/:playerId', authRequired,
 // confundirlos ensucia el historial del jugador:
 //
 //   Por default (baja): cierra la membresía (`end_date = HOY_MX`,
-//     `status = 'ended'`), igual que hace "mover". El jugador desaparece del
+//     `status = 'ended'`). El jugador desaparece del
 //     roster —todas las consultas filtran `end_date IS NULL`— pero el paso por
 //     este equipo queda asentado en el registro del equipo: el roster del
 //     partido sigue diciendo quién estaba ese día, y el acumulado de asistencia
@@ -591,9 +574,9 @@ router.get('/matches/:matchId/stats', authRequired, matchStatsRequired, asyncHan
 // Crea o actualiza (upsert) la estadística de UN jugador en UN partido.
 // team_id tiene que ser el equipo local o visitante YA CONECTADO a este
 // partido (home_team_id / away_team_id) — si el partido todavía no está
-// conectado con sus equipos, se pide sincronizar primero (botón "Conectar
-// equipos con sus partidos" en el panel de la liga) en vez de dejar
-// capturar estadísticas de un equipo sin confirmar que de verdad jugó ahí.
+// conectado con sus equipos, se pide conectarlo primero (editándolo en el
+// panel de la liga) en vez de dejar capturar estadísticas de un equipo sin
+// confirmar que de verdad jugó ahí.
 router.put('/matches/:matchId/stats/:playerId', authRequired, matchStatsRequired, asyncHandler(async (req, res) => {
   const match = req.match;
   const playerId = Number(req.params.playerId);
@@ -607,8 +590,16 @@ router.put('/matches/:matchId/stats/:playerId', authRequired, matchStatsRequired
     return res.status(400).json({ error: 'Ese equipo no es local ni visitante en este partido' });
   }
 
-  const player = await db.prepare('SELECT * FROM players WHERE id = ?').get(playerId);
-  if (!player) return res.status(404).json({ error: 'Jugador no encontrado' });
+  // Que esté, o haya estado, en el roster de ESE equipo en esa rama. Preguntar
+  // solo si el jugador existe dejaba anotar por su id a uno de cualquier otro
+  // equipo, y el box score —que es público— contestaba con su nombre, aunque su
+  // roster fuera privado (README, "Un roster es un documento, no un perfil").
+  // Es la misma regla con la que el pase de lista ignora a quien no es de ahí.
+  const suyo = await db.prepare(`
+    SELECT 1 FROM player_team_memberships
+     WHERE player_id = ? AND team_id = ? AND branch_id = ? LIMIT 1
+  `).get(playerId, Number(team_id), match.branch_id);
+  if (!suyo) return res.status(404).json({ error: 'Ese jugador no está en el roster de ese equipo en esta rama' });
 
   // Arma las 16 columnas a partir del body, con 0 por default para las que
   // no vengan — así el formulario del frontend puede mandar solo las que
@@ -740,12 +731,13 @@ router.put('/matches/:matchId/attendance', authRequired, matchAttendanceRequired
   // silencio en vez de reventar la petición entera con un error de llave
   // foránea. Impide además marcar a alguien del otro equipo.
   //
-  // Menos a uno que pasó de un equipo al otro a media temporada: tiene
-  // membresía en los dos. Para él está el `WHERE` del `ON CONFLICT`: la marca
-  // que ya puso el otro equipo no se sobrescribe, y ese renglón cuenta como
-  // ignorado (README, "La marca es del equipo que la puso"). Antes el
-  // `ON CONFLICT` reescribía también `team_id`, y una falta de su equipo viejo
-  // pisaba el presente que le había puesto el nuevo.
+  // Menos a quien tenga renglón en los dos rosters. No debería pasar —cada
+  // equipo captura a los suyos como renglones nuevos—, pero la ruta que movía
+  // jugadores, quitada el 2026-12-29, lo dejaba así. Para él está el `WHERE`
+  // del `ON CONFLICT`: la marca que ya puso el otro equipo no se sobrescribe, y
+  // ese renglón cuenta como ignorado (README, "La marca es del equipo que la
+  // puso"). Antes el `ON CONFLICT` reescribía también `team_id`, y una falta
+  // puesta por un equipo pisaba el presente que le había puesto el otro.
   const resultado = await db.prepare(`
     WITH entrada AS (
       SELECT e.player_id, e.status
@@ -814,8 +806,7 @@ router.get('/branches/:branchId/teams/:teamId/attendance', authRequired, branchT
   // marcar" salía de menos. Lo encontró `pase-de-lista.e2e.mjs` (2026-12-06).
   //
   // Las marcas que cuentan son las de ESTE equipo (`a.team_id`), igual que en
-  // la lista: a un jugador que se le traspasó al rival no se le suman aquí las
-  // que le puso su equipo nuevo.
+  // la lista: las que le puso otro equipo de la rama no se suman aquí.
   const filas = await db.prepare(`
     WITH partidos AS (
       SELECT m.id, ${fechaDelPartidoMx('m')} AS fecha
@@ -868,11 +859,9 @@ router.get('/branches/:branchId/teams/:teamId/attendance', authRequired, branchT
 // Público, sin authRequired — una tarjeta de jugador debe poder verse igual
 // que cualquier partido o liga hoy, no solo por quien administra su equipo.
 //
-// La tarjeta es de UNA temporada, no de una carrera (regla 7 de CLAUDE.md;
-// README, "Qué se publica de un roster, y qué no"): dice con quién juega hoy y
-// nada más. Su historial de equipos no sale. Juntar una carrera en un solo
-// lugar es otra función —la "tarjeta histórica", que el jugador recolectaría
-// en su propia cuenta— y esa no existe ni está diseñada.
+// La tarjeta es la de un renglón de un roster, no un perfil (README, "Un roster
+// es un documento, no un perfil"): dice con quién juega hoy y nada más. Su
+// historial de equipos no sale, ni va a haber una pantalla que lo junte.
 //
 // Y solo es pública si su roster lo es (PD-37, tarjetaEsPublica en
 // utils/rosterVisibility.js). La de un roster privado la sigue viendo, con su

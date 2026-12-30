@@ -33,6 +33,10 @@ export const TYPE_META = {
   league_unverified: { icon: '⚠️', label: 'Verificación retirada', tone: 'gris' },
   team_claimed:      { icon: '🤝', label: 'Equipo reclamado', tone: 'oro' },
   org_admin_claimed: { icon: '👋', label: 'Nuevo miembro', tone: 'oro' },
+  // Una liga quiere a un equipo que ya existe, y lo que le contestan (README,
+  // "Un equipo vive en varias ligas").
+  league_team_invite: { icon: '📨', label: 'Invitación a una liga', tone: 'oro', cta: 'Ver invitación →' },
+  league_team_answer: { icon: '🤝', label: 'Respuesta de un equipo', tone: 'cal', cta: 'Ir a Equipos →' },
   broadcast_added:   { icon: '🎥', label: 'Transmisión', tone: 'rojo' },
   score_reminder:    { icon: '⏳', label: 'Marcador pendiente', tone: 'gris', cta: 'Ir al partido →' },
   match_not_started: { icon: '📅', label: 'Partido sin actualizar', tone: 'gris', cta: 'Ir al partido →' },

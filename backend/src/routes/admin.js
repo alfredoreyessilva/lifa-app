@@ -10,6 +10,7 @@ import {
 } from '../utils/ajustesDePlataforma.js';
 import { faltanVariables, mercadoPagoConfigurado } from '../utils/mercadoPago.js';
 import { orgTieneMiembrosSql } from '../utils/orgMembers.js';
+import { equipoEnElHomeSql } from '../utils/leagueInvites.js';
 import { etiquetaDeRol } from '../utils/orgRoles.js';
 import { motivoParaNoAgregar, motivoParaNoBorrarCuenta, rolesSinLink } from '../utils/accesoSinLink.js';
 import { armarCatalogo } from '../utils/catalogoDeAvisos.js';
@@ -535,8 +536,9 @@ router.put('/leagues/:id/unverify', authRequired, adminRequired, asyncHandler(as
 // su propio panel. Desde que se entrega ya se administra solo (2026-11-06), y
 // entra aquí igual que un equipo INDEPENDIENTE (sin liga, ver POST /manage/teams):
 // es exactamente el mismo mecanismo de verificación de identidad que cualquier
-// otra organización. Publicarlo no: si sale en el home lo decide el propio
-// equipo (`show_on_platform`), y viaja aquí solo para que se vea.
+// otra organización. Publicarlo no: sale en el home por una liga publicada o
+// porque el propio equipo lo decidió (`show_on_platform`). `in_home` dice si
+// sale y viaja aquí solo para que se vea.
 //
 // El nombre y el logo de un equipo se leen de `teams`: ahí los edita (PUT
 // /manage/teams/:id), y no se copian a `organizations`. Van después de `o.*` a
@@ -552,11 +554,17 @@ router.put('/leagues/:id/unverify', authRequired, adminRequired, asyncHandler(as
 // `organizations`, y con el LEFT JOIN su `t.league_id` sale NULL, así que
 // pasaba por "Equipo independiente" con un botón para verificar algo que ya no
 // existe. Mismo criterio que `sinEntidad`, abajo.
+//
+// La liga de un equipo de esta lista es en la que juega (`league_teams`), no la
+// que lo creó: los que salen aquí se administran solos y pueden estar en varias.
+// `league_name` las trae todas, y `league_id` la primera, publicada si hay, que
+// es la que usa su ficha para "Notificarme" (igual que GET /leagues/all-teams).
 router.get('/organizations', authRequired, adminRequired, asyncHandler(async (req, res) => {
   const orgs = await db.prepare(`
     SELECT o.*, c.name AS country_name, t.show_on_platform AS show_on_platform,
+           ${equipoEnElHomeSql('t')} AS in_home,
            COALESCE(t.name, o.name) AS name, COALESCE(t.logo_url, o.logo_url) AS logo_url,
-           t.league_id AS league_id, l.name AS league_name,
+           juega.league_id AS league_id, juega.league_name AS league_name,
            CASE WHEN t.id IS NOT NULL THEN json_build_object(
              'id', t.id, 'name', t.name, 'logo_url', t.logo_url, 'cover_url', t.cover_url,
              'city', t.city, 'institution', t.institution, 'maps_url', t.maps_url,
@@ -567,7 +575,12 @@ router.get('/organizations', authRequired, adminRequired, asyncHandler(async (re
     FROM organizations o
     LEFT JOIN countries c ON c.id = o.country_id
     LEFT JOIN teams t ON t.organization_id = o.id
-    LEFT JOIN leagues l ON l.id = t.league_id
+    LEFT JOIN LATERAL (
+      SELECT (ARRAY_AGG(l.id ORDER BY l.is_public DESC, l.id))[1] AS league_id,
+             STRING_AGG(l.name, ', ' ORDER BY l.name) AS league_name
+      FROM league_teams lt JOIN leagues l ON l.id = lt.league_id
+      WHERE lt.team_id = t.id
+    ) juega ON TRUE
     WHERE o.type NOT IN ('league', 'team')
        OR (o.type = 'team' AND t.id IS NOT NULL AND (t.league_id IS NULL OR ${orgTieneMiembrosSql('o')}))
     ORDER BY o.is_verified ASC, o.type, o.name
@@ -734,11 +747,19 @@ router.delete('/users/:id', authRequired, adminRequired, asyncHandler(async (req
 // La organización con lo que hace falta para decidir: su nombre como se edita —en
 // la liga o el equipo de detrás, igual que en GET /admin/organizations—, con quién
 // avisar, y si es un equipo sin nadie adentro, donde agregar es la entrega.
+//
+// `league_name` de un equipo sin entregar es la liga que lo creó: es quien lo
+// administra y a quien le llega el aviso. De uno que ya se administra solo son
+// las ligas en las que juega.
 const ORGANIZACION_PARA_AGREGAR = `
   SELECT o.id, o.type,
          COALESCE(l.name, t.name, o.name) AS name,
          COALESCE(l.logo_url, t.logo_url, o.logo_url) AS logo_url,
-         l.id AS league_id, t.id AS team_id, t.league_id AS team_league_id, tl.name AS league_name,
+         l.id AS league_id, t.id AS team_id, t.league_id AS team_league_id,
+         CASE WHEN ${orgTieneMiembrosSql('o')} THEN (
+           SELECT STRING_AGG(jl.name, ', ' ORDER BY jl.name)
+           FROM league_teams lt JOIN leagues jl ON jl.id = lt.league_id WHERE lt.team_id = t.id
+         ) ELSE tl.name END AS league_name,
          (o.type = 'team' AND NOT ${orgTieneMiembrosSql('o')}) AS vacio
   FROM organizations o
   LEFT JOIN leagues l  ON l.organization_id = o.id

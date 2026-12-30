@@ -142,9 +142,9 @@ test('quien ya tiene fila de asistencia aparece pase lo que pase', () => {
 });
 
 test('la fila tiene que ser de ESTE equipo, en la lista y en la marca de cada renglón', () => {
-  // Un jugador traspasado al rival tiene membresía en los dos equipos. Sin
-  // estas dos condiciones, la marca que le puso el equipo nuevo salía también
-  // en la lista del viejo (README, "La marca es del equipo que la puso").
+  // Si un mismo jugador llega a tener renglón en los dos rosters de la rama,
+  // sin estas dos condiciones la marca de un equipo salía también en la lista
+  // del otro (README, "La marca es del equipo que la puso").
   assert.match(rosterDelPartidoSql(), /a\.player_id = ptm\.player_id\s+AND a\.team_id = ptm\.team_id/);
   assert.match(rosterDelPartidoSql({ conAsistencia: true }), /a\.player_id = pl\.player_id\s+AND a\.team_id = pl\.team_id/);
 });

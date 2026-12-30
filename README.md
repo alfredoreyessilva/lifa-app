@@ -301,6 +301,8 @@ permiso de su tema**, y lo ve quien tenga ese permiso en esa organización
 | `broadcast_added` | liga | `estructura` | dueño, admin | — |
 | `league_approved`, `league_unapproved`, `league_publish_declined`, `league_verified`, `league_unverified` | liga | `perfil` | dueño, admin | — |
 | `team_claimed`, `org_admin_claimed` | liga o equipo | `miembros` | dueño, admin | dueño, admin |
+| `league_team_invite` | liga o equipo: el que administra al equipo | `participacion` | dueño, admin | dueño, admin |
+| `league_team_answer` | liga | `participacion` | dueño, admin | — |
 
 Un tipo que no esté en la tabla **solo lo ven los dueños**. Falla cerrado, pero
 no invisible: un aviso nuevo que alguien olvidó clasificar sigue llegando a
@@ -839,6 +841,8 @@ lifa-app/
                               flujo) + listar/quitar administradores de cualquier
                               organización — ver "Organizaciones: publicar y verificar"
         upload.js             Subida de imágenes a Cloudinary
+        leagueInvites.js     Una liga invita a un equipo que ya existe, y contesta quien lo
+                              administra — ver "Un equipo vive en varias ligas"
         invites.js           Invitaciones de un solo uso: entregar un equipo a otro usuario
                               (reemplaza al representante), o sumar un administrador más a una
                               liga/equipo (org_admin, agrega sin reemplazar a nadie)
@@ -919,6 +923,10 @@ lifa-app/
                               público y qué le pide a un medio transmitir. Puro,
                               con su versión de SQL — ver "Organizaciones:
                               publicar y verificar"),
+                              leagueInvites.js (a qué equipo puede invitar una
+                              liga, quién contesta por él, y cuándo un equipo
+                              sale en el home. Puro, también con su versión de
+                              SQL — ver "Un equipo vive en varias ligas"),
                               email.js (los dos correos con código, por Resend;
                               EMAIL_TRANSPORT=log para el backend de pruebas)
       seed.js                Datos de ejemplo para desarrollo local
@@ -949,7 +957,7 @@ lifa-app/
                               una página abierta, que "sin pasar lista" no se
                               convierta en "faltó", y que cambiar la contraseña
                               de verdad saque a quien tenía la sesión abierta.
-      (resto)                Los siete recorridos de punta a punta (NO corren en
+      (resto)                Los once recorridos de punta a punta (NO corren en
                               el CI: necesitan un backend vivo apuntado a una rama
                               de Neon). Ver backend/tests/README.md
       server.js              Arranque de Express: CORS, rate limiting, rutas, manejo de errores
@@ -1269,11 +1277,17 @@ Lo decide una sola consulta, `equipoElegibleSql()` en `utils/enlaceDeEquipos.js`
 el equipo **elegible** en esa categoría que se llama así, sin distinguir
 mayúsculas, en este orden:
 
-1. Miembro de la liga dueña del torneo (`league_teams`), elegible en cualquiera
+1. Miembro de la liga de la categoría (`league_teams`), elegible en cualquiera
    de sus torneos sin inscribirse aparte.
-2. Invitado a ese torneo (`tournament_teams`), aunque sea de otra liga.
-3. La columna vieja, `teams.league_id`: el único camino de una categoría sin
-   torneo, y el respaldo de siempre en las demás.
+2. Invitado a ese torneo (`tournament_teams`), aunque sea de otra liga. Ya no se
+   agregan; los que había se siguen leyendo ("Un equipo vive en varias ligas").
+3. Inscrito en una rama de esa categoría (`branch_teams`): el que salió de la
+   liga a media temporada y sigue jugando la rama donde estaba.
+
+**Ninguno es `teams.league_id`**, que dice qué liga lo creó y no dónde juega.
+Hasta el 2026-12-29 era el tercero, y el único de una categoría sin torneo: ahí
+un equipo que llegó por invitación no existía, y en todas las demás seguía
+contando uno que la liga ya había sacado, solo porque ella lo creó.
 
 Con dos del mismo nombre en el mismo nivel gana el de id menor, para que la
 misma pregunta dé siempre la misma respuesta. Es el orden que ya tenía
@@ -1288,31 +1302,62 @@ equipo era elegible ahí.
 `desarrollo-local`: de los 538 lados de partido que ya tenían id, la consulta
 nueva da el mismo equipo en los 538; de los 458 pares de categoría y nombre de
 sus partidos, el Excel encuentra el mismo equipo que antes en los 458; y en
-ninguna categoría hay dos equipos elegibles con el mismo nombre.
+ninguna categoría hay dos equipos elegibles con el mismo nombre. Se volvió a
+medir el 2026-12-29, al cambiar el tercer camino: de 832 pares, 825 dan el mismo
+equipo, y los 7 que cambian son de ligas que crean las propias suites.
 
 ### Cuándo se enlaza
 
 | Momento | Qué se enlaza |
 |-|-|
 | Crear un partido a mano | sus dos equipos |
-| Editarlo, también al darle "Publicar" | los dos, otra vez: si el nombre ya no coincide, se desenlaza |
+| Editarlo, también al darle "Publicar" | el que falte y el que cambió de nombre. El que ya estaba se queda (abajo) |
 | El Excel de una categoría y el del torneo | cada fila, al importarla |
 | "Publicar todos" | los que falten, en la misma sentencia que publica y deja su evento `published` |
-| Crear un equipo en la liga, o agregar a la liga uno que ya existe | los partidos de la liga que lo nombran |
-| Invitarlo a un torneo, o inscribirlo en una rama | los partidos de ese torneo que lo nombran (en una categoría sin torneo, los de esa categoría) |
+| Crear un equipo en la liga, o que uno que ya existe acepte su invitación | los partidos de la liga que lo nombran |
+| Inscribirlo en una rama | los partidos de ese torneo que lo nombran (en una categoría sin torneo, los de esa categoría) |
 
-Los cuatro de abajo **llenan lo que falta y nunca desenlazan**. Y no le ponen a
+Los tres de abajo **llenan lo que falta y nunca desenlazan**. Y no le ponen a
 cada partido "este equipo": lo vuelven a resolver con la misma consulta, así
 que un equipo que no es elegible en un torneo no se enlaza ahí aunque se llame
-igual. Importa por lo que hace editar: un enlace que la consulta no respalda se
-perdería en la siguiente edición del partido. Por eso un equipo inscrito en una
-rama sin ser de la liga ni estar invitado —la pantalla solo ofrece los de la
-liga, pero la ruta acepta cualquiera— no se enlaza con nada.
+igual.
 
 Un nombre que no coincide con nadie entra en texto, con su aviso en el
 resultado del Excel ("no coincide con ningún equipo registrado — se importó tal
-cual escrito"), y se enlaza solo el día que ese equipo se da de alta. Lo
-recorre de punta a punta `tests/enlace-de-equipos.e2e.mjs`.
+cual escrito"), y se enlaza solo el día que ese equipo se da de alta o acepta la
+invitación de la liga. Lo recorre de punta a punta
+`tests/enlace-de-equipos.e2e.mjs`.
+
+### Editar un partido no le quita su equipo
+
+Un partido se vuelve a abrir muchas veces después de jugarse: para capturar el
+marcador, para corregirlo, para pegar el link de la repetición. Hasta el
+2026-12-29 cada edición buscaba otra vez a los dos equipos por el nombre que el
+partido trae escrito, y el que ya no salía en esa búsqueda se quedaba en `NULL`:
+**capturar un marcador sacaba el juego de la tabla de posiciones**, sin que nadie
+hubiera tocado a los equipos. Pasaba por dos caminos, y con un equipo en varias
+ligas los dos dejan de ser raros:
+
+- **El equipo salió de la liga.** "Sacar de la liga" promete que sus partidos se
+  quedan.
+- **El equipo se cambió el nombre.** Ya entregado, eso lo hace solo él. El partido
+  sigue diciendo el de antes, a propósito: así se llamaba cuando lo jugó.
+
+La regla está en `idAlEditar()`: **si nadie le cambió el nombre al partido, se
+queda con el equipo que tenía**, aunque hoy otro se llame como él antes. Hay una
+sola excepción: que el que tenía ya no juegue ahí y otro de la liga se llame
+igual. Es la liga que sacó a un equipo repetido y quiere que cuente el bueno.
+Cambiarle el nombre vuelve a buscar, como siempre, y uno que no existe lo
+desenlaza.
+
+**La ventana de editar tenía la otra mitad del problema** (`utils/matchTeams.js`).
+El equipo es obligatorio y se elige de la lista de la liga, así que con uno que
+ya no está en ella el navegador no dejaba guardar ni el marcador: la única salida
+era ponerle al partido un equipo que no jugó. Ahora el que trae el partido sigue
+en la lista, con la razón debajo ("Hoy se llama…", "Ya no está en tu liga"), y se
+puede guardar sin cambiarlo. Solo se avisa del nombre que no está conectado con
+ningún equipo, que es el que no cuenta en la tabla; ese también se puede dejar, y
+si el equipo ya está invitado se conecta cuando acepte.
 
 ### Lo que no se hizo, a propósito
 
@@ -1323,8 +1368,8 @@ recorre de punta a punta `tests/enlace-de-equipos.e2e.mjs`.
   los momentos de arriba, el único caso que queda es un nombre escrito distinto
   ("BORREGOS QRO" contra "BORREGOS TEC QRO"), y ese el botón tampoco lo
   resolvía: buscaba por el mismo nombre. Se arregla editando el partido y
-  eligiendo al equipo de la lista, y el formulario ya avisa cuando el nombre
-  "ya no coincide con ningún equipo registrado". Las tres pantallas que
+  eligiendo al equipo de la lista, y el formulario avisa cuando el nombre "no
+  está entre los equipos de tu liga". Las tres pantallas que
   mandaban a buscar el botón —estadísticas, pase de lista y captura por
   jugada— ahora dicen eso.
 - **Ni script ni respaldo nuevo para los partidos ya publicados sin ids.** En
@@ -1335,7 +1380,8 @@ recorre de punta a punta `tests/enlace-de-equipos.e2e.mjs`.
 - **Renombrar un equipo no enlaza.** Si a un equipo se le corrige el nombre
   para que coincida con el de unos partidos en texto, esos partidos siguen en
   texto hasta que se editan. No se ha visto el caso; si aparece, es una
-  llamada más a `enlazarPartidosDelEquipo()` en `PUT /manage/teams/:id`.
+  llamada más a `enlazarPartidosDelEquipo()` en `PUT /manage/teams/:id`. Los
+  que ya lo tenían enlazado no lo pierden.
 
 ## El home
 
@@ -2197,12 +2243,15 @@ del lote original.
 | `POST` | `/entries/:id/confirm` | liga — confirma un pago que reportó el equipo |
 | `PATCH` | `/leagues/:leagueId/settings` | liga — prende/apaga los recordatorios automáticos |
 | `GET` | `/teams/:id/leagues` | equipo — las ligas con las que tiene cuenta, cada una con su saldo |
-| `GET` | `/teams/:id/statement` | equipo (o la liga) — su estado de cuenta con una liga (`?league_id=`) |
+| `GET` | `/teams/:id/statement` | equipo — su estado de cuenta con una liga (`?league_id=`) |
 | `POST` | `/teams/:id/report-payment` | equipo — reporta un pago con comprobante (nace `pending`); `league_id` en el cuerpo |
 | `POST` | `/teams/:id/withdraw-payment` | equipo — retira su propio reporte antes de que se lo confirmen; `league_id` en el cuerpo |
 
-Permisos: los endpoints de liga usan `leagueOwnerRequired`; los del equipo usan
-`teamOwnerRequired` (deja pasar al rep del equipo **y** a la liga). Un equipo nunca
+Permisos: los endpoints de liga piden `cobranza_liga` en la liga
+(`leagueBillingRequired`) y los del equipo, en el equipo (`teamBillingRequired`).
+Por estos últimos la liga que creó al equipo pasa solo mientras no lo entrega:
+después, su cuenta con él la ve por los suyos, y la que el equipo tenga con otra
+liga no la ve por ninguno. Un equipo nunca
 puede ver la cuenta de otro, y solo puede retirar lo que reportó él mismo
 (`created_by_side = 'team'`), no lo que capturó la liga. Nada de cobranza aparece
 en el sitio público.
@@ -2292,7 +2341,7 @@ comprobante (nace `pending`). Es el mismo mecanismo que un papá con su club, un
 nivel arriba, y resuelve el mismo problema: dejar de perseguir capturas de
 pantalla en WhatsApp para capturarlas a mano.
 
-- `POST /billing/teams/:id/report-payment` (`teamOwnerRequired`) — el equipo
+- `POST /billing/teams/:id/report-payment` (`teamBillingRequired`) — el equipo
   reporta. El comprobante sube por el `POST /api/upload` de siempre, porque aquí
   sí hay sesión (el papá no tiene cuenta y por eso necesitó su propio endpoint).
 - `POST /billing/entries/:id/confirm` — la liga confirma; ahí sí mueve el saldo.
@@ -3007,12 +3056,12 @@ del equipo que lo armó, y un equipo tiene derecho a consultar el suyo de hace
 veinte años. La tarjeta de un jugador es un dato dentro de ese registro, no una
 entidad con vida propia que haya que ir borrando de los archivos ajenos.
 
-**La tarjeta es de una temporada, no de una carrera.** Se crea una vez por cada
-temporada que la persona juega y describe **esa** participación. Por eso la
-tarjeta pública **no** lleva el historial de equipos: acumular logros en un solo
-lugar es otra función —que el jugador "recolecte" su tarjeta y pase a su
-**tarjeta histórica**, en su propia cuenta— y esa no existe, no está diseñada y
-no se diseñó aquí. Que alguien cambie de equipo se nota porque deja de aparecer
+**La tarjeta es la de un renglón de un roster, no un perfil.** Describe **esa**
+participación, y la temporada siguiente su equipo captura un renglón nuevo, con
+su propia tarjeta. Por eso la tarjeta pública **no** lleva el historial de
+equipos, y no va a haber una "tarjeta histórica" que los junte: en CFBAMX no hay
+perfil por jugador (decidido el 2026-12-29, ver "Un roster es un documento, no un
+perfil"). Que alguien cambie de equipo se nota porque deja de aparecer
 en un roster y aparece en otro; en el fútbol americano de México no hay
 coordinación entre instituciones que verifique perfiles en internet, así que
 publicar la trayectoria no resuelve nada y sí expone de más.
@@ -3032,10 +3081,10 @@ publicar la trayectoria no resuelve nada y sí expone de más.
 > tarjeta, pero sin equipo: el equipo del que salió no es con quién juega hoy.
 > El 404 de quien nunca estuvo en un roster de torneo sigue igual.
 >
-> Ojo con las **estadísticas acumuladas** de esa misma tarjeta: hoy suman todos
-> los partidos de todas las temporadas, que es comportamiento de tarjeta
-> histórica y no de tarjeta de temporada. Se resuelve cuando se diseñe
-> "recolectar tarjeta", no antes.
+> Las **estadísticas acumuladas** de esa misma tarjeta suman los partidos de ese
+> renglón. Como cada roster nuevo captura renglones nuevos, son las de su
+> temporada; solo juntarían dos si alguien reusara la misma rama de un año al
+> otro.
 >
 > **La tarjeta sigue al roster desde el 2026-12-02** (`PD-37`). Hasta ese día
 > no miraba `roster_public`: un jugador de una categoría con el roster privado
@@ -3075,7 +3124,7 @@ casi todas sus contradicciones. Hay que leerlas por separado o nada cuadra:
 | La pregunta | Dónde vive | Quién la contesta |
 |---|---|---|
 | **¿El equipo se administra solo?** | `organization_members` de la organización del equipo | La liga, **una sola vez**, al entregarle el perfil. De ahí en adelante, sus dueños |
-| **¿El equipo participa en esta liga?** | `branch_teams` (una fila por rama) | La liga, cuantas veces quiera, sin que eso toque nada de lo anterior |
+| **¿El equipo participa en esta liga?** | `league_teams` (la liga) y `branch_teams` (una fila por rama) | La liga lo invita y el equipo acepta; de ahí en adelante la liga lo inscribe o lo saca de sus ramas, sin que eso toque nada de lo anterior |
 
 Una liga se registra, **crea sus equipos para poder subir el calendario**, y
 después le entrega ese perfil a cada equipo para que use la herramienta. Al
@@ -3090,8 +3139,8 @@ el calendario**, porque un partido que ya se jugó no se deshace.
 
 De ahí sale lo que viene después: **un equipo puede participar en torneos de
 varias ligas a la vez**, y ninguna de ellas ve su información privada ni tiene
-poder sobre su acceso. Con las dos preguntas separadas eso ya no necesita nada
-especial — es lo que queda cuando se dejan de confundir.
+poder sobre su acceso. Desde el 2026-12-29 es así de punta a punta: cómo entra a
+otra liga, y qué puede cada quien, está en "Un equipo vive en varias ligas".
 
 > **"Revocado" era un mal nombre y una función equivocada**, y ya no existe.
 > Era el mismo botón contestando las dos preguntas: le quitaba al equipo su
@@ -3110,8 +3159,8 @@ Son dos estados, no tres, y solo se avanza:
 
 | Estado | La liga puede | El equipo puede |
 |---|---|---|
-| **Registrado, sin entregar** | Perfil, roster, calendario y cobranza liga→equipo. Entregarlo, y cancelar esa entrega mientras nadie la reclame. **Eliminarlo** | Nada todavía: su organización existe, pero está vacía |
-| **Entregado** | Roster de sus ramas, cuenta liga↔equipo y calendario. **No** padrón, **no** cuotas, **no** invitar, **no** volver a entregarlo, **no** eliminarlo | Todo lo suyo, incluido repartir su propio acceso |
+| **Registrado, sin entregar** | La que lo creó: perfil, roster, calendario y cobranza liga→equipo. Contestar por él si otra liga lo invita. Entregarlo, y cancelar esa entrega mientras nadie la reclame. **Eliminarlo**, si no juega en otra | Nada todavía: su organización existe, pero está vacía |
+| **Entregado** | Roster de sus ramas, cuenta liga↔equipo y calendario, y sacarlo de la liga. **No** perfil, **no** padrón, **no** cuotas, **no** invitar, **no** volver a entregarlo, **no** eliminarlo | Todo lo suyo, incluido repartir su propio acceso y aceptar o no a otra liga |
 
 #### Quién puede eliminar un equipo, y por qué ese candado y no otro
 
@@ -3122,10 +3171,14 @@ Son dos estados, no tres, y solo se avanza:
 La razón es de daño, no de contabilidad. Mientras el equipo es solo de la liga,
 borrarlo destruye su cuenta liga↔equipo, pero **esa cuenta es de la liga**: el
 único historial que se pierde es el suyo, y nadie más tiene nada ahí que
-perder. Es su equipo, su libro y su decisión. En cuanto hay otra persona
+perder. Es su equipo, su libro y su decisión (desde el 2026-12-29, siempre que no
+juegue ya en otra liga: ver "Eliminar un equipo que ya juega en otra liga"). En
+cuanto hay otra persona
 administrando, lo que cuelga del equipo dejó de ser de la liga — el padrón del
 club, las cuotas de las familias, el acceso de sus dueños — y entonces ninguna
-liga puede borrarlo, tenga o no movimientos.
+liga puede borrarlo, tenga o no movimientos. (Desde el 2026-12-29 la liga recibe
+403, como en su perfil: sobre un equipo entregado ya no tiene permisos. El 409 es
+para el dueño del equipo y para el admin de CFBAMX.)
 
 Por eso el candado por movimientos habría sido peor: le prohibiría a la liga
 deshacer un equipo que ella misma creó por error y al que ya le cargó algo, que
@@ -3179,7 +3232,7 @@ tocan:
 
 | Acción | Qué fila borra | Qué se ve |
 |---|---|---|
-| **Sacar de la liga** — `DELETE /leagues/:leagueId/roster/:teamId` | `league_teams` | Desaparece del directorio de Equipos de la liga. **No toca la tabla de posiciones** |
+| **Sacar de la liga** — `DELETE /leagues/:leagueId/roster/:teamId` | `league_teams` | Desaparece del directorio de Equipos de la liga y ya no se le cobra. **No toca la tabla de posiciones**. Tiene botón desde el 2026-12-29: la ruta existía sin ninguna pantalla |
 | **Sacar del torneo** — `DELETE /manage/branches/:branchId/teams/:teamId` | `branch_teams` | Desaparece de la tabla de posiciones de esa rama, y sus partidos dejan de contarle a nadie |
 | **Eliminar el equipo** — `DELETE /manage/teams/:id` | `teams` | Deja de existir. Solo mientras nadie más lo administre (arriba) |
 
@@ -3286,6 +3339,12 @@ abría el error de permiso.
 | **Tesorero** | `treasurer` | Padrón del club, cuotas, y la cuenta con la liga. Nada de perfil ni de roster |
 | **Editor de roster** | `roster_editor` | Roster de torneo: alta, baja, plantilla de Excel, foto, número y posición. Nada de padrón ni de dinero |
 | **Coach** | `coach` | El playbook del equipo (desde el 2026-10-08, ver "Playbook del equipo"). Lo demás en solo lectura: perfil, calendario y roster. Sin padrón ni contabilidad |
+
+**Que un equipo juegue en una liga lo deciden el dueño y el administrador de cada
+lado** (`participacion`, 2026-12-29): los de la liga lo invitan y los del equipo
+aceptan o no. Es el único permiso que se reparte igual en los dos, y va aparte de
+`estructura` y de `perfil` porque no es ninguna de las dos cosas. Ver "Un equipo
+vive en varias ligas".
 
 **Medio, tienda, clínica y marca** se quedan con `owner` y `admin`: no manejan
 dinero ni datos de menores en la plataforma, y no hay para qué inventarles
@@ -3646,7 +3705,7 @@ motivo.
 
 **Los cinco pasos, hechos (2026-09-20).** El modelo entero corre: el backend
 decide por permiso y el frontend esconde lo que cada rol no puede. Lo que
-queda abierto no son pasos de este plan sino las dos cosas de la siguiente
+quedó abierto no eran pasos de este plan, y ya se cerró: está al final de esta
 sección. Lo que corre hoy:
 
 - El esquema acepta los seis roles y el catálogo (`utils/orgRoles.js`) dice
@@ -3666,14 +3725,12 @@ sección. Lo que corre hoy:
   permisos. Esconde **acciones**, no información: un coach conserva la pestaña
   de Perfil y la ve sin poder editarla.
 
-Lo que sigue abierto, y **no** es parte de estos cinco pasos:
+Lo que quedó abierto, y **no** era parte de estos cinco pasos:
 
-- **`teams.league_id` todavía significa dos cosas**: "esta liga lo administra"
-  y "este equipo sale en la lista de esta liga". Por eso una liga que ya entregó
-  un equipo sigue pasando por `teamOwnerRequired` para su perfil y su roster —
-  lo único que perdió es el padrón, las cuotas y el poder de repartir su acceso.
-  Separarlo es un cambio de modelo de datos con su propia sección, abajo. Sigue
-  abierto: es `PD-07` en `docs/PENDIENTES.md`.
+- ~~**`teams.league_id` todavía significa dos cosas**~~ —"esta liga lo
+  administra" y "este equipo sale en la lista de esta liga"— **cerrado el
+  2026-12-29**: solo dice qué liga lo creó, y da permisos nada más mientras el
+  equipo no se entrega. Ver "Un equipo vive en varias ligas", abajo.
 - ~~`DELETE /manage/teams/:id` es un `DELETE FROM teams` pelón~~ — **cerrado el
   2026-09-21**: un equipo solo se elimina mientras nadie más lo administre, y el
   diálogo dice lo que se lleva. Ver "Quién puede eliminar un equipo, y por qué
@@ -3684,51 +3741,176 @@ Lo que sigue abierto, y **no** es parte de estos cinco pasos:
   "Estadísticas por jugada". La hoja de visoría sigue sin diseñarse, a
   propósito: se arma con lo que la captura ya esté produciendo.
 
-### Lo que falta para que un equipo viva en varias ligas
+### Un equipo vive en varias ligas
 
-**Decidido el 2026-09-20, sin construir.** Es la consecuencia directa de separar
-"¿se administra solo?" de "¿participa en esta liga?", y lo que queda por hacer
-es solo la segunda mitad.
+**Decidido por Alfredo, construido y en producción desde el 2026-12-29** (cierra
+`PD-07`). Es la otra mitad de "Administrarse solo y participar son dos preguntas
+distintas": hasta ese día la columna `teams.league_id` contestaba las dos, y por
+eso una liga seguía pudiendo cambiarle el nombre y el logo a un equipo que ya
+había entregado, y ver su cuenta con cualquier otra liga.
 
-Lo que ya está de ese lado, y no hay que construir:
+| La pregunta | Quién la contesta |
+|---|---|
+| **¿Quién administra al equipo?** | Sus miembros, si ya se entregó. Si no, **la liga que lo creó** |
+| **¿En qué ligas juega?** | `league_teams`: las que sean, sin que una sepa de las otras |
+| **¿En qué torneos?** | `branch_teams`, una fila por rama. Decide cada liga en lo suyo |
 
-- `branch_teams` ya es muchos-a-muchos: nada impide que un equipo esté inscrito
-  en ramas de dos ligas.
-- `team_ledger_entries` ya está indexado por el **par** `(league_id, team_id)`:
-  un equipo ya puede llevar cuenta separada con cada liga.
-- Los partidos cuelgan de rama → categoría → liga, así que un equipo aparece en
-  el calendario donde participa sin depender de a quién "pertenece".
-- `POST /manage/teams` ya registra un equipo con su organización y su dueño
-  desde el minuto cero — el flujo de "nace independiente" existe; el de liga no
-  lo usa.
+`teams.league_id` no se borra ni se vacía al entregarlo. Desde ese día significa
+una sola cosa, **"la liga que lo creó"**, y da permisos solo mientras el equipo
+no se administra solo. Se resuelve al leer (regla 4): `guardaDeEquipo` pregunta
+primero si el equipo ya tiene a alguien adentro, con `orgTieneMiembros()`, la
+misma pregunta de todo lo demás. No se migró ninguna fila.
 
-Lo que falta:
+#### Las cuatro decisiones
 
-1. ~~**Una tabla de participación por liga**, muchos-a-muchos, que reemplace a
-   `teams.league_id` como "este equipo sale en la lista de esta liga"~~ —
-   **hecha**: es `league_teams`, y desde el 2026-09-22 ya no hay ninguna
-   lectura pública ni de panel que use la columna vieja para contestar eso (ver
-   "Jubilar `teams.league_id`"). `branch_teams` **no** alcanzaba, y ese fue el
-   argumento: al 2026-09-20, **59 de los 100 equipos con liga no tenían ni una
-   inscripción en una rama**. Aparecer en la liga y estar inscrito en una rama
-   son dos cosas, y si se colapsan, 59 equipos desaparecen.
-2. **Que `teams.league_id` deje de dar permisos.** Hoy es lo que hace que una
-   liga administre el perfil y el roster de un equipo que ya entregó.
-3. **Que "dar de baja" termine la participación** en vez de borrar el equipo, y
-   que el equipo huérfano decida por su cuenta si aparece en el home
-   (`teams.show_on_platform`, que ya existe y ya es autoservicio).
+1. **La liga invita y el equipo acepta.** Así entra a una liga un equipo que ya
+   existe. Antes una liga podía agregar a cualquiera sin preguntarle, y la
+   búsqueda para encontrarlo le contestaba a cualquier cuenta con todas las
+   columnas de cualquier equipo, incluido uno sin publicar. Crear un equipo nuevo
+   en la liga sigue igual: nace siendo suyo.
+2. **El perfil de un equipo entregado lo edita solo el equipo**: nombre, logo,
+   contacto, redes y links. Juega en varias ligas y es uno solo; si cada una
+   pudiera cambiarle el nombre, se lo cambiaría a las demás. El admin de CFBAMX
+   sigue pudiendo corregirlo.
+3. **El roster de torneo lo siguen capturando los dos**, el equipo y la liga de
+   esa rama. Es un documento que el equipo le entrega a la liga, y hay equipos
+   que no usan la app y le mandan el Excel. No depende de quién creó al equipo,
+   sino de la rama: cada liga ve y edita solo los rosters de sus ramas, y no los
+   que ese equipo tiene en otra liga. (Este README decía que ese permiso salía de
+   `teams.league_id`. No era cierto: `branchTeamOwnerRequired` siempre preguntó
+   por la liga de la rama.)
+4. **Por un equipo sin entregar contesta la liga que lo creó**, que es quien lo
+   administra. Si se entrega con una invitación pendiente, la contesta el equipo:
+   quién contesta también se resuelve al leer.
 
-Tres cosas que hay que **decidir antes de escribir código**: cómo se inscribe un
-equipo a una liga nueva (¿lo invita la liga, lo solicita el equipo, las dos?);
-si la liga sigue editando el roster de torneo de un equipo entregado —el roster
-es dominio "Torneo" y se comparte, a diferencia del padrón—; y qué pasa con el
-perfil del equipo, que hoy la liga edita.
+#### La invitación
 
-El terreno vuelve a estar limpio, que es la razón de hacerlo ahora y no después:
-**0 equipos inscritos en más de una liga** y **0 equipos inscritos en una liga
-distinta a su `teams.league_id`**. No hay datos contradictorios que migrar; solo
-hay que pasar los 100 `league_id` a la tabla nueva.
+Vive en `league_team_invites`: `pending`, `accepted`, `declined` o `cancelled`,
+con quién invitó y quién contestó. Una sola pendiente por liga y equipo, cuidado
+por un índice único. Invitar, aceptar y rechazar piden el permiso
+`participacion` —dueño y administrador, en la liga y en el equipo—; el tesorero y
+el coach no deciden dónde juega su equipo.
 
+- **Mientras está pendiente**, el equipo no sale en la página de la liga, no se
+  le puede cobrar ni inscribir en una rama. La liga sí puede escribir su nombre
+  en el calendario, como el de cualquiera: esos partidos se enlazan solos cuando
+  acepta (ver "Un partido y sus equipos").
+- **Al aceptar** nace la fila de `league_teams` y la invitación queda contestada,
+  en una sola sentencia. No cambia nada más: la liga no ve su padrón, ni sus
+  cuotas, ni su cuenta con otra liga, y no edita su perfil. Ve lo de siempre de
+  un equipo que juega con ella: el roster de sus ramas y lo que le debe. Tampoco
+  recibe los ajustes de sus cuotas —si cobra mensualidad, qué día y desde
+  cuándo—, que viven en la fila del equipo y hasta el 2026-12-29 le llegaban al
+  panel de la liga con lo demás, sin que ninguna pantalla los usara
+  (`equipoParaLaLiga()`, `utils/leagueInvites.js`). Y el que salía en el home
+  porque así lo decidió sigue saliendo, aunque la liga no esté publicada (abajo).
+- **Cada lado se entera en su bandeja**: `league_team_invite` a quien contesta y
+  `league_team_answer` a la liga que invitó.
+- **La liga que lo creó no se invita a sí misma.** Si lo sacó y el equipo sigue
+  sin entregar, lo regresa sin preguntarle a nadie: ella es quien contestaría. Si
+  ya se entregó, lo invita como cualquier otra.
+
+**Qué equipos encuentra la búsqueda.** Los que ya se ven en el home —de una liga
+pública, o que decidieron mostrarse— y los que esa misma liga creó y sacó. De los
+demás contesta como si no existieran: una liga sin publicar no tiene por qué
+saber qué equipos tiene otra igual. A un equipo así se le dice que se muestre en
+el home, o que su liga se publique. Tampoco sale uno que nadie administra (sin
+entregar y sin liga), porque nadie podría aceptar.
+
+#### Entrar a una liga sin publicar no lo saca del home
+
+Hasta el 2026-12-29 "Mostrar en el home" solo contaba mientras el equipo no
+jugara en ninguna liga. Con la invitación eso se volvió una trampa: un equipo que
+ya salía en el home desaparecía al aceptar la de una liga que todavía no se
+publica, y en su perfil ya no estaba el botón para regresar.
+
+Ahora es una sola regla, en `equipoEnElHomeSql()` (`utils/leagueInvites.js`), y
+con ella contestan el home, la búsqueda de arriba y Panel Admin → Organizaciones:
+**sale si juega en una liga publicada, o si él decidió mostrarse**. El botón está
+en su perfil mientras ninguna de sus ligas esté publicada; con una publicada sale
+por ella, y no hay nada que decidir. El home no dice que juega en una liga sin
+publicar. Con los 478 equipos de `desarrollo-local`, el único que cambió de lugar
+es el que crea la prueba.
+
+#### Sacar de la liga
+
+Lo hace la liga, para cualquier equipo de su lista, se administre solo o no. Se
+borra su fila de `league_teams` y nada más: ver "Sacar a un equipo". Deja de
+salir en su página y ya no se le pueden cargar cobros, pero su cuenta sigue
+abierta y el equipo la sigue viendo mientras tenga movimientos ("Un equipo puede
+deberle a varias ligas"). Si está inscrito en una rama, ahí sigue hasta que se
+le saque también de ahí. Sus partidos se le quedan aunque después alguien corrija
+el marcador ("Editar un partido no le quita su equipo").
+
+#### Eliminar un equipo que ya juega en otra liga
+
+El candado de "Quién puede eliminar un equipo" era que nadie más lo administrara,
+y la razón, que lo único que se pierde es de la liga que lo borra. Con varias
+ligas eso deja de ser cierto: la que lo creó podría borrar uno sin entregar que
+ya juega en otra, y se llevaría la cuenta y el roster de esa otra. Por eso ahora
+también contesta 409 si el equipo está en la lista de otra liga, inscrito en una
+de sus ramas o con movimientos en su cuenta.
+
+#### Endpoints — `routes/leagueInvites.js` (`/api/league-invites`)
+
+| Método | Ruta | Qué hace |
+|-|-|-|
+| GET | `/leagues/:leagueId/teams?q=` | Busca equipos que ya existen, con sus ligas y si ya es miembro o ya se le invitó |
+| POST | `/leagues/:leagueId` | Invita a `team_id`. 201 con `joined: true` si entró directo |
+| DELETE | `/leagues/:leagueId/:inviteId` | Cancela una invitación que nadie ha contestado |
+| GET | `/teams/:id` | Las invitaciones pendientes de un equipo |
+| POST | `/:inviteId/accept` · `/:inviteId/decline` | Contesta quien administra al equipo |
+
+Las que mandó una liga, y las que le toca contestar por equipos suyos sin
+entregar, viajan en su árbol (`GET /leagues/:leagueId/tree`, `team_invites`).
+
+**Se quitaron tres puertas que saltaban el permiso del equipo**, y ninguna tenía
+pantalla: `POST /leagues/:leagueId/roster` (agregar sin preguntar),
+`POST /leagues/tournaments/:id/teams` (invitarlo a un torneo sin preguntar) y
+`GET /manage/teams/search`. Y `POST /manage/branches/:id/teams` ya no acepta
+cualquier equipo: pide que sea de la liga, o que ya fuera invitado de ese torneo.
+Los invitados que ya existían en `tournament_teams` se siguen leyendo igual.
+
+#### En pantalla
+
+- **El panel de una liga → Equipos.** Junto a "+ Equipo" está "Invitar equipo",
+  que busca uno que ya existe. Las invitaciones sin contestar van arriba de la
+  tabla: las que mandaste, con "Cancelar", y las que te toca contestar por un
+  equipo tuyo sin entregar. Esas últimas salen también en Resumen, en "Lo que te
+  toca", y prenden el número amarillo de Equipos en el menú. Cada fila dice cómo
+  está el equipo: "Sin entregar", "Se administra solo" o "Lo administra" otra
+  liga, y si hay de estos últimos la tabla suma el filtro "De otra liga".
+  "Editar" sale solo en los que administras tú, y "Sacar de la liga", en todos.
+- **El panel de un equipo.** La invitación sale arriba, en cualquiera de sus
+  secciones, con lo que la liga va a poder ver y lo que no. El encabezado dice
+  todas sus ligas; Resumen junta lo que se les debe ("Con tus ligas"), y los
+  rosters dicen de cuál es cada uno cuando son varias.
+- **"Mi panel" y Panel Admin → Organizaciones** dicen las ligas en las que juega
+  un equipo entregado. De uno sin entregar, la que lo creó.
+- **La ventana de editar un partido** conserva a un equipo que ya no está en la
+  liga, o que se cambió el nombre ("Editar un partido no le quita su equipo").
+
+Las funciones que lo deciden son puras y tienen sus pruebas:
+`utils/leagueInvites.js` (backend), y `utils/teamLeagues.js`,
+`utils/leaguePanel.js` y `utils/matchTeams.js` (frontend). El recorrido completo,
+con dos ligas, un equipo entregado, uno sin entregar y uno independiente, es la
+suite `billing-multiliga.e2e.mjs`; lo de sus partidos, `enlace-de-equipos.e2e.mjs`.
+
+**Al desplegar**, el frontend nuevo llega unos minutos antes que el backend. En ese
+rato lee `teams.league_id` como antes y no enseña lo que el backend todavía no
+manda: ni invitaciones, ni el botón de "Invitar equipo". Se comprobó con el
+backend de antes corriendo junto a las pantallas nuevas.
+
+#### Fuera de esta versión
+
+- **Que un equipo se salga de una liga por su cuenta.** Hoy lo saca la liga, que
+  es quien decide quién juega en ella. Un equipo que no quiere seguir se lo dice.
+- **Limitar cuántas veces se invita a quien ya dijo que no.** La liga puede volver
+  a invitarlo; si alguien abusa, el lugar es la misma ruta.
+- **Invitar a un equipo a un solo torneo.** Entra a la liga, y la liga lo inscribe
+  en las ramas que quiera.
+
+### Cómo se construyeron los roles, paso a paso
 
 El orden para construirlo no es arbitrario: cada paso deja el anterior
 verificable.
@@ -3987,15 +4169,16 @@ Tres de esas filas no son un reemplazo mecánico, y vale la pena el porqué:
 - **"Independiente" pasó de "no tiene columna" a "no es miembro de ninguna
   liga"** (`NOT EXISTS` sobre `league_teams`). Es la misma pregunta escrita en
   la tabla que la contesta, y la única que sigue siendo cierta cuando un equipo
-  está en dos ligas.
+  está en dos ligas. (El home dejó de preguntarla el 2026-12-29: ver "Entrar a una
+  liga sin publicar no lo saca del home".)
 
 - **`home_league_name` se quitó en vez de traducirse.** Bajo el modelo nuevo un
   equipo no tiene *una* liga de casa, así que el campo o se vuelve una lista o
   miente. Se revisó antes de decidir: **no lo pinta nadie** —ni el frontend ni
   las funciones serverless—, así que traducirlo habría sido construir una
   respuesta plural para un campo muerto. Si alguna pantalla lo llega a
-  necesitar, nace plural. Queda el tercer `home_league_name`, el de
-  `GET /manage/teams/search`, que está fuera de este paso.
+  necesitar, nace plural. El tercer `home_league_name`, el de
+  `GET /manage/teams/search`, se fue con esa ruta el 2026-12-29.
 
 - **Los logos del calendario ahora se buscan por `id` y solo después por
   nombre.** `GET /categories/:categoryId/matches` unía los equipos *solo* por
@@ -4081,19 +4264,16 @@ la membresía en el mismo momento desde el 2026-09-21.
 
 #### Lo que todavía lee la columna, y por qué no se fue aquí
 
-`teams.league_id` sigue existiendo y sigue escribiéndose. Lo que queda no es
-una lista de descuidos; son dos cosas distintas:
+`teams.league_id` sigue existiendo y sigue escribiéndose. Lo que quedó no era
+una lista de descuidos sino dos cosas distintas, y las dos ya se cerraron:
 
-1. **Los permisos** (`middleware/ownership.js`): `guardaDeEquipo` y
-   `teamLeagueOwnerRequired` deciden con ella quién administra un equipo. Es el
-   punto 2 de "Lo que falta para que un equipo viva en varias ligas" y es un
-   cambio de modelo con su propia discusión —no es sustituir una consulta—,
-   porque moverlo es decidir si una liga que ya entregó un equipo conserva o no
-   su roster de torneo. Con ellos se van a mover también las pantallas que
-   dicen "la liga del equipo" leyendo la columna —"Mi panel" (`/auth/me`), la
-   invitación, la búsqueda de equipos para inscribir y Panel Admin →
-   Organizaciones—, porque es la misma pregunta: cuál es *la* liga de un equipo
-   que puede estar en varias.
+1. **Los permisos** (`middleware/ownership.js`) — cerrado el 2026-12-29. La
+   columna quedó con un solo significado, "la liga que lo creó", y da permisos
+   solo mientras el equipo no se entrega. Con ellos se movieron las pantallas que
+   decían "la liga del equipo": "Mi panel" y Panel Admin → Organizaciones leen
+   `league_teams` cuando el equipo ya se entregó. La entrega sigue preguntando por
+   la columna, y así debe ser: solo la que lo creó lo entrega. Ver "Un equipo vive
+   en varias ligas".
 2. **El respaldo por nombre ya no la lee** (cerrado el 2026-12-02, PD-19). Al
    hacer este paso se censaron cuatro archivos más con el respaldo que tenía
    `leagues.js`, y el censo exageró: `admin.js` nunca buscó por nombre —solo usa
@@ -4117,8 +4297,8 @@ una lista de descuidos; son dos cosas distintas:
 
    Los dos importadores de Excel también salieron, el mismo día: buscan con la
    consulta de "Un partido y sus equipos", que pregunta primero por
-   `league_teams` y deja la columna como tercer y último camino **a
-   propósito**, porque es el único que tiene una categoría sin torneo.
+   `league_teams`. Esa consulta conservó la columna como tercer camino hasta el
+   2026-12-29; su lugar lo tomó la inscripción en una rama.
 
 ## Tabla de posiciones y modelo de competencia
 
@@ -5649,15 +5829,52 @@ Reemplaza el flujo real de la liga ("le mando el Excel al equipo por WhatsApp y
 luego lo capturo a mano") por una plantilla que se genera y se vuelve a subir
 dentro de la plataforma, sin quitar el alta manual que ya existía.
 
+### Un roster es un documento, no un perfil
+
+**Decidido por Alfredo el 2026-12-29.** Un roster es un documento que el equipo
+sube para que la liga identifique a sus jugadores en una temporada. Un jugador
+es un renglón de ese documento: información, no un perfil. De ahí salen tres
+reglas:
+
+- **No hay traspasos ni transferencias, y no se van a construir.** Quien cambia
+  de equipo simplemente ya no aparece en el roster de la temporada siguiente, y
+  su equipo nuevo lo captura en el suyo, como un renglón nuevo. La app no
+  relaciona un renglón con el otro.
+- **No va a haber un perfil por jugador** que lo siga de temporada en temporada
+  ni de equipo en equipo. La tarjeta es la de un renglón de un roster (ver "Qué
+  se publica de un roster, y qué no").
+- **Nadie toma un jugador por su id.** Toda ruta que toca a un jugador comprueba
+  primero que esté, o haya estado, en el roster del equipo y la rama de los que
+  se habla. La tarjeta, que no dice de cuál, comprueba que su roster sea público
+  o que quien la pide lo vea en su panel.
+
+**Lo que había, y se quitó ese día (PD-55).** Al revisar los permisos de un
+equipo apareció `POST …/roster/:playerId/move`, que cerraba la membresía de un
+jugador y le abría otra. Ninguna pantalla la usaba, pero estaba viva, y tomaba a
+**cualquier** jugador por su id: comprobaba que quien la pedía administrara el
+equipo y la rama de destino, y nunca de quién era el jugador. Cualquier cuenta
+puede registrar una liga, así que cualquier cuenta podía llevarse a un jugador
+de otra liga, y la respuesta traía su CURP y su fecha de nacimiento. No era lo
+que un equipo comparte con su liga: eran todos los rosters de la plataforma, uno
+por uno. Se encontró leyendo el código. Usarla dejaba rastro —el jugador salía
+del roster de su equipo y aparecía en otro—, y en producción no se ha buscado.
+
+La misma pregunta faltaba en dos lugares más, con menos daño: anotarle a mano
+las estadísticas a un jugador, y ponerlo en una jugada. Ahí solo se comprobaba
+que el jugador existiera, y el box score —que es público— contestaba con su
+nombre, aunque su roster fuera privado. Ahora los tres piden lo mismo que ya
+pedía el pase de lista: una membresía en ese equipo y esa rama, vigente o
+cerrada, para que a quien ya se fue se le pueda corregir el partido que jugó.
+
 ### Modelo
 
 El roster vive en **equipo + rama, dentro de un torneo** (`player_team_memberships`,
 `config/db.js`): `branch_id` dice en qué rama/categoría juega el jugador, y
 `tournament_id` se guarda explícito (se deriva de `branches.category_id →
 categories.tournament_id`, pero se duplica en la fila porque el roster "vive
-dentro de un torneo"). Un jugador que cambia de equipo o rama no se borra: se
-cierra su membresía (`end_date`) y se abre una nueva — el historial completo
-queda en la tabla. `players` tiene ahora una columna **`curp`** (opcional), que
+dentro de un torneo"). Dar de baja a un jugador no lo borra: cierra su membresía
+(`end_date`), y el roster sigue diciendo quién estaba el día de cada partido.
+`players` tiene ahora una columna **`curp`** (opcional), que
 sirve como clave para no duplicar a un jugador al re-subir la plantilla.
 
 Requisito previo: el equipo debe estar **inscrito en la rama** (`branch_teams`,
@@ -5937,10 +6154,12 @@ invisible, que es la peor de las dos opciones.
 
 **La marca es del equipo que la puso, y solo sale en la lista de ese equipo**
 (2026-12-06). Un jugador tiene una sola fila por partido (`UNIQUE(match_id,
-player_id)`), y casi siempre eso basta: juega de un lado. El caso que lo rompe
-es el traspaso a media temporada entre dos equipos de la misma rama que después
-se enfrentan. Pablo pasa de ALFA a BETA; en el partido ALFA contra BETA, BETA lo
-marca presente. Hasta ese día, esa marca aparecía **también en la lista de
+player_id)`), y casi siempre eso basta: juega de un lado. Lo rompe un mismo
+jugador con membresía en dos equipos de la misma rama que después se enfrentan.
+Hoy eso ya no se puede armar —su equipo nuevo lo captura como un renglón nuevo—,
+pero la ruta que movía jugadores, quitada el 2026-12-29, lo dejaba así, y la
+regla se queda porque es la correcta. Pablo está de baja en ALFA y activo en
+BETA; en el partido ALFA contra BETA, BETA lo marca presente. Hasta ese día, esa marca aparecía **también en la lista de
 ALFA**, porque la regla de arriba preguntaba "¿tiene fila en este partido?" sin
 preguntar de qué equipo; ALFA no la podía quitar, y si lo marcaba ausente
 **sobrescribía la de BETA**, que pasaba a verle una falta a alguien que sí jugó
@@ -5953,9 +6172,9 @@ con ellos. Por eso:
   `ignoradas`.
 
 Queda un caso, y se dejó así a propósito: si la lista vieja de ALFA llega
-primero —una captura sin señal hecha antes del traspaso—, la marca es de ALFA y
+primero —una captura sin señal hecha antes de la baja—, la marca es de ALFA y
 BETA no la puede pisar. Se ve en la lista de ALFA, y quitarla es mandar la de
-ALFA sin él. Decidir quién se queda con la marca por la fecha del traspaso
+ALFA sin él. Decidir quién se queda con la marca por la fecha de la baja
 obligaría a escoger un ganador el mismo día del cambio, cuando las dos
 membresías están vigentes; que nadie pise lo que capturó otro no obliga a
 escoger nada.
@@ -6924,9 +7143,15 @@ otra organización, y sin que le falte ninguna función por no tener liga.
 - `teams.show_on_platform` (booleano, nace en `FALSE`): si el equipo aparece en
   la sección "Equipos" del home. Es **autoservicio, sin aprobación de nadie**
   — distinto al mecanismo de `leagues.is_public`/`publish_requested`, que sí
-  pasa por un admin. Solo aplica a un equipo sin liga: uno que ya es miembro
-  del roster de una liga pública sigue apareciendo igual que siempre,
-  sin que este campo le afecte (`GET /leagues/all-teams`, `routes/leagues.js`).
+  pasa por un admin. A uno que ya es miembro del roster de una liga pública este
+  campo no le afecta: sale por ella (`GET /leagues/all-teams`,
+  `routes/leagues.js`). A uno que juega en una liga sin publicar sí, desde el
+  2026-12-29 (ver "Entrar a una liga sin publicar no lo saca del home").
+
+Uno independiente entra a una liga cuando ella lo invita y él acepta (ver "Un
+equipo vive en varias ligas"). Sigue siendo suyo: la liga no edita su perfil ni ve
+su padrón, y si algún día sale de ella vuelve a ser independiente, con todo lo
+suyo.
 
 ### Endpoints nuevos/cambiados
 
@@ -6935,7 +7160,7 @@ otra organización, y sin que le falte ninguna función por no tener liga.
 | `POST` | `/manage/teams` | Registra un equipo sin liga — crea `teams` + `organizations` + `organization_members` de un jalón. Owner = quien lo registra, de inmediato (a diferencia de un equipo de liga, que nace sin representante hasta que alguien reclama una invitación). |
 | `PUT` | `/manage/teams/:id` | Ahora también acepta `country_id`/`description` (se guardan en la organización del equipo) y `show_on_platform`. |
 | `GET` | `/admin/organizations` | Ya incluye a los equipos **independientes** (antes excluía `type = 'team'` por completo) — verificables con el mismo botón `is_verified` que medio/tienda/clínica/marca. Desde el 2026-10-29 es el único botón que tienen ahí: no se publican desde esa pestaña (ver "Organizaciones: publicar y verificar"). Un equipo de liga aparece aquí desde que se entrega; antes lo administra su liga desde su panel. |
-| `GET` | `/leagues/all-teams` | Suma, además del roster de ligas públicas, a los equipos independientes con `show_on_platform = TRUE`. |
+| `GET` | `/leagues/all-teams` | Suma, además del roster de ligas públicas, a los equipos con `show_on_platform = TRUE`: hasta el 2026-12-29, solo a los independientes. |
 | `GET` | `/billing/teams/:id/statement` | Un equipo sin liga no tiene relación de cobranza con nadie — regresa un estado de cuenta vacío en vez de tronar. |
 
 ### Frontend
@@ -6945,6 +7170,9 @@ otra organización, y sin que le falte ninguna función por no tener liga.
   (`OrgLogoBar.jsx`). Reusa `TeamForm.jsx` en modo `independent` (nuevo prop):
   ahí, y solo ahí, se muestran país/descripción y el interruptor de aparecer
   en el home — un equipo de liga no ve estos campos.
+- `components/TeamProfileSection.jsx` — el botón "Mostrar en el home" y "Ocultar
+  del home" vive en el perfil del equipo, también para uno que juega en una liga
+  sin publicar.
 - `pages/Dashboard.jsx` (`TeamOnlyPanel`) — para un equipo sin liga, muestra
   el badge "✓ Verificado" (si aplica) en vez del nombre de la liga, el mismo
   patrón de banner que ya usan las ligas para pedir aparecer en público
@@ -7228,7 +7456,7 @@ del home" para que se vea, sin botón.
 
 `organizations.is_public` solo se lee para medio, tienda, clínica y marca
 (`TIPOS_PUBLICABLES`). Una liga se publica con `leagues.is_public` y un equipo
-con `teams.show_on_platform`; publicar u ocultar uno de esos por aquí contesta
+con `teams.show_on_platform` o por su liga; publicar u ocultar uno de esos por aquí contesta
 400, porque escribir la columna dejaría una fila que dice lo que no hace.
 
 ### Un equipo de liga entra a la lista cuando se entrega
@@ -7267,10 +7495,14 @@ equipo: no se reescribe nada y las que ya había se corrigen solas (regla 4). El
   `organizations.is_verified`, que todas las lecturas de un equipo ya traían de
   su organización, así que la palomita sale sola en su ficha, en su panel y en
   la página de un partido. Tampoco se publica desde aquí.
-- **Su fila dice "Equipo entregado" y el nombre de la liga que lo creó**
-  (`teams.league_id`), no "Equipo independiente". No lleva "En el home" ni
-  "Fuera del home": `show_on_platform` solo aplica a un equipo sin liga, y uno
-  de liga sale en el home si su liga es pública.
+- **Su fila dice "Equipo de liga" y en qué ligas juega** (`league_teams`), todas
+  si son varias. Hasta el 2026-12-29 decía "Equipo entregado" y la que lo creó
+  (`teams.league_id`), aunque ya no jugara en ella; uno que ya no juega en ninguna
+  dice "Equipo independiente".
+- **"En el home" o "Fuera del home" sale en todos los equipos**, con el porqué al
+  pasar el cursor: juega en una liga publicada, o lo decidió él. Lo calcula el
+  backend con la misma regla del home (`in_home`). Antes un equipo de liga decía
+  solo "Según su liga".
 - **El nombre y el logo de un equipo se leen de `teams`** (regla 4), también
   para uno independiente. `PUT /manage/teams/:id` los edita ahí y no los copia a
   `organizations`, así que la fila enseñaba el logo del día que nació el
@@ -7307,7 +7539,7 @@ que crea la columna, que en ese mismo paso queda `NOT NULL DEFAULT FALSE`.
 | PUT | `/admin/organizations/:id/publish` | Admin — publica (400 si es liga o equipo) |
 | PUT | `/admin/organizations/:id/unpublish` | Admin — oculta (ídem) |
 | PUT | `/admin/organizations/:id/verify` y `/unverify` | Admin — solo la insignia; ya no publica |
-| GET | `/admin/organizations` | Admin — trae `is_public` y, de un equipo, `show_on_platform`, `league_id`, `league_name` y `team`, con lo que enseña su ficha. Un equipo de liga solo sale ya entregado |
+| GET | `/admin/organizations` | Admin — trae `is_public` y, de un equipo, `in_home`, `show_on_platform`, `league_id`, `league_name` (en qué ligas juega) y `team`, con lo que enseña su ficha. Un equipo de liga solo sale ya entregado |
 | GET | `/organizations` | **Público** — el directorio: solo publicadas, con `is_verified` para la palomita y `CAMPOS_DE_FICHA` para la ficha |
 | PUT | `/organizations/:id` | Dueño o administrador de la organización, o el admin — edita nombre, país, logo, descripción, sitio web, portada, redes y contacto (400 si es liga o equipo) |
 | GET | `/organizations/:id` | Público si está publicada; si no, quien la administra o el admin (404 a los demás). El plan y si está publicada, solo para quien la administra o el admin; al público, el número del botón de WhatsApp (`storefront_whatsapp`) y solo si sale. Ver "Lo que enseña su página" |
@@ -8050,14 +8282,15 @@ es una bandeja: es el **catálogo** de lo que la app le avisa a alguien —qué 
 cuándo sale, a quién le llega y cuántos han salido—, para que antes de crear uno se vea si ya
 hay otro que lo diga.
 
-Al 2026-12-01 son **30**: 20 que se guardan como fila en `notifications` (19 que le llegan a
+Al 2026-12-29 son **33**: 23 que se guardan como fila en `notifications` (22 que le llegan a
 una liga o a un equipo, y el mensaje de CFBAMX a una persona), 8 que se calculan al abrir la
 bandeja (los de lo que sigues y los de tus predicciones; cuatro tienen además su versión de
 push, en pausa) y 2 correos con un código.
 
 **La forma es la de las demás secciones.** El marcador cuenta avisos —no envíos— y filtra por
-a quién le llegan: al aficionado, a la liga, al equipo o por correo. El de un miembro nuevo le
-llega a la liga o al equipo y cuenta en las dos celdas, así que suman más que "Todos". Abajo,
+a quién le llegan: al aficionado, a la liga, al equipo o por correo. El de un miembro nuevo y el
+de la invitación de una liga le llegan a la liga o al equipo y cuentan en las dos celdas, así
+que suman más que "Todos". Abajo,
 una tabla agrupada por tema —los partidos que sigues, predicciones, marcadores por capturar,
 cobranza, cuotas del club, la liga en CFBAMX, quién entra y quién transmite, los mensajes de
 CFBAMX, los correos—, con
@@ -8077,7 +8310,7 @@ predicción»"), los otros textos del mismo tipo, su versión de push, y su tipo
 Es lo único que hace un renglón: no hay menú `⋯`, porque en el catálogo no hay nada que
 decidir.
 
-**No hay columna de canal.** 29 de los 31 salen por la bandeja: la columna repetía
+**No hay columna de canal.** 31 de los 33 salen por la bandeja: la columna repetía
 "Bandeja" en cada renglón y le quitaba ancho al nombre, que a 1280 px salía cortado. Debajo
 del nombre se dice solo el canal que no es la bandeja, con su estado en ese servidor: "Push en
 pausa", en gris, porque se apagó a propósito, o "Correo apagado", en rojo, porque es un hueco
@@ -8135,7 +8368,7 @@ interrogación, y corre en el CI:
 Lleva control: cambiar el tipo de una entrada la hace fallar con el archivo y la línea donde se
 escribe (`broadcasts.js:215`), y cambiar un texto, con el pedazo que ya no está. Del lado del
 frontend, `tests/unit/adminNotifications.test.mjs` arma el catálogo real del backend —es puro y
-vive en el mismo repositorio— y comprueba que los 31 se lean completos con las funciones de la
+vive en el mismo repositorio— y comprueba que los 33 se lean completos con las funciones de la
 bandeja, sin un "undefined": si el backend cambia el nombre de un dato de muestra, sale ahí.
 
 Por eso **un aviso nuevo se agrega al catálogo en el mismo commit**, o el CI no pasa.
@@ -8198,7 +8431,7 @@ en los dos.
 | Resumen | Jugados, por jugar, equipos, sedes, si está en el sitio | Lo que te toca; en vivo y próximos; últimos resultados |
 | Torneos | Torneos, categorías, ramas, partidos | Torneo → categoría → rama; cada rama dice cómo va su temporada |
 | Una rama | Partidos, por jugar, en vivo, jugados, por capturar, borradores | Calendario · Equipos · Conferencias y grupos |
-| Equipos | Equipos, se administran solos, sin entregar, sin inscribir | Tabla con búsqueda y páginas |
+| Equipos | Equipos, se administran solos, sin entregar, de otra liga, sin inscribir | Las invitaciones sin contestar, y la tabla con búsqueda y páginas |
 | Sedes | Sedes, con partidos, sin partidos | Tabla con búsqueda y páginas |
 | Cobranza | Por cobrar, vencido, al corriente | La de siempre (ver "Cobranza") |
 | Staff | — | Quién tiene acceso, ya abierto |
@@ -8228,7 +8461,9 @@ Se resuelve al leer (`matchState` en `utils/leaguePanel.js`, con sus pruebas): n
 nada. Eso, los borradores y los equipos sin conferencia en una rama que sí se divide son "Lo
 que te toca" del Resumen. Cada renglón lleva a su rama ya filtrada, y el total es el número
 amarillo de "Torneos" en la barra. No pinta a nadie ni decide nada (regla 10): cuenta lo que
-falta capturar.
+falta capturar. Desde el 2026-12-29 ahí sale también la invitación de otra liga a un equipo que
+todavía no entregas: lleva a Equipos, y su número amarillo es el de esa sección (ver "Un equipo
+vive en varias ligas").
 
 ### Una rama se abre en su propia vista
 
@@ -8259,8 +8494,9 @@ son partidos.
 Como en /admin: cada renglón lleva su acción de todos los días a la vista (Editar, Roster) y
 lo demás en "⋯", con lo que no se deshace al final y en rojo. Las reglas de antes se quedan: a
 un equipo que ya se administra solo no se le ofrece cancelar la entrega ni eliminarlo (el
-backend contesta 409), y lo que el Excel dejó en "Sin clasificar" no se renombra ni se borra a
-mano.
+backend lo rechaza), y lo que el Excel dejó en "Sin clasificar" no se renombra ni se borra a
+mano. Desde el 2026-12-29 tampoco se le ofrece "Editar", porque su perfil es suyo, ni a uno que
+administra otra liga: de los dos solo queda "Sacar de la liga".
 
 ### Las ventanas no cambiaron
 
@@ -8885,7 +9121,7 @@ adelantó al resto: es lo que hace que el admin de la liga vuelva cada semana.
 **Para ligas**
 - ~~Tabla de posiciones automática (PG-PP-PE, desempates configurables)~~ — **hecho y verificado contra datos reales (septiembre 2026)**, ver "Tabla de posiciones y modelo de competencia".
 - Generador de rol de juegos (round-robin por conferencias, respeta sedes compartidas y byes).
-- Credencial digital de jugador con QR — el registro de roster (alta manual, traspasos, plantilla de Excel con logos/CURP/foto) **ya existe**, ver sección "Roster de jugadores" más arriba; falta la parte de credencial/QR para resolver disputas de elegibilidad en la cancha.
+- Credencial digital de jugador con QR — el registro de roster (alta manual, plantilla de Excel con logos/CURP/foto) **ya existe**, ver sección "Roster de jugadores" más arriba; falta la parte de credencial/QR para resolver disputas de elegibilidad en la cancha.
 - Asignación de cuerpo arbitral (quién pita qué partido, disponibilidad, tarifa) — no existe.
 - Aviso de cambios de partido a quien lo sigue — ya existe vía `notifications.js`/web push.
 

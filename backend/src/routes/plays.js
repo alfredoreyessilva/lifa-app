@@ -424,10 +424,12 @@ router.post('/matches/:matchId/plays', authRequired, matchStatsRequired, asyncHa
   // Los participantes se cuelgan de lo que el INSERT DEVOLVIÓ, así que una
   // jugada que ya estaba (el reenvío) no vuelve a insertar a los suyos.
   //
-  // El `WHERE EXISTS` sobre `players` es lo mismo que hace el `PUT` del pase de
-  // lista: un jugador borrado entre la captura y el envío se ignora en silencio
-  // en vez de reventar el lote entero con un error de llave foránea. Se reporta
-  // cuántos se ignoraron para que la pantalla pueda decirlo.
+  // El `WHERE EXISTS` es el mismo del `PUT` del pase de lista: solo participa
+  // quien está, o estuvo, en el roster de uno de los dos equipos en esta rama.
+  // A quien borraron entre la captura y el envío se le ignora en silencio, en
+  // vez de reventar el lote entero con un error de llave foránea; y a uno de
+  // otro equipo también, porque el box score es público y contestaría con su
+  // nombre. Se reporta cuántos entraron para que la pantalla pueda decirlo.
   const filas = lote.plays;
   const pp = filas.flatMap((j) => j.participants.map((p) => ({ ...p, client_play_id: j.client_play_id })));
 
@@ -461,7 +463,10 @@ router.post('/matches/:matchId/plays', authRequired, matchStatsRequired, asyncHa
       SELECT i.id, g.player_id, g.role, g.yards
         FROM gente g
         JOIN insertadas i ON i.client_play_id = g.client_play_id
-       WHERE EXISTS (SELECT 1 FROM players pl WHERE pl.id = g.player_id)
+       WHERE EXISTS (
+         SELECT 1 FROM player_team_memberships ptm
+          WHERE ptm.player_id = g.player_id AND ptm.branch_id = ? AND ptm.team_id IN (?, ?)
+       )
       ON CONFLICT (play_id, player_id, role) DO NOTHING
       RETURNING 1
     )
@@ -475,6 +480,7 @@ router.post('/matches/:matchId/plays', authRequired, matchStatsRequired, asyncHa
     filas.map((j) => j.scoring_team_id), filas.map((j) => j.notes),
     match.id, sessionId, req.user.id,
     pp.map((p) => p.client_play_id), pp.map((p) => p.player_id), pp.map((p) => p.role), pp.map((p) => p.yards),
+    match.branch_id, match.home_team_id, match.away_team_id,
   );
 
   res.status(201).json({
@@ -529,7 +535,10 @@ router.put('/matches/:matchId/plays/:clientPlayId', authRequired, matchStatsRequ
   await db.prepare(`
     WITH gente AS (
       SELECT * FROM UNNEST(?::int[], ?::text[], ?::int[]) AS g(player_id, role, yards)
-       WHERE EXISTS (SELECT 1 FROM players pl WHERE pl.id = g.player_id)
+       WHERE EXISTS (
+         SELECT 1 FROM player_team_memberships ptm
+          WHERE ptm.player_id = g.player_id AND ptm.branch_id = ? AND ptm.team_id IN (?, ?)
+       )
     ),
     actualizada AS (
       UPDATE match_plays SET
@@ -552,6 +561,7 @@ router.put('/matches/:matchId/plays/:clientPlayId', authRequired, matchStatsRequ
     jugada.participants.map((p) => p.player_id),
     jugada.participants.map((p) => p.role),
     jugada.participants.map((p) => p.yards),
+    match.branch_id, match.home_team_id, match.away_team_id,
     jugada.sequence, jugada.drive_number, jugada.period, jugada.clock, jugada.offense_team_id,
     jugada.down, jugada.distance, jugada.yard_line, jugada.play_type, jugada.yards_gained,
     jugada.points, jugada.scoring_team_id, jugada.notes,

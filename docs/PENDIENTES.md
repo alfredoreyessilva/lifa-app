@@ -18,7 +18,7 @@ del README y ninguna tenía prioridad; así fue como un pendiente cerrado el
 1. **El commit que cierra un pendiente borra su renglón** del índice y su
    sección, y deja la entrada en el CHANGELOG. Un pendiente cerrado que sigue
    aquí es peor que uno que falta: hace dudar de todo lo demás.
-2. **Los ID no se reusan.** `PD-07` es siempre el mismo pendiente, aunque cambie
+2. **Los ID no se reusan.** `PD-09` es siempre el mismo pendiente, aunque cambie
    de prioridad. Sirve para nombrarlo en un commit o en una conversación.
 3. **No se empieza un plan nuevo con un P0 abierto.**
 4. Cuando cambia la prioridad de algo, se cambia aquí y se dice por qué.
@@ -29,14 +29,14 @@ del README y ninguna tenía prioridad; así fue como un pendiente cerrado el
 | **P1** | Hoy no daña, pero frena el siguiente paso: la primera liga que cobre, la prueba en cancha, el siguiente cliente |
 | **P2** | Deuda y pulido. Se toma cuando hay tiempo o cuando se toca ese archivo |
 
-## Índice (2026-12-06)
+## Índice (2026-12-29)
 
 | ID | P | Qué | Tipo |
 |-|-|-|-|
 | PD-03 | P0 | La API tarda ~40 s en despertar | dinero |
 | PD-38 | P0 | Producción no puede mandar correos: recuperar la contraseña está apagado | configuración |
+| PD-56 | P0 | Una liga puede meter un partido en el calendario de otra | código |
 | PD-06 | P1 | `DELETE /admin/leagues/:id` borra el libro liga↔equipo | decisión |
-| PD-07 | P1 | `teams.league_id` todavía da permisos | decisión |
 | PD-09 | P1 | El día del partido no se ha probado en una cancha | verificación |
 | PD-10 | P1 | Nadie le dice al visor que instale la app | decisión |
 | PD-11 | P1 | `main` sin protección y el CI no frena el despliegue | configuración |
@@ -54,6 +54,8 @@ del README y ninguna tenía prioridad; así fue como un pendiente cerrado el
 | PD-48 | P2 | Reconectar Mercado Pago deja sin confirmar una ficha de OXXO que se pague después | código |
 | PD-52 | P2 | React Router 6 no tiene parche para un ReDoS: una URL armada traba la pestaña | código |
 | PD-53 | P2 | 65 partidos viejos de la LFA tienen un botón a la portada de YouTube | operación |
+| PD-57 | P2 | Las estadísticas de un partido sin publicar se leen sin cuenta | código |
+| PD-58 | P2 | La tarjeta de un jugador trae una parte de "perfil reclamado" que ya no va a existir | código |
 
 ---
 
@@ -107,6 +109,21 @@ Lo que hace falta, sin tocar código:
   reiniciar, recuperar la contraseña y la verificación se prenden solas.
 - Probarlo una vez con una cuenta real: pedir el código y canjearlo.
 
+### PD-56 · Una liga puede meter un partido en el calendario de otra
+
+**Encontrado y comprobado el 2026-12-29**, con dos ligas de prueba en
+`desarrollo-local`, al revisar los permisos de un equipo (PD-07). Es P0 porque
+nadie sabía que existía, no porque haya pasado. Las pantallas no lo permiten:
+solo ofrecen las categorías y ramas de la propia liga. No enseña datos de nadie;
+ensucia lo que otra liga publica.
+
+Se cierra en el servidor, comprobando que lo que llega con un partido sea de la
+misma liga, como ya lo hace el importador de Excel con la rama. Va con su sección
+en una suite de punta a punta.
+
+Cómo se reproduce no se escribe aquí hasta que esté cerrado: el repositorio es
+público (PD-22).
+
 ---
 
 ## P1
@@ -138,17 +155,6 @@ distintas:
 Hoy no hay nada que perder (0 movimientos en producción al 2026-09-22) y solo
 el admin de la plataforma alcanza ese botón. **Pasa a P0 el día que una liga
 cobre el primer peso.** Ver "Jubilar `teams.league_id`" en el README.
-
-### PD-07 · `teams.league_id` todavía da permisos
-
-`guardaDeEquipo()` y `teamLeagueOwnerRequired` (`middleware/ownership.js`) leen
-`team.league_id` para decidir **quién administra** un equipo. Por eso una liga
-que ya entregó un equipo sigue editando su perfil y su roster.
-
-Es el punto 2 de "Lo que falta para que un equipo viva en varias ligas" en el
-README, y es un cambio de modelo: moverlo obliga a decidir si una liga que ya
-entregó un equipo conserva su roster de torneo. Las tres preguntas que hay que
-contestar antes del código están escritas ahí.
 
 ### PD-09 · El día del partido no se ha probado en una cancha
 
@@ -359,13 +365,13 @@ por archivo en `components/admin/`, con su propio CSS. `LeagueStructurePanel.jsx
 salió el 2026-11-07 por lo mismo: de 1,193 líneas a 121, con cada sección del panel
 de la liga en `components/league/`. Mi panel se llevó sus estilos a
 `components/dashboard/dashboard.css` el 2026-11-08.
-Medido el 2026-12-02:
+Medido el 2026-12-29:
 
 | Archivo | Líneas | Qué concentra |
 |---|---|---|
-| `frontend/src/styles.css` | 7,320 | Los estilos de la app, salvo los del Panel Admin, los del panel de una liga, los de Mi panel y los del panel de una tienda |
-| `backend/src/routes/manage.js` | 2,631 | El CRUD entero de liga, torneo, categoría, rama, equipo, sede y partido |
-| `backend/src/config/db.js` | 2,795 | Las 59 tablas y 276 llamadas a `run()`, unas dentro de ciclos |
+| `frontend/src/styles.css` | 7,344 | Los estilos de la app, salvo los del Panel Admin, los del panel de una liga, los de Mi panel y los del panel de una tienda |
+| `backend/src/routes/manage.js` | 2,606 | El CRUD entero de liga, torneo, categoría, rama, equipo, sede y partido |
+| `backend/src/config/db.js` | 2,812 | Las 60 tablas y 280 llamadas a `run()`, unas dentro de ciclos |
 
 La medición del 2026-11-08 actualizó las líneas pero copió de la de septiembre
 "44 tablas y ~150 migraciones": para entonces ya eran 48 y 245. Ahora se cuentan
@@ -406,7 +412,7 @@ se mueve con este.
 
 ### PD-48 · Reconectar Mercado Pago deja sin confirmar una ficha de OXXO que se pague después
 
-Salió el 2026-11-14 al revisar en el navegador las compras en la vitrina, todavía sin desplegar.
+Salió el 2026-11-14 al revisar en el navegador las compras en la vitrina, un día antes de desplegarlas.
 Un pedido se cobra y se consulta con la conexión de Mercado Pago con la que se hizo
 (`store_orders.payment_account_id`, `permisoDelPedido` en `utils/ventas.js`). Reconectar —aunque
 sea la misma cuenta de Mercado Pago— crea una conexión nueva y le borra las llaves a la anterior.
@@ -460,6 +466,25 @@ renglón → "Links predeterminados" → "Quitar" → "Guardar cambios"). Los pa
 bien en ese momento, sin tocar ningún partido. Se comprueba con la API pública: ningún partido con
 un botón a la portada de un sitio. No se filtra en el código: un dominio sin ruta puede ser un
 canal de verdad.
+
+### PD-57 · Las estadísticas de un partido sin publicar se leen sin cuenta
+
+Encontrado y comprobado el 2026-12-29. La página de un partido contesta 404 a quien no tiene
+permiso si su liga no está publicada o si es un borrador ("La vista previa de una liga sin
+publicar", en el README); sus estadísticas no preguntan lo mismo. Que las estadísticas sean
+públicas es a propósito; que lo sean antes que su partido, no.
+
+Es P2 porque la captura todavía no se usa en una cancha (PD-09). Se cierra preguntando lo mismo
+que la página del partido antes de contestar. Cómo se reproduce, igual que en PD-56, no se escribe
+aquí.
+
+### PD-58 · La tarjeta de un jugador trae una parte de "perfil reclamado" que ya no va a existir
+
+Encontrado el 2026-12-29. `GET /players/:id/card` enseñaría las predicciones y las quinielas de un
+jugador que "ya reclamó su perfil" (`players.user_id`), y `PlayerCardPage.jsx` trae cómo pintarlas.
+Nada llena esa columna: 0 filas en `desarrollo-local`. Y ese día quedó decidido que en CFBAMX no
+hay perfil por jugador (README, "Un roster es un documento, no un perfil"). Se cierra quitando esa
+parte de la ruta y de la pantalla; la columna se queda (regla 8).
 
 ---
 

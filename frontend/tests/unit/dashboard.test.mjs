@@ -77,6 +77,14 @@ test('un equipo con liga pero sin su nombre no se presenta como independiente', 
   assert.equal(equipo.what, 'Equipo');
 });
 
+test('un equipo dice en qué ligas juega, no cuál lo creó', () => {
+  const que = (team) => organizationsOf({ teams: [{ id: 1, name: 'Osos', ...team }] })[0].what;
+  const creada = { league_id: 7, league_name: 'ONEFA' };
+  assert.equal(que({ ...creada, leagues: [{ id: 9, name: 'LFA' }, { id: 7, name: 'ONEFA' }] }), 'Equipo · LFA y ONEFA');
+  // La que lo creó lo sacó: ya no juega ahí, aunque `league_name` lo siga diciendo.
+  assert.equal(que({ ...creada, leagues: [] }), 'Equipo independiente');
+});
+
 test('el resumen cuenta cada cosa por lo que es', () => {
   const lista = organizationsOf({
     leagues: [{ id: 1, name: 'A' }, { id: 2, name: 'B' }],

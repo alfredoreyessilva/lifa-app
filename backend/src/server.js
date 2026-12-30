@@ -14,6 +14,7 @@ import uploadRoutes        from './routes/upload.js';
 import adminRoutes         from './routes/admin.js';
 import notificationRoutes  from './routes/notifications.js';
 import inviteRoutes        from './routes/invites.js';
+import leagueInviteRoutes  from './routes/leagueInvites.js';
 import trackRoutes         from './routes/track.js';
 import predictionRoutes    from './routes/predictions.js';
 import boardRoutes         from './routes/board.js';
@@ -93,6 +94,9 @@ app.use('/api/upload',        uploadRoutes);
 app.use('/api/admin',         adminRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/invites',       inviteRoutes);
+// Una liga invita a un equipo que ya existe (README, "Un equipo vive en varias
+// ligas"). Los links para una persona son los de arriba.
+app.use('/api/league-invites', leagueInviteRoutes);
 app.use('/api/track',         trackRoutes);
 app.use('/api/predictions',   predictionRoutes);
 app.use('/api/board',         boardRoutes);

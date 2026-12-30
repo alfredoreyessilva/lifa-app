@@ -8,20 +8,24 @@ import db from '../config/db.js';
 // publica igual, pero no cuenta en nada de eso.
 //
 // Este archivo es la única respuesta a "¿qué equipo es este nombre en esta
-// categoría?" (README, "Un partido y sus equipos"). La usan los siete
+// categoría?" (README, "Un partido y sus equipos"). La usan todos los
 // momentos en que se enlaza: crear y editar un partido, los dos Excel,
-// publicar, y dar de alta, invitar o inscribir un equipo. Antes cada camino
-// tenía su búsqueda, y dos de los siete no tenían ninguna (PD-34, PD-50).
+// "Publicar todos", y crear un equipo en la liga, que acepte su invitación o
+// inscribirlo en una rama. Antes cada camino tenía su búsqueda, y dos no
+// tenían ninguna (PD-34, PD-50).
 
 // El equipo elegible para un partido de esa categoría que se llama así, sin
 // distinguir mayúsculas, en este orden:
-//   1. Miembro de la liga dueña del torneo (`league_teams`): elegible en
+//   1. Miembro de la liga de la categoría (`league_teams`): elegible en
 //      cualquiera de sus torneos, presente o futuro, sin inscribirse aparte.
 //   2. Invitado a ESE torneo (`tournament_teams`), aunque sea de otra liga.
-//   3. La columna vieja, `teams.league_id`: el único camino de una categoría
-//      sin torneo, y el respaldo de siempre en las demás.
+//   3. Inscrito en una rama de esa categoría (`branch_teams`): el que salió
+//      de la liga a media temporada y sigue jugando la rama donde estaba.
 // Con dos del mismo nombre en el mismo nivel gana el de id menor, para que la
 // misma pregunta dé siempre la misma respuesta.
+//
+// Ninguno es `teams.league_id`, que hasta el 2026-12-29 era el tercero: esa
+// columna dice qué liga lo creó, no dónde juega.
 //
 // Devuelve el TEXTO de una subconsulta. `categoria` y `nombre` son
 // expresiones SQL: dos signos de parámetro para un nombre que llega en una
@@ -31,17 +35,24 @@ import db from '../config/db.js';
 export function equipoElegibleSql(categoria, nombre, columnas = 't.id') {
   return `
     SELECT ${columnas}
-    FROM categories c
+    ${elegiblesDe(categoria)}
+      AND UPPER(t.name) = UPPER(TRIM(${nombre}))
+    ORDER BY CASE WHEN lt.team_id IS NOT NULL THEN 1 WHEN tt.team_id IS NOT NULL THEN 2 ELSE 3 END, t.id
+    LIMIT 1`;
+}
+
+// Los tres caminos de arriba, sin decir todavía de qué equipo se trata.
+function elegiblesDe(categoria) {
+  return `FROM categories c
     CROSS JOIN teams t
     LEFT JOIN league_teams lt
-           ON c.tournament_id IS NOT NULL AND lt.league_id = c.league_id AND lt.team_id = t.id
+           ON lt.league_id = c.league_id AND lt.team_id = t.id
     LEFT JOIN tournament_teams tt
            ON tt.tournament_id = c.tournament_id AND tt.team_id = t.id
     WHERE c.id = ${categoria}
-      AND UPPER(t.name) = UPPER(TRIM(${nombre}))
-      AND (lt.team_id IS NOT NULL OR tt.team_id IS NOT NULL OR t.league_id = c.league_id)
-    ORDER BY CASE WHEN lt.team_id IS NOT NULL THEN 1 WHEN tt.team_id IS NOT NULL THEN 2 ELSE 3 END, t.id
-    LIMIT 1`;
+      AND (lt.team_id IS NOT NULL OR tt.team_id IS NOT NULL OR EXISTS (
+            SELECT 1 FROM branch_teams bt JOIN branches b ON b.id = bt.branch_id
+            WHERE b.category_id = c.id AND bt.team_id = t.id))`;
 }
 
 // Las columnas que un Excel necesita del equipo: su id y su nombre exacto. Sus
@@ -63,22 +74,41 @@ export async function idDelEquipo(category, nombre) {
   return (await equipoElegible(category, nombre))?.id ?? null;
 }
 
+// El de un partido que se está editando. **Capturar un marcador no le quita su
+// equipo a un partido**: si nadie le cambió el nombre, se queda con el que
+// tenía. Hasta el 2026-12-29 se volvía a buscar en cada edición, y un equipo
+// que salió de la liga o que se cambió el nombre ya no aparece en esa búsqueda:
+// el partido se quedaba sin él y se iba de la tabla de posiciones, sin que
+// nadie hubiera tocado a los equipos.
+//
+// Tampoco se lo pasa a otro que ahora se llame como él antes. Eso solo sucede
+// si el que tenía ya no juega ahí: es la liga que sacó a un equipo repetido y
+// quiere que cuente el bueno.
+const comoSeCompara = (nombre) => String(nombre ?? '').trim().toUpperCase();
+
+export async function idAlEditar(category, nombre, { nombreAnterior, idAnterior }) {
+  const porNombre = await idDelEquipo(category, nombre);
+  if (!idAnterior || comoSeCompara(nombre) !== comoSeCompara(nombreAnterior)) return porNombre;
+  if (porNombre === null || porNombre === idAnterior) return idAnterior;
+  const sigueJugando = await db.prepare(`SELECT 1 ${elegiblesDe('?')} AND t.id = ?`).get(category.id, idAnterior);
+  return sigueJugando ? idAnterior : porNombre;
+}
+
 // Los dos lados de un partido, resueltos dentro de un UPDATE sobre
 // `matches m`: llena el que falte y deja el que ya estaba. Nunca desenlaza;
-// eso solo pasa al editar el partido, que vuelve a resolver los dos.
+// eso solo pasa al editar el partido y cambiarle el nombre a uno.
 export const ENLAZAR_LOS_QUE_FALTEN = `
       home_team_id = COALESCE(m.home_team_id, (${equipoElegibleSql('m.category_id', 'm.home_team')})),
       away_team_id = COALESCE(m.away_team_id, (${equipoElegibleSql('m.category_id', 'm.away_team')}))`;
 
-// Al volverse elegible un equipo —crearlo en la liga, agregarlo a la liga,
-// invitarlo a un torneo o inscribirlo en una rama— se enlazan los partidos
-// que ya lo nombraban en texto y todavía no lo tenían por id: los que se
-// capturaron antes de que el equipo existiera, o de que fuera de esa liga.
+// Al volverse elegible un equipo —crearlo en la liga, que acepte su
+// invitación o inscribirlo en una rama— se enlazan los partidos que ya lo
+// nombraban en texto y todavía no lo tenían por id: los que se capturaron antes
+// de que el equipo existiera, o de que fuera de esa liga.
 //
 // Cada partido se resuelve con la misma consulta de arriba, no con "este
-// equipo": así un partido queda igual que si alguien lo editara, y un equipo
-// que no es elegible en ese torneo no se enlaza ahí aunque se llame igual.
-// Solo se tocan los partidos que de verdad ganan un id.
+// equipo": así un equipo que no es elegible en ese torneo no se enlaza ahí
+// aunque se llame igual. Solo se tocan los partidos que de verdad ganan un id.
 //
 // El alcance es lo que la acción abarca: `leagueId`, todas las categorías de
 // la liga; `tournamentId`, las de ese torneo; `categoryId`, una categoría

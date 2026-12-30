@@ -199,7 +199,7 @@ export function leagueTotals(tree, now = Date.now()) {
     toCapture: 0,
     drafts: 0,
     teams: (tree?.teams ?? []).length,
-    handedOver: (tree?.teams ?? []).filter((tm) => tm.owner_user_id).length,
+    handedOver: (tree?.teams ?? []).filter((tm) => teamAdministration(tm) === 'solo').length,
     venues: (tree?.venues ?? []).length,
   };
   for (const t of tree?.tournaments ?? []) {
@@ -215,16 +215,18 @@ export function leagueTotals(tree, now = Date.now()) {
   return totals;
 }
 
-// Cuántos pendientes lleva el aviso amarillo de "Torneos" en la barra lateral: lo
-// mismo que lista "Lo que te toca", contado.
-export function attentionCount(tree, now = Date.now()) {
-  return leagueAttention(tree, now).reduce((sum, item) => sum + item.count, 0);
+// Cuántos pendientes lleva el aviso amarillo de una sección en la barra lateral: lo
+// mismo que lista "Lo que te toca", contado en donde se resuelve.
+export function attentionCount(tree, section, now = Date.now()) {
+  return leagueAttention(tree, now)
+    .filter((item) => item.section === section)
+    .reduce((sum, item) => sum + item.count, 0);
 }
 
 /* ---------- Lo que le toca a la liga ---------- */
 
-// Lo que sale arriba del Resumen. Cada renglón lleva a la rama, ya filtrada en lo
-// que hay que resolver.
+// Lo que sale arriba del Resumen. Cada renglón lleva a donde se resuelve: la rama, ya
+// filtrada en lo que falta, o Equipos si es una invitación.
 export function leagueAttention(tree, now = Date.now()) {
   const items = [];
   for (const entry of branchesOf(tree)) {
@@ -235,6 +237,7 @@ export function leagueAttention(tree, now = Date.now()) {
     if (s.toCapture > 0) {
       items.push({
         key: `capturar-${b.id}`,
+        section: 'torneos',
         count: s.toCapture,
         text: s.toCapture === 1 ? '1 partido por capturar' : `${formatNumber(s.toCapture)} partidos por capturar`,
         where,
@@ -244,6 +247,7 @@ export function leagueAttention(tree, now = Date.now()) {
     if (s.drafts > 0) {
       items.push({
         key: `borradores-${b.id}`,
+        section: 'torneos',
         count: s.drafts,
         text: `${pluralize(s.drafts, 'partido')} en borrador, sin publicar`,
         where,
@@ -253,12 +257,25 @@ export function leagueAttention(tree, now = Date.now()) {
     if (s.unassigned > 0) {
       items.push({
         key: `conferencia-${b.id}`,
+        section: 'torneos',
         count: s.unassigned,
         text: `${pluralize(s.unassigned, 'equipo')} sin conferencia`,
         where,
         to: `${base}&vista=equipos`,
       });
     }
+  }
+  // Otra liga invitó a un equipo que esta creó y no ha entregado: contesta ella.
+  const invites = tree?.team_invites?.received ?? [];
+  if (invites.length > 0) {
+    items.push({
+      key: 'invitaciones',
+      section: 'equipos',
+      count: invites.length,
+      text: `${pluralize(invites.length, 'invitación', 'invitaciones')} de otra liga por contestar`,
+      where: new Intl.ListFormat('es-MX').format([...new Set(invites.map((i) => i.team.name))]),
+      to: '?seccion=equipos',
+    });
   }
   return items;
 }
@@ -305,12 +322,57 @@ export function teamBranches(tree) {
   return map;
 }
 
+// Quién administra a un equipo de la lista, que es de lo que depende qué puede
+// hacer con él la liga (README, "Un equipo vive en varias ligas"):
+//
+//   'solo'  el equipo mismo: aquí solo se inscribe en ramas y se saca de la liga
+//   'aqui'  esta liga, que lo creó y no lo ha entregado: lo edita, entrega y elimina
+//   'otra'  la liga que lo creó, que es otra y no lo ha entregado
+//
+// Un backend que todavía no manda `self_managed` (Vercel se despliega antes que
+// Render) trae `owner_user_id`, que es lo que se preguntaba antes.
+export function teamAdministration(tm) {
+  if (tm.self_managed ?? Boolean(tm.owner_user_id)) return 'solo';
+  return tm.managed_here === false ? 'otra' : 'aqui';
+}
+
 export const TEAM_FILTERS = [
   { key: 'todos',         label: 'Equipos',              test: () => true },
-  { key: 'solos',         label: 'Se administran solos', test: (tm) => Boolean(tm.owner_user_id) },
-  { key: 'sin-entregar',  label: 'Sin entregar',         test: (tm) => !tm.owner_user_id },
+  { key: 'solos',         label: 'Se administran solos', test: (tm) => teamAdministration(tm) === 'solo' },
+  { key: 'sin-entregar',  label: 'Sin entregar',         test: (tm) => teamAdministration(tm) === 'aqui' },
+  { key: 'otra-liga',     label: 'De otra liga',         test: (tm) => teamAdministration(tm) === 'otra', optional: true },
   { key: 'sin-inscribir', label: 'Sin inscribir',        test: (tm) => tm.branchCount === 0, optional: true },
 ];
+
+// Un renglón de la búsqueda de "Invitar equipo": con quién juega, en qué va, y qué
+// se puede hacer con él. Sin `action` no hay botón, y `state` dice por qué.
+export function inviteOption(team) {
+  const ligas = team.leagues ?? [];
+  const sub = [
+    ligas.length > 0 ? ligas.join(', ') : 'Sin liga',
+    [team.institution, team.city].filter(Boolean).join(', '),
+  ].filter(Boolean).join(' · ');
+  if (team.is_member) return { sub, state: 'Ya está en tu liga', action: null };
+  if (team.is_invited) return { sub, state: 'Invitado. Falta que conteste', action: null };
+  // Uno que esta liga creó, sacó y no ha entregado: contesta ella misma.
+  return { sub, state: null, action: team.joins_directly ? 'Regresar' : 'Invitar' };
+}
+
+// Lo que se le dice a la liga antes de sacar a un equipo: qué pasa, qué no, y cómo
+// regresa. Cambia si sigue inscrito en una rama —de ahí se saca aparte— y con quién
+// lo administra, porque de eso depende si después hay que volver a preguntarle.
+export function removeTeamText(tm) {
+  const ramas = tm.branchNames ?? [];
+  return [
+    `${tm.name} deja de salir en la página de tu liga, y ya no le puedes hacer cargos ni inscribirlo en más ramas.`,
+    ramas.length > 0
+      && `Sigue inscrito en ${new Intl.ListFormat('es-MX').format(ramas)}: si tampoco va a jugar ahí, sácalo también desde la rama.`,
+    'Sus partidos no se borran, y si tiene cuenta contigo sigue abierta.',
+    teamAdministration(tm) === 'aqui'
+      ? 'Para regresarlo búscalo en "Invitar equipo": como lo administras tú, entra directo.'
+      : 'Para que regrese lo invitas otra vez, y lo tiene que aceptar quien lo administra.',
+  ].filter(Boolean).join(' ');
+}
 
 // Cuántos partidos se juegan en cada sede.
 export function venueUsage(tree) {

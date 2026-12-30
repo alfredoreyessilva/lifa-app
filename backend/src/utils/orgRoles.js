@@ -113,6 +113,13 @@ const ETIQUETAS_POR_TIPO = {
 // el dueño: quien conecta decide a dónde va el dinero de cada venta, y un
 // administrador podría mandarlo a su propia cuenta. Por la misma razón su
 // guarda deja fuera al admin de la plataforma (middleware/ownership.js).
+//
+// `participacion` es decidir que un equipo juegue en una liga (README, "Un equipo
+// vive en varias ligas", 2026-12-29), y es el único que se reparte igual de los
+// dos lados: la liga invita y el equipo acepta o no, siempre el dueño o el
+// administrador. Va aparte de `estructura` y de `perfil` porque no es ninguna de
+// las dos cosas, y porque los dos avisos que genera —la invitación y su
+// respuesta— los lee quien la puede contestar, en la liga o en el equipo.
 export const PERMISOS = [
   'ver',               // leer el panel: perfil, calendario y roster
   'perfil',            // editar el perfil de la organización
@@ -127,6 +134,7 @@ export const PERMISOS = [
   'miembros',          // invitar y quitar gente que no sea dueño
   'duenos',            // invitar y quitar dueños
   'entregar_equipos',  // entregarle a un equipo su perfil (una sola vez, no se deshace)
+  'participacion',     // que un equipo juegue en una liga: invitarlo, y aceptar o no
   'playbook',          // las imágenes de jugadas del equipo: ver, subir, renombrar y borrar
   'premios',           // los premios de una tienda: ponerlos, retirarlos y cobrar sus códigos
   'pedidos',           // las ventas de una tienda: sus pedidos, con quien compró, y sus entregas
@@ -155,14 +163,14 @@ export const CAMPOS_DE_MARCADORES = [
 // solo a todos los que heredaban.
 const PERMISOS_POR_ROL = {
   league: {
-    owner:     ['ver', 'perfil', 'estructura', 'partidos', 'marcadores', 'cobranza_liga', 'roster', 'asistencia', 'estadisticas', 'miembros', 'duenos', 'entregar_equipos'],
-    admin:     ['ver', 'perfil', 'estructura', 'partidos', 'marcadores', 'cobranza_liga', 'roster', 'asistencia', 'estadisticas', 'miembros', 'entregar_equipos'],
+    owner:     ['ver', 'perfil', 'estructura', 'partidos', 'marcadores', 'cobranza_liga', 'roster', 'asistencia', 'estadisticas', 'miembros', 'duenos', 'entregar_equipos', 'participacion'],
+    admin:     ['ver', 'perfil', 'estructura', 'partidos', 'marcadores', 'cobranza_liga', 'roster', 'asistencia', 'estadisticas', 'miembros', 'entregar_equipos', 'participacion'],
     treasurer: ['ver', 'cobranza_liga'],
     editor:    ['ver', 'marcadores', 'asistencia', 'estadisticas'],
   },
   team: {
-    owner:         ['ver', 'perfil', 'roster', 'cuotas_club', 'cobranza_liga', 'miembros', 'duenos', 'playbook'],
-    admin:         ['ver', 'perfil', 'roster', 'cuotas_club', 'cobranza_liga', 'miembros', 'playbook'],
+    owner:         ['ver', 'perfil', 'roster', 'cuotas_club', 'cobranza_liga', 'miembros', 'duenos', 'playbook', 'participacion'],
+    admin:         ['ver', 'perfil', 'roster', 'cuotas_club', 'cobranza_liga', 'miembros', 'playbook', 'participacion'],
     treasurer:     ['ver', 'cuotas_club', 'cobranza_liga'],
     roster_editor: ['ver', 'roster'],
     coach:         ['ver', 'playbook'],

@@ -5,6 +5,7 @@ import Loading from './Loading.jsx';
 import MonthlyFlowChart from './MonthlyFlowChart.jsx';
 import { money, moneyShort, fmtDate, balanceClass, receivableBajaNote } from '../utils/money.js';
 import { puede } from '../utils/permisos.js';
+import { hasLeagueAccount, leagueAccountSummary, leaguesLabel } from '../utils/teamLeagues.js';
 
 // La primera pantalla del panel: qué pasó, qué falta, y los tres botones que
 // el tesorero va a apretar hoy.
@@ -14,11 +15,11 @@ import { puede } from '../utils/permisos.js';
 // pantallas nunca muestren cifras distintas.
 export default function TeamOverviewSection({ team, token }) {
   const [data, setData] = useState(null);
-  const [statement, setStatement] = useState(null);
+  const [accounts, setAccounts] = useState(null);
   const [error, setError] = useState('');
 
   const base = `/panel/equipo/${team.id}`;
-  const isIndependent = !team.league_id;
+  const withAccount = hasLeagueAccount(team);
 
   // Este resumen está armado con los dos libros, así que solo tiene sentido
   // para quien los puede ver. Un coach o un editor de roster no: a ellos NO se
@@ -34,9 +35,11 @@ export default function TeamOverviewSection({ team, token }) {
   }, [team.id, token, veElPadron]);
 
   useEffect(() => {
-    if (isIndependent || !veLaCuentaConLaLiga) { setStatement(null); return; }
-    api.getTeamStatement(team.id, token).then(setStatement).catch(() => setStatement(null));
-  }, [team.id, token, isIndependent, veLaCuentaConLaLiga]);
+    if (!withAccount || !veLaCuentaConLaLiga) { setAccounts(null); return; }
+    // El saldo con cada liga, no el estado de cuenta de una: sin decir cuál, ese
+    // contesta por una sola, y con dos el Resumen escondía lo que se le debía a la otra.
+    api.getTeamBillingLeagues(team.id, token).then((r) => setAccounts(r.leagues)).catch(() => setAccounts(null));
+  }, [team.id, token, withAccount, veLaCuentaConLaLiga]);
 
   // El resumen de quien no lleva dinero. No es un panel vacío a propósito: el
   // coach existe para mirar el equipo, así que lo que ve es el equipo.
@@ -47,7 +50,7 @@ export default function TeamOverviewSection({ team, token }) {
           <div className="stat-tile">
             <div className="stat-tile-label">Tu rol aquí</div>
             <div className="stat-tile-value is-accent" style={{ fontSize: 22 }}>{team.my_role_label || '—'}</div>
-            <div className="stat-tile-sub">{team.league_name || 'Equipo independiente'}</div>
+            <div className="stat-tile-sub">{leaguesLabel(team)}</div>
           </div>
         </div>
         <p style={{ color: 'var(--ws-ink-dim)', fontSize: 13 }}>
@@ -63,7 +66,7 @@ export default function TeamOverviewSection({ team, token }) {
   if (!data) return <Loading />;
 
   const { kpis, members } = data;
-  const leagueBalance = statement ? Number(statement.balance || 0) : null;
+  const withLeagues = leagueAccountSummary(accounts);
   const upToDatePct = kpis.active_count > 0
     ? Math.round((kpis.up_to_date_count / kpis.active_count) * 100)
     : 0;
@@ -105,10 +108,11 @@ export default function TeamOverviewSection({ team, token }) {
           <div className="stat-tile-value is-positive">{upToDatePct}%</div>
           <div className="stat-tile-sub">{kpis.up_to_date_count} de {kpis.active_count} jugadores</div>
         </div>
-        {!isIndependent && leagueBalance !== null && (
+        {withLeagues && (
           <div className="stat-tile">
-            <div className="stat-tile-label">Con tu liga</div>
-            <div className={`stat-tile-value ${balanceClass(leagueBalance)}`}>{money(leagueBalance)}</div>
+            <div className="stat-tile-label">{withLeagues.label}</div>
+            <div className={`stat-tile-value ${balanceClass(withLeagues.balance)}`}>{money(withLeagues.balance)}</div>
+            {withLeagues.with && <div className="stat-tile-sub">con {withLeagues.with}</div>}
             <div className="stat-tile-sub">
               <Link to={`${base}/estado-de-cuenta`} style={{ color: 'var(--accent)' }}>Ver estado de cuenta</Link>
             </div>

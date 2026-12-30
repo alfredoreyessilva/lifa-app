@@ -2,16 +2,20 @@
 //
 // Un partido guarda a sus equipos dos veces: el nombre en texto y el id. El
 // id es lo que cuenta en la tabla de posiciones, la conferencia, los logos,
-// el roster y el pase de lista, y hay siete momentos en que se llena: crear y
-// editar un partido, el Excel de una categoría y el del torneo, "Publicar
-// todos", y dar de alta, invitar o inscribir un equipo. Dos de esos caminos
-// no lo llenaban (PD-34 y PD-50) y nadie lo notó hasta que ONEFA 2025 entró
-// con un equipo que todavía no existía.
+// el roster y el pase de lista. Se llena al crear y editar un partido, con el
+// Excel de una categoría y el del torneo, con "Publicar todos", y al crear un
+// equipo en la liga, que acepte su invitación o inscribirlo en una rama. Dos de
+// esos caminos no lo llenaban (PD-34 y PD-50) y nadie lo notó hasta que ONEFA
+// 2025 entró con un equipo que todavía no existía.
 //
 // Las secciones 10 y 11 son los links del partido (README, "Cómo verlo: los
 // links de la liga y los de cada equipo"): los de la liga se guardan en el
 // partido y los de cada equipo se leen de su ficha, con el mismo equipo que
 // esta suite enlaza, y ninguno pisa al otro.
+//
+// La sección 13 es la otra mitad: un partido que ya tiene a su equipo no lo
+// pierde porque alguien capture el marcador, aunque ese equipo haya salido de
+// la liga o se haya cambiado el nombre.
 //
 // Por qué una suite y no bastan las unitarias: todo el enlace es SQL —una
 // subconsulta que se pega dentro de otras sentencias— y lo único que puede
@@ -112,8 +116,8 @@ ok([L1, L2, T1, T2, T3, C1, C2, C3, B1, B2, B3].every(Boolean), 'liga, una vecin
   JSON.stringify({ L1, L2, T1, T2, T3, C1, C2, C3, B1, B2, B3 }));
 
 const A = await equipo(L1, AGUILAS);
-const X = await equipo(L2, XOLOS);   // de la liga vecina: entra a T1 por invitación
-const Y = await equipo(L2, YAQUIS);  // de la liga vecina: entra a L1 por su roster
+const X = await equipo(L2, XOLOS);   // de la liga vecina: invitado de antes a T1
+const Y = await equipo(L2, YAQUIS);  // de la liga vecina: L1 lo invita y acepta
 const Z = await equipo(L2, ZORROS);  // de la liga vecina: nunca es elegible en L1
 ok([A, X, Y, Z].every((t) => t.status === 201 && t.id), 'Águilas en la liga; Xolos, Yaquis y Zorros en la vecina',
   JSON.stringify([A, X, Y, Z].map((t) => [t.status, t.id, t.name])));
@@ -165,17 +169,31 @@ ok(mT2.home_team_id === B.id && mT2.away_team_id === null, 'también en el otro 
 mL2 = await partido(M_L2);
 ok(mL2.home_team_id === null, 'pero no el Borregos de la liga vecina, aunque se llame igual', lados(mL2));
 
-console.log('\n=== 3. Invitarlo a un torneo enlaza ese torneo, y nada más ===');
-const inv = await call(`/leagues/tournaments/${T1}/teams`, { method: 'POST', token: LIGA, body: { team_id: X.id } });
-ok(inv.status === 201, 'la liga invita a Xolos al torneo uno', `=${inv.status} ${JSON.stringify(inv.data)}`);
+console.log('\n=== 3. Un invitado de antes a un torneo juega solo en ese torneo ===');
+// `tournament_teams` ya no se llena desde la app: la ruta que invitaba a un
+// torneo sin preguntarle al equipo se quitó el 2026-12-29 (README, "Un equipo
+// vive en varias ligas"). Las filas que ya existían se siguen leyendo.
+const invT = await call(`/leagues/tournaments/${T1}/teams`, { method: 'POST', token: LIGA, body: { team_id: X.id } });
+ok(invT.status === 404, 'ya no se mete a un equipo a un torneo sin preguntarle', `=${invT.status}`);
+await pool.query('INSERT INTO tournament_teams (tournament_id, team_id) VALUES ($1, $2)', [T1, X.id]);
+const inscX = await call(`/manage/branches/${B1}/teams`, { method: 'POST', token: LIGA, body: { team_id: X.id } });
+ok(inscX.status === 201, 'a Xolos, invitado de antes, sí lo puede inscribir en su rama', `=${inscX.status} ${JSON.stringify(inscX.data)}`);
 e3 = await partido(E3);
-ok(e3.home_team_id === X.id, 'su partido del torneo uno queda enlazado', lados(e3));
+ok(e3.home_team_id === X.id, 'y su partido del torneo uno queda enlazado', lados(e3));
 const mT2X = await partido(M_T2X);
 ok(mT2X.home_team_id === null, 'el del torneo dos no: ahí no está invitado', lados(mT2X));
 
-console.log('\n=== 4. Agregar a la liga un equipo que ya existía ===');
+console.log('\n=== 4. Invitar a la liga a un equipo que ya existe: se enlaza al aceptar ===');
 const rost = await call(`/leagues/${L1}/roster`, { method: 'POST', token: LIGA, body: { team_id: Y.id } });
-ok(rost.status === 201, 'la liga agrega a Yaquis, de la vecina, a su roster', `=${rost.status} ${JSON.stringify(rost.data)}`);
+ok(rost.status === 404, 'ya no se agrega a la liga sin preguntarle', `=${rost.status}`);
+await pool.query('UPDATE leagues SET is_public = TRUE WHERE id = $1', [L2]); // solo se invita a quien se ve en el home
+const invY = await call(`/league-invites/leagues/${L1}`, { method: 'POST', token: LIGA, body: { team_id: Y.id } });
+ok(invY.status === 201 && invY.data.joined === false, 'la liga invita a Yaquis, de la vecina', `=${invY.status} ${JSON.stringify(invY.data)}`);
+mT2 = await partido(M_T2);
+ok(mT2.away_team_id === null, 'mientras no contesta, su partido sigue en texto', lados(mT2));
+const siY = await call(`/league-invites/${invY.data.invite?.id}/accept`, { method: 'POST', token: LIGA });
+await pool.query('UPDATE leagues SET is_public = FALSE WHERE id = $1', [L2]);
+ok(siY.status === 200 && siY.data.linked_matches === 1, 'acepta, y la respuesta dice cuántos partidos enlazó', `=${siY.status} ${JSON.stringify(siY.data)}`);
 mT2 = await partido(M_T2);
 ok(mT2.away_team_id === Y.id && mT2.home_team_id === B.id, 'su partido queda enlazado sin tocar el otro lado', lados(mT2));
 
@@ -190,13 +208,13 @@ const insc = await call(`/manage/branches/${B1}/teams`, { method: 'POST', token:
 ok(insc.status === 201, 'la liga inscribe a Águilas en la rama', `=${insc.status} ${JSON.stringify(insc.data)}`);
 viejo = await partido(M_VIEJO);
 ok(viejo.home_team_id === A.id, 'y el partido viejo queda enlazado', lados(viejo));
-// Zorros no es de la liga ni está invitado. La pantalla solo ofrece equipos
-// de la liga, pero la ruta acepta cualquiera: aun así, no se le enlaza un
-// partido donde no es elegible, o editarlo después lo desenlazaría.
+// Zorros no es de la liga ni está invitado. Hasta el 2026-12-29 la ruta aceptaba
+// a cualquiera, sin preguntarle.
 const M_Z = await aMano(C1, B1, ZORROS, ESPECTRO);
 const inscZ = await call(`/manage/branches/${B1}/teams`, { method: 'POST', token: LIGA, body: { team_id: Z.id } });
 const mZ = await partido(M_Z);
-ok(inscZ.status === 201 && mZ.home_team_id === null, 'un equipo que no es elegible no se enlaza aunque lo inscriban', `=${inscZ.status} ${lados(mZ)}`);
+ok(inscZ.status === 409 && /Invítalo/.test(inscZ.data.error || '') && mZ.home_team_id === null,
+  'un equipo que no es de la liga no se inscribe, y la respuesta dice cómo', `=${inscZ.status} ${JSON.stringify(inscZ.data)} ${lados(mZ)}`);
 
 console.log('\n=== 6. "Publicar todos" enlaza lo que falte, en la misma sentencia (PD-34) ===');
 // Un borrador que se quedó sin id con su equipo ya en la liga: el caso que
@@ -380,6 +398,78 @@ ok(ahora.city === 'Tlaxcala' && ahora.brand_color === '#1b5e20', 'un PUT que no 
 const quitar = await call(`/manage/teams/${A.id}`, { method: 'PUT', token: LIGA, body: { brand_color: null } });
 ahora = await ficha(A.id);
 ok(quitar.status === 200 && ahora.brand_color === null && ahora.city === 'Tlaxcala', '"Quitar" el color lo deja vacío y no toca lo demás', json(ahora));
+
+// README, "Un partido y sus equipos". Hasta el 2026-12-29 cada edición volvía a
+// buscar a los dos equipos por el nombre que el partido trae escrito, y el que
+// ya no salía en esa búsqueda se quedaba en NULL: capturar un marcador sacaba el
+// juego de la tabla de posiciones.
+console.log('\n=== 13. Editar un partido no le quita su equipo ===');
+const marcador = async (id, local, visita) => (await call(`/manage/matches/${id}`, {
+  method: 'PUT', token: LIGA, body: { home_score: local, away_score: visita, status: 'finished' },
+})).status;
+const jugados = async (branchId, ...equipos) => {
+  const { tables = [] } = (await call(`/leagues/branches/${branchId}/standings`, { token: LIGA })).data;
+  const filas = new Map(tables.flatMap((t) => t.rows).map((r) => [r.team_id, r.played]));
+  return equipos.map((id) => filas.get(id) ?? null);
+};
+
+// a) Un equipo que se cambió el nombre: Águilas es "Aguilas Reales" desde la
+// sección 12, y el partido lo sigue diciendo con el de antes.
+let st = await marcador(M_LINKS, 21, 14);
+let links = await partido(M_LINKS);
+ok(st === 200 && links.home_team === AGUILAS.toUpperCase() && links.home_team_id === A.id && links.away_team_id === B.id,
+  'capturar el marcador de un equipo que se cambió el nombre no lo desenlaza', `=${st} ${lados(links)}`);
+const A2 = await equipo(L1, AGUILAS);
+st = await marcador(M_LINKS, 21, 17);
+links = await partido(M_LINKS);
+ok(A2.status === 201 && st === 200 && links.home_team_id === A.id,
+  'ni se lo pasa a otro equipo que ahora se llama como él antes', `=${A2.status} ${st} ${lados(links)}`);
+
+// b) Un equipo de otra liga, que entró por invitación, juega y luego sale.
+for (const id of [B.id, Y.id]) await call(`/manage/branches/${B2}/teams`, { method: 'POST', token: LIGA, body: { team_id: id } });
+st = await marcador(M_T2, 10, 7);
+ok(st === 200 && json(await jugados(B2, B.id, Y.id)) === '[1,1]', 'Borregos y Yaquis tienen un juego en la tabla del torneo dos', json(await jugados(B2, B.id, Y.id)));
+const fuera = await call(`/leagues/${L1}/roster/${Y.id}`, { method: 'DELETE', token: LIGA });
+st = await marcador(M_T2, 10, 9);
+mT2 = await partido(M_T2);
+ok(fuera.status === 200 && st === 200 && mT2.away_team_id === Y.id && mT2.home_team_id === B.id,
+  'la liga saca a Yaquis, corrige el marcador, y el partido sigue siendo suyo', `=${fuera.status} ${st} ${lados(mT2)}`);
+ok(json(await jugados(B2, B.id, Y.id)) === '[1,1]', 'y los dos conservan su juego en la tabla', json(await jugados(B2, B.id, Y.id)));
+
+// c) Fuera de la liga, pero inscrito en esa rama: ahí sigue jugando. En las
+// demás categorías su nombre es solo texto, hasta que vuelva.
+const M_SIGUE = await aMano(C2, B2, YAQUIS, BORREGOS);
+const M_AJENO = await aMano(C1, B1, YAQUIS, FANTASMA);
+ok((await partido(M_SIGUE)).home_team_id === Y.id, 'un partido nuevo en la rama donde sigue inscrito se enlaza', lados(await partido(M_SIGUE)));
+ok((await partido(M_AJENO)).home_team_id === null, 'y en otra categoría de la liga, ya no', lados(await partido(M_AJENO)));
+await pool.query('UPDATE leagues SET is_public = TRUE WHERE id = $1', [L2]);
+const otraVez = await call(`/league-invites/leagues/${L1}`, { method: 'POST', token: LIGA, body: { team_id: Y.id } });
+const regresa = await call(`/league-invites/${otraVez.data.invite?.id}/accept`, { method: 'POST', token: LIGA });
+await pool.query('UPDATE leagues SET is_public = FALSE WHERE id = $1', [L2]);
+ok(regresa.status === 200 && regresa.data.linked_matches === 1 && (await partido(M_AJENO)).home_team_id === Y.id,
+  'vuelve a la liga y ese partido se enlaza solo', `=${regresa.status} ${json(regresa.data)} ${lados(await partido(M_AJENO))}`);
+
+// d) Un equipo repetido: la liga saca el que sobra, crea el bueno con el mismo
+// nombre, y al editar el partido cuenta para el bueno. Donde el viejo sigue
+// inscrito, se queda con él.
+await call(`/leagues/${L1}/roster/${B.id}`, { method: 'DELETE', token: LIGA });
+st = await marcador(M_LINKS, 24, 17);
+links = await partido(M_LINKS);
+ok(st === 200 && links.away_team_id === B.id, 'Borregos sale de la liga y conserva su partido', `=${st} ${lados(links)}`);
+const B_BUENO = await equipo(L1, BORREGOS);
+ok((await partido(M_LINKS)).away_team_id === B.id, 'crear a otro con su nombre no le quita sus partidos', lados(await partido(M_LINKS)));
+await marcador(M_LINKS, 24, 20);
+await marcador(M_T2, 13, 9);
+links = await partido(M_LINKS); mT2 = await partido(M_T2);
+ok(B_BUENO.status === 201 && links.away_team_id === B_BUENO.id, 'al editarlo cuenta para el que sí está en la liga', `=${B_BUENO.status} ${lados(links)}`);
+ok(mT2.home_team_id === B.id, 'menos en la rama donde el anterior sigue inscrito', lados(mT2));
+
+// e) Una categoría sin torneo, de las primeras que hubo. Preguntaba solo por la
+// liga que creó al equipo, así que uno que llegó por invitación no existía.
+const C0 = (await call(`/leagues/${L1}/categories`, { method: 'POST', token: LIGA, body: { name: `Sin torneo ${stamp}` } })).data.id;
+const M_C0 = await aMano(C0, null, YAQUIS, AGUILAS);
+const enC0 = await partido(M_C0);
+ok(C0 && enC0?.home_team_id === Y.id && enC0?.away_team_id === A2.id, 'en una categoría sin torneo también cuentan los que juegan en la liga', lados(enC0));
 
 await pool.end();
 console.log(`\n${pass} OK, ${fail} FALLAS`);

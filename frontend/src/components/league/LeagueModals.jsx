@@ -9,10 +9,11 @@ import EditLeagueForm from '../EditLeagueForm.jsx';
 import MatchForm from '../MatchForm.jsx';
 import ExcelImport from '../ExcelImport.jsx';
 import InviteTeamModal from '../InviteTeamModal.jsx';
+import InviteExistingTeamModal from './InviteExistingTeamModal.jsx';
 import BranchRosterModal from '../BranchRosterModal.jsx';
 import MatchStatsModal from '../MatchStatsModal.jsx';
 import CompetitionModelModal from '../CompetitionModelModal.jsx';
-import { scopeOptions, currentScopeValue } from '../../utils/leaguePanel.js';
+import { scopeOptions, currentScopeValue, removeTeamText } from '../../utils/leaguePanel.js';
 
 // Las ventanas del panel de una liga: crear, editar y borrar en cualquier nivel
 // del árbol. Salieron tal cual de pages/LeagueStructurePanel.jsx cuando el panel
@@ -45,6 +46,17 @@ export default function LeagueModal({ modal, token, leagueId, league, leagueTime
         <TeamForm submitLabel="Crear equipo" onCancel={onClose}
           onSubmit={async (payload) => { await api.createTeam(leagueId, payload, token); onDone(); }} />
       </Modal>
+    );
+  }
+  if (type === 'invite-existing-team') {
+    return <InviteExistingTeamModal leagueId={leagueId} token={token} onClose={onClose} onChanged={onRefresh} />;
+  }
+  if (type === 'remove-team') {
+    return (
+      <ConfirmModal title={`Sacar a ${modal.team.name} de la liga`}
+        body={removeTeamText(modal.team)}
+        confirmLabel="Sacar de la liga" onClose={onClose}
+        onConfirm={async () => { await api.removeTeamFromLeague(leagueId, modal.team.id, token); onDone(); }} />
     );
   }
   if (type === 'edit-team') {

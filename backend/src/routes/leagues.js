@@ -2,7 +2,7 @@ import express from 'express';
 import db from '../config/db.js';
 import { authRequired, optionalAuth } from '../middleware/auth.js';
 import { leagueOwnerRequired, tournamentOwnerRequired } from '../middleware/ownership.js';
-import { puedeVerLiga } from '../utils/orgMembers.js';
+import { puedeVerLiga, orgTieneMiembrosSql } from '../utils/orgMembers.js';
 import { isValidUrl, isNonEmptyString } from '../utils/validation.js';
 import { isValidTimezone } from '../utils/timezones.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -14,7 +14,8 @@ import { buildBranchStandings, buildBranchBrackets, buildMatchContext } from '..
 import { interruptoresDeCategoria, rosterEsPublico, fotoSePublica } from '../utils/rosterVisibility.js';
 import { rosterDelPartidoSql } from '../utils/attendance.js';
 import { HAY_BOX_SCORE_SQL } from '../utils/plays.js';
-import { enlazarPartidosDelEquipo } from '../utils/enlaceDeEquipos.js';
+import { equipoEnElHomeSql, equipoParaLaLiga } from '../utils/leagueInvites.js';
+import { invitacionesDeLaLiga } from './leagueInvites.js';
 
 const router = express.Router();
 
@@ -329,12 +330,14 @@ router.get('/matches/:matchId/context', optionalAuth, asyncHandler(async (req, r
 
 // Todos los equipos que aparecen en la sección "Equipos" del home: los que
 // son miembro del roster (league_teams) de AL MENOS una liga publicada, MÁS
-// los equipos INDEPENDIENTES (sin liga) que decidieron mostrarse ellos
-// mismos (show_on_platform) — esa decisión es personal del equipo, sin
-// aprobación de nadie (ver POST /manage/teams). Un mismo equipo puede
-// estar en el roster de varias ligas; se muestra una sola vez (DISTINCT
-// ON), usando la liga pública más antigua como contexto para el botón de
-// "Notificarme" de su ficha; un equipo independiente no tiene ninguna.
+// los que decidieron mostrarse ellos mismos (show_on_platform) — esa decisión
+// es personal del equipo, sin aprobación de nadie (ver POST /manage/teams), y
+// vale aunque su liga siga sin publicarse. La regla está en
+// equipoEnElHomeSql(). Un mismo equipo puede estar en el roster de varias
+// ligas; se muestra una sola vez (DISTINCT ON), usando la liga pública más
+// antigua como contexto para el botón de "Notificarme" de su ficha; uno que
+// no juega en ninguna publicada no trae liga: que juega en una privada no se
+// dice aquí.
 router.get('/all-teams', asyncHandler(async (req, res) => {
   const teams = await db.prepare(`
     SELECT DISTINCT ON (t.id)
@@ -346,12 +349,7 @@ router.get('/all-teams', asyncHandler(async (req, res) => {
     LEFT JOIN organizations o ON o.id = t.organization_id
     LEFT JOIN league_teams lt ON lt.team_id = t.id
     LEFT JOIN leagues l       ON l.id = lt.league_id AND l.is_public = TRUE
-    WHERE l.id IS NOT NULL
-       -- "Independiente" es no ser miembro de NINGUNA liga. Antes se preguntaba
-       -- por teams.league_id, que solo admite una y deja de ser cierta en
-       -- cuanto un equipo está en dos.
-       OR (NOT EXISTS (SELECT 1 FROM league_teams lt2 WHERE lt2.team_id = t.id)
-           AND t.show_on_platform = TRUE)
+    WHERE ${equipoEnElHomeSql('t')}
     ORDER BY t.id, l.id ASC
   `).all();
   res.json(teams);
@@ -812,7 +810,7 @@ router.get('/:leagueId/tree', authRequired, leagueOwnerRequired, asyncHandler(as
 
   const [
     tournaments, categories, branches, conferences, groups,
-    matches, branchTeams, teams, venues, legacy, phases, titles,
+    matches, branchTeams, teams, venues, legacy, phases, titles, teamInvites,
   ] = await Promise.all([
     db.prepare(`
       SELECT * FROM tournaments
@@ -873,9 +871,21 @@ router.get('/:leagueId/tree', authRequired, leagueOwnerRequired, asyncHandler(as
     // Los equipos del panel son los del roster de la liga (league_teams), la
     // misma lista que ve el público. Las sedes sí son de la liga y solo de
     // ella (venues.league_id), así que esa sigue igual.
+    //
+    // Con quién administra a cada uno, que es de lo que depende qué puede hacer
+    // aquí la liga (README, "Un equipo vive en varias ligas"): el equipo mismo
+    // (`self_managed`), esta liga (`managed_here`) u otra, que se dice por su
+    // nombre. Es la misma pregunta de `guardaDeEquipo`, dicha para la pantalla.
     db.prepare(`
-      SELECT t.* FROM league_teams lt
+      SELECT t.*,
+             ${orgTieneMiembrosSql('o')} AS self_managed,
+             (t.league_id IS NOT DISTINCT FROM lt.league_id AND NOT ${orgTieneMiembrosSql('o')}) AS managed_here,
+             CASE WHEN t.league_id IS DISTINCT FROM lt.league_id AND NOT ${orgTieneMiembrosSql('o')}
+                  THEN cl.name END AS managed_by_league_name
+      FROM league_teams lt
       JOIN teams t ON t.id = lt.team_id
+      LEFT JOIN organizations o ON o.id = t.organization_id
+      LEFT JOIN leagues cl      ON cl.id = t.league_id
       WHERE lt.league_id = ?
       ORDER BY t.sort_order ASC, t.name ASC
     `).all(leagueId),
@@ -905,6 +915,9 @@ router.get('/:leagueId/tree', authRequired, leagueOwnerRequired, asyncHandler(as
       WHERE t.league_id = ?
       ORDER BY ti.sort_order ASC, ti.id ASC
     `).all(leagueId),
+    // Las invitaciones sin contestar: las que mandó, y las que le tocan por un
+    // equipo suyo que todavía no entrega.
+    invitacionesDeLaLiga(leagueId),
   ]);
 
   const by = (rows, key) => {
@@ -955,7 +968,8 @@ router.get('/:leagueId/tree', authRequired, leagueOwnerRequired, asyncHandler(as
 
   res.json({
     league: req.league,
-    teams,
+    teams: teams.map(equipoParaLaLiga),
+    team_invites: teamInvites,
     venues,
     legacy,
     tournaments: tournaments.map((t) => ({
@@ -1003,10 +1017,11 @@ router.get('/tournaments/:tournamentId/categories', authRequired, tournamentOwne
   res.json(categories);
 }));
 
-// --- Inscripción: qué Equipos participan en un Torneo ---
-// A propósito, un equipo puede venir de CUALQUIER liga, no solo la dueña
-// del torneo — por eso el equipo se busca aparte (ver /manage/teams/search)
-// y aquí solo se guarda la conexión equipo↔torneo.
+// --- Invitados: qué equipos de fuera juegan en un Torneo ---
+// `tournament_teams` es de antes de que una liga invitara a un equipo a su liga
+// (README, "Un equipo vive en varias ligas"). Los que ya estaban se siguen
+// leyendo y se pueden quitar, pero ya no se agregan aquí: la ruta que lo hacía
+// aceptaba a cualquier equipo sin preguntarle, y se quitó el 2026-12-29.
 
 router.get('/tournaments/:tournamentId/teams', authRequired, tournamentOwnerRequired, asyncHandler(async (req, res) => {
   // Sin `home_league_name`: bajo el modelo nuevo un equipo no tiene UNA liga
@@ -1019,33 +1034,7 @@ router.get('/tournaments/:tournamentId/teams', authRequired, tournamentOwnerRequ
     WHERE tt.tournament_id = ?
     ORDER BY t.name ASC
   `).all(req.tournament.id);
-  res.json(teams);
-}));
-
-router.post('/tournaments/:tournamentId/teams', authRequired, tournamentOwnerRequired, asyncHandler(async (req, res) => {
-  const { team_id } = req.body;
-  if (!team_id) return res.status(400).json({ error: 'Falta el equipo a inscribir' });
-
-  const team = await db.prepare('SELECT * FROM teams WHERE id = ?').get(team_id);
-  if (!team) return res.status(404).json({ error: 'Ese equipo no existe' });
-
-  const existing = await db.prepare(
-    'SELECT * FROM tournament_teams WHERE tournament_id = ? AND team_id = ?'
-  ).get(req.tournament.id, team_id);
-  if (existing) return res.status(400).json({ error: 'Ese equipo ya está inscrito en este torneo' });
-
-  await db.prepare(
-    'INSERT INTO tournament_teams (tournament_id, team_id) VALUES (?, ?)'
-  ).run(req.tournament.id, team_id);
-
-  // Reconciliación: partidos de ESTE torneo ya guardados con el nombre de
-  // este equipo en texto, pero sin enlace real (porque el equipo aún no
-  // estaba inscrito cuando se crearon) — se conectan aquí de una vez, para
-  // siempre, en vez de depender de una búsqueda por texto en cada carga.
-  // Con la misma consulta que al crear un partido (utils/enlaceDeEquipos.js).
-  await enlazarPartidosDelEquipo(team, { tournamentId: req.tournament.id });
-
-  res.status(201).json(team);
+  res.json(teams.map(equipoParaLaLiga));
 }));
 
 router.delete('/tournaments/:tournamentId/teams/:teamId', authRequired, tournamentOwnerRequired, asyncHandler(async (req, res) => {
@@ -1056,10 +1045,11 @@ router.delete('/tournaments/:tournamentId/teams/:teamId', authRequired, tourname
 }));
 
 // --- Membresía: qué Equipos son "de la casa" de una Liga ---
-// A diferencia de la inscripción a un torneo, ser miembro de la liga hace
-// al equipo elegible automáticamente para CUALQUIER torneo de esa liga,
-// presente o futuro (ver utils/enlaceDeEquipos.js) — no requiere
-// inscripción aparte ni confirmación del equipo.
+// Ser miembro de la liga hace al equipo elegible para CUALQUIER torneo de esa
+// liga, presente o futuro (ver utils/enlaceDeEquipos.js), sin inscribirse
+// aparte. Se entra de dos formas: la liga lo crea, o lo invita y el equipo
+// acepta (routes/leagueInvites.js). `POST /:leagueId/roster`, que agregaba a
+// cualquiera sin preguntarle, se quitó el 2026-12-29.
 
 router.get('/:leagueId/roster', authRequired, leagueOwnerRequired, asyncHandler(async (req, res) => {
   // Sin `home_league_name`, por lo mismo que en /tournaments/:id/teams.
@@ -1070,34 +1060,12 @@ router.get('/:leagueId/roster', authRequired, leagueOwnerRequired, asyncHandler(
     WHERE lt.league_id = ?
     ORDER BY t.name ASC
   `).all(req.league.id);
-  res.json(teams);
+  res.json(teams.map(equipoParaLaLiga));
 }));
 
-router.post('/:leagueId/roster', authRequired, leagueOwnerRequired, asyncHandler(async (req, res) => {
-  const { team_id } = req.body;
-  if (!team_id) return res.status(400).json({ error: 'Falta el equipo a agregar' });
-
-  const team = await db.prepare('SELECT * FROM teams WHERE id = ?').get(team_id);
-  if (!team) return res.status(404).json({ error: 'Ese equipo no existe' });
-
-  const existing = await db.prepare(
-    'SELECT * FROM league_teams WHERE league_id = ? AND team_id = ?'
-  ).get(req.league.id, team_id);
-  if (existing) return res.status(400).json({ error: 'Ese equipo ya es miembro de esta liga' });
-
-  await db.prepare(
-    'INSERT INTO league_teams (league_id, team_id) VALUES (?, ?)'
-  ).run(req.league.id, team_id);
-
-  // Reconciliación: partidos de esta liga ya guardados con el nombre de este
-  // equipo en texto, pero sin enlace real (porque el equipo aún no era
-  // miembro del roster cuando se crearon) — se conectan aquí de una vez,
-  // para siempre. Es lo mismo que hace crear un equipo en la liga.
-  await enlazarPartidosDelEquipo(team, { leagueId: req.league.id });
-
-  res.status(201).json(team);
-}));
-
+// "Sacar de la liga": quita la membresía y nada más. Su cuenta, los rosters de
+// sus ramas y sus partidos se quedan (README, "Sacar a un equipo"). Lo hace la
+// liga, se administre solo el equipo o no: quién juega en ella lo decide ella.
 router.delete('/:leagueId/roster/:teamId', authRequired, leagueOwnerRequired, asyncHandler(async (req, res) => {
   await db.prepare(
     'DELETE FROM league_teams WHERE league_id = ? AND team_id = ?'

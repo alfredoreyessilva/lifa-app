@@ -306,6 +306,26 @@ const { rows: [{ n: huerfanos }] } = await pool.query(
   'SELECT COUNT(*)::int AS n FROM play_participants pp LEFT JOIN match_plays p ON p.id=pp.play_id WHERE p.id IS NULL');
 ok(huerfanos === 0, 'y sus participantes se fueron con ella: no quedan huérfanos', `=${huerfanos}`);
 
+// Un jugador de un equipo que no juega este partido. El box score es público:
+// aceptarlo por su id publicaba el nombre de alguien de un roster privado
+// (README, "Un roster es un documento, no un perfil").
+const tC = await call(`/manage/leagues/${LEAGUE}/teams`, { method: 'POST', token: LIGA, body: { name: `TERCEROS ${stamp}` } });
+const TEAM_C = tC.data.team?.id ?? tC.data.id;
+await call(`/manage/branches/${BRANCH}/teams`, { method: 'POST', token: LIGA, body: { team_id: TEAM_C } });
+const FORASTERO = await nuevoJugador(TEAM_C, 'Forastero', 44, 'RB');
+const conForastero = {
+  client_play_id: `forastero-${stamp}`, sequence: 60, drive_number: 6, period: '4', offense_team_id: TEAM_A,
+  play_type: 'rush', yards_gained: 5, participants: [{ player_id: FORASTERO, role: 'rusher' }, { player_id: LB1, role: 'tackler' }],
+};
+const colado = await call(`/plays/matches/${MATCH}/plays`, { method: 'POST', token: VISOR, body: { session_id: SESION, plays: [conForastero] } });
+ok(!!FORASTERO && colado.status === 201 && colado.data.guardadas === 1 && colado.data.participantes === 1,
+  'la jugada se guarda, pero solo con quien es de alguno de los dos equipos', JSON.stringify(colado.data));
+const editado = await call(`/plays/matches/${MATCH}/plays/${conForastero.client_play_id}`, { method: 'PUT', token: VISOR, body: conForastero });
+const suJugada = editado.data.plays?.find((p) => p.client_play_id === conForastero.client_play_id);
+ok(editado.status === 200 && suJugada?.participants.map((p) => p.player_id).join() === String(LB1),
+  'y corregirla tampoco lo mete', JSON.stringify(suJugada?.participants));
+await call(`/plays/matches/${MATCH}/plays/${conForastero.client_play_id}`, { method: 'DELETE', token: VISOR });
+
 const noExiste = await call(`/plays/matches/${MATCH}/plays/nada-${stamp}`, { method: 'DELETE', token: VISOR });
 ok(noExiste.status === 404, 'borrar una jugada que no existe es 404, no un 200 silencioso', `=${noExiste.status}`);
 

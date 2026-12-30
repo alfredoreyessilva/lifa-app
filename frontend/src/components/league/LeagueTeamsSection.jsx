@@ -4,13 +4,17 @@ import {
   TableFooter, useSectionFilter, useTableView,
 } from '../admin/AdminKit.jsx';
 import { countFilters, matchesSearch } from '../../utils/adminPanel.js';
-import { TEAM_FILTERS, teamBranches } from '../../utils/leaguePanel.js';
+import { TEAM_FILTERS, teamAdministration, teamBranches } from '../../utils/leaguePanel.js';
 import { puede } from '../../utils/permisos.js';
+import LeagueTeamInvites from './LeagueTeamInvites.jsx';
 import { LeagueEyebrow } from './LeagueWorkspace.jsx';
 
 // Los equipos de la liga (`league_teams`): los mismos que ve el público en la
 // página de la liga. Inscribirlos en una rama se hace dentro de la rama.
-export default function LeagueTeamsSection({ league, tree, error, setModal }) {
+//
+// Uno nuevo se crea aquí y nace siendo de la liga; uno que ya existe se invita y
+// entra cuando acepta (README, "Un equipo vive en varias ligas").
+export default function LeagueTeamsSection({ league, tree, error, setModal, token, refresh }) {
   const [filter, setFilter] = useSectionFilter(TEAM_FILTERS, 'todos');
 
   const rows = useMemo(() => {
@@ -28,6 +32,7 @@ export default function LeagueTeamsSection({ league, tree, error, setModal }) {
     .filter(active.test)
     .filter((tm) => matchesSearch(query, [tm.name, tm.institution, tm.city, tm.location])), filter);
   const canHandOver = puede(league, 'entregar_equipos');
+  const canInvite = puede(league, 'participacion');
 
   return (
     <>
@@ -35,9 +40,16 @@ export default function LeagueTeamsSection({ league, tree, error, setModal }) {
         title="Equipos"
         eyebrow={<LeagueEyebrow league={league} />}
         actions={(
-          <button type="button" className="btn btn-flag btn-sm" onClick={() => setModal({ type: 'add-team' })}>
-            + Equipo
-          </button>
+          <>
+            {canInvite && (
+              <button type="button" className="btn btn-ws btn-sm" onClick={() => setModal({ type: 'invite-existing-team' })}>
+                Invitar equipo
+              </button>
+            )}
+            <button type="button" className="btn btn-flag btn-sm" onClick={() => setModal({ type: 'add-team' })}>
+              + Equipo
+            </button>
+          </>
         )}
       >
         <FilterScoreboard
@@ -54,13 +66,17 @@ export default function LeagueTeamsSection({ league, tree, error, setModal }) {
 
         {!tree ? !error && <SectionLoading /> : (
           <>
+            {canInvite && (
+              <LeagueTeamInvites leagueId={league.id} invites={tree.team_invites} token={token} refresh={refresh} />
+            )}
+
             <div className="adm-toolbar">
               <SearchBox value={view.query} onChange={view.setQuery} placeholder="Buscar por equipo, institución o ciudad" />
             </div>
 
             {view.page.rows.length === 0 ? (
               <NoResults onClear={filter !== 'todos' || view.query ? () => { view.setQuery(''); setFilter('todos'); } : null}>
-                {rows.length === 0 ? 'Tu liga todavía no tiene equipos. Agrega el primero con "+ Equipo".' : 'Ningún equipo coincide con lo que buscas.'}
+                {rows.length === 0 ? 'Tu liga todavía no tiene equipos. Crea el primero con "+ Equipo", o invita a uno que ya esté en CFBAMX.' : 'Ningún equipo coincide con lo que buscas.'}
               </NoResults>
             ) : (
               <div className="adm-table-box">
@@ -94,12 +110,12 @@ export default function LeagueTeamsSection({ league, tree, error, setModal }) {
 
 function TeamRow({ team: tm, canHandOver, setModal }) {
   const where = [tm.institution, tm.city].filter(Boolean).join(' · ');
-  // Entregar es de una sola vía. A un equipo que ya se administra solo no se le
-  // ofrece cancelar la entrega ni eliminarlo: el backend contesta 409, y
-  // ofrecerlo sería prometer algo que no se puede (README, "Quién puede eliminar
-  // un equipo"). Sacarlo de la liga es otra cosa, su participación, y no está
-  // construido.
-  const handedOver = Boolean(tm.owner_user_id);
+  // Lo que la liga puede hacer depende de quién lo administra. A uno que se
+  // administra solo, o que es de otra liga, no se le ofrece editarlo, entregarlo ni
+  // eliminarlo: el backend lo rechaza, y ofrecerlo sería prometer algo que no se
+  // puede. Sacarlo de la liga sí, siempre: es su participación, y esa es de aquí.
+  const administration = teamAdministration(tm);
+  const mine = administration === 'aqui';
   return (
     <tr>
       <td><Identity name={tm.name} sub={where || null} logo={tm.logo_url} round /></td>
@@ -108,36 +124,47 @@ function TeamRow({ team: tm, canHandOver, setModal }) {
           ? <span className="adm-faint">Sin inscribir</span>
           : <span className="adm-cell-clip" title={tm.branchNames.join(', ')}>{tm.branchNames.join(' · ')}</span>}
       </td>
-      <td>
-        {handedOver ? (
+      <td className={administration === 'otra' ? 'lws-other-league' : undefined}>
+        {administration === 'solo' && (
           <Status
             tone="on"
             check
-            title="Su acceso lo reparten sus dueños desde su propio panel. Su participación en tus torneos no cambia."
+            title="Su perfil y su acceso los llevan sus dueños desde su propio panel. Tú decides en qué torneos tuyos juega."
           >
             Se administra solo
           </Status>
-        ) : <Status>Sin entregar</Status>}
+        )}
+        {mine && <Status title="Lo administra tu liga hasta que le entregues su perfil.">Sin entregar</Status>}
+        {administration === 'otra' && (
+          tm.managed_by_league_name
+            ? (
+              <Status title={`Su perfil lo edita ${tm.managed_by_league_name}, que lo creó. Tú decides en qué torneos tuyos juega.`}>
+                Lo administra {tm.managed_by_league_name}
+              </Status>
+            )
+            : <Status title="Nadie administra su perfil. Escríbenos si necesitas corregirlo.">Nadie lo administra</Status>
+        )}
       </td>
       <td className="col-actions">
         <div className="adm-row-actions">
-          <button type="button" className="btn btn-ws btn-sm" onClick={() => setModal({ type: 'edit-team', team: tm })}>
-            Editar
-          </button>
-          {handedOver ? <span className="lws-more-spacer" aria-hidden="true" /> : (
-            <RowMenu
-              label={`Más acciones de ${tm.name}`}
-              items={[
-                canHandOver && { label: 'Entregar perfil', onSelect: () => setModal({ type: 'invite-team', team: tm }) },
-                canHandOver && {
-                  label: 'Cancelar entrega',
-                  onSelect: () => setModal({ type: 'remove-team-owner', team: tm }),
-                },
-                canHandOver && { divider: true, key: 'peligro' },
-                { label: 'Eliminar equipo', danger: true, onSelect: () => setModal({ type: 'delete-team', team: tm }) },
-              ]}
-            />
+          {mine && (
+            <button type="button" className="btn btn-ws btn-sm" onClick={() => setModal({ type: 'edit-team', team: tm })}>
+              Editar
+            </button>
           )}
+          <RowMenu
+            label={`Más acciones de ${tm.name}`}
+            items={[
+              mine && canHandOver && { label: 'Entregar perfil', onSelect: () => setModal({ type: 'invite-team', team: tm }) },
+              mine && canHandOver && {
+                label: 'Cancelar entrega',
+                onSelect: () => setModal({ type: 'remove-team-owner', team: tm }),
+              },
+              mine && canHandOver && { divider: true, key: 'peligro' },
+              { label: 'Sacar de la liga', danger: true, onSelect: () => setModal({ type: 'remove-team', team: tm }) },
+              mine && { label: 'Eliminar equipo', danger: true, onSelect: () => setModal({ type: 'delete-team', team: tm }) },
+            ]}
+          />
         </div>
       </td>
     </tr>

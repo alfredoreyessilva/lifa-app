@@ -96,9 +96,9 @@ export default function InviteTeamModal({ team, token, onClose, onDone }) {
             crear su cuenta o iniciar sesión, y quedará como <strong>dueño</strong> del equipo.
           </p>
           <p style={{ fontSize: 12, color: 'var(--ink-dim)' }}>
-            En cuanto lo use, <strong>sales de la administración de este equipo</strong>: dejas de
-            ver su padrón y sus cuotas, y ya no puedes repartir su acceso ni eliminarlo. Lo que no
-            cambia es su participación en tus torneos.
+            En cuanto lo use, <strong>sales de la administración de este equipo</strong>: ya no editas
+            su perfil ni ves su padrón y sus cuotas, y no puedes repartir su acceso ni eliminarlo. Lo
+            que no cambia es su participación en tus torneos.
           </p>
           <div className="modal-actions">
             <button className="btn btn-ghost" onClick={onClose}>Cancelar</button>
@@ -136,9 +136,9 @@ export default function InviteTeamModal({ team, token, onClose, onDone }) {
             Enviar por WhatsApp
           </a>
           <p style={{ fontSize: 12, color: 'var(--ink-dim)', marginTop: 10 }}>
-            En cuanto lo use, sales de la administración de este equipo: dejas de ver su padrón y sus
-            cuotas, y ya no puedes repartir su acceso ni eliminarlo. Su participación en tus torneos
-            no cambia. Mientras nadie lo use, puedes cancelar la entrega.
+            En cuanto lo use, sales de la administración de este equipo: ya no editas su perfil ni ves
+            su padrón y sus cuotas, y no puedes repartir su acceso ni eliminarlo. Su participación en
+            tus torneos no cambia. Mientras nadie lo use, puedes cancelar la entrega.
           </p>
 
           {/* Generar otro es la excepción, no el camino: se pide aparte y se

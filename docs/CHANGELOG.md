@@ -15,6 +15,69 @@ entradas traen el post-mortem del bug que las provocó.
 
 ### Cambios
 
+- **Un equipo vive en varias ligas (2026-12-29, PD-07).** Alfredo contestó las cuatro
+  preguntas que faltaban, y con eso `teams.league_id` dejó de significar dos cosas: dice qué
+  liga creó al equipo, y da permisos solo mientras no se entrega. Cierra PD-07. README, "Un
+  equipo vive en varias ligas".
+  - **Lo que decidió.** A un equipo que ya existe la liga lo invita y el equipo acepta. El
+    perfil de uno entregado lo edita solo el equipo. El roster de torneo lo siguen capturando
+    los dos. Y por uno sin entregar contesta la liga que lo creó.
+  - **En pantalla.** Equipos, en el panel de una liga, suma "Invitar equipo", las invitaciones
+    sin contestar, "Sacar de la liga" y el filtro "De otra liga", y ya no ofrece "Editar" en
+    los que no administra. El panel de un equipo enseña la invitación arriba y dice todas sus
+    ligas. Dos avisos nuevos en la bandeja, la invitación y su respuesta: el catálogo pasa de
+    31 a 33.
+  - **Tres rutas que se quitaron**, y ninguna tenía pantalla: agregar un equipo a la liga sin
+    preguntarle, invitarlo a un torneo igual, y una búsqueda que a cualquier cuenta le
+    contestaba con todos los datos de cualquier equipo, también de ligas sin publicar. Además,
+    la liga que creó a un equipo ya no lo puede eliminar si juega en otra: se llevaría la
+    cuenta y los rosters de esa otra.
+  - **Editar un partido ya no le quita su equipo.** Cada edición volvía a buscar a los dos
+    equipos por nombre, y el que ya no salía en la búsqueda se quedaba sin enlace: capturar el
+    marcador de alguien que cambió de nombre, o que salió de la liga, sacaba el juego de la
+    tabla sin avisar. En `desarrollo-local`, 30 de los 916 enlaces se habrían perdido en su
+    siguiente edición, todos de ligas que crean las suites. La ventana tampoco dejaba guardar:
+    el equipo es obligatorio y ya no estaba en la lista. README, "Editar un partido no le quita
+    su equipo".
+  - **Entrar a una liga sin publicar no saca a un equipo del home.** "Mostrar en el home" solo
+    contaba si no jugaba en ninguna liga, así que aceptar la invitación de una privada lo
+    desaparecía. Ahora sale si juega en una liga publicada o si él lo decidió, y el Panel Admin
+    dice cuál de las dos.
+  - **La liga ya no recibe los ajustes de las cuotas de un club**: si cobra mensualidad, qué día,
+    desde cuándo y si manda recordatorios. No salían en ninguna pantalla, pero viajaban con la
+    fila del equipo cada vez que la liga abría su panel.
+  - **Verificado contra `desarrollo-local`** con el código final: las once suites, 0 fallas.
+    `billing-multiliga` pasa de 26 a 88 comprobaciones, `enlace-de-equipos` de 65 a 82 e
+    `invites-roles` de 415 a 417; con la búsqueda de antes, la sección 13 de enlace marca 8
+    fallas. En el navegador, a 1280 y 390 px, con dos ligas y cinco equipos armados por la API:
+    invitar, cancelar, aceptar y no aceptar, sacar de la liga, la bandeja, Panel Admin, la
+    ventana de editar un partido en las tres pantallas que la usan y el botón del home. Las
+    pantallas nuevas con el backend de antes, sin errores: así están unos minutos al desplegar.
+    Unitarias: 987 (490 + 497), 35 nuevas. Sin probar con cuentas reales ni en un teléfono.
+  - En producción desde el 2026-12-29.
+  - **De paso**, `predicciones.e2e.mjs` traía otra fecha fija que ya había caducado
+    (`'2026-12-12T18:00'`): ahora es una semana después del día en que se corre.
+
+- **No hay traspasos de jugadores, y la ruta que los hacía enseñaba el CURP de cualquiera
+  (2026-12-29, PD-55).** Nació P0 y se cerró el mismo día. README, "Un roster es un documento,
+  no un perfil".
+  - **El hueco.** `POST …/roster/:playerId/move` tomaba a cualquier jugador por su id y
+    contestaba con su CURP y su fecha de nacimiento, sin comprobar de quién era. Ninguna
+    pantalla la usaba, pero bastaba una cuenta, porque cualquiera puede registrar una liga: con
+    eso se podían leer, uno por uno, los rosters de toda la plataforma. Salió leyendo el código
+    para PD-07 y se reprodujo con datos de prueba antes de quitarla. Usarla dejaba rastro —cerraba
+    el renglón del jugador en su equipo y le abría otro en el de quien la pedía—, y en producción
+    no se ha buscado.
+  - **La decisión.** Alfredo la quitó en vez de arreglarla: un roster es un documento con el
+    que la liga identifica a sus jugadores, no un conjunto de perfiles que se mueven de equipo.
+    Quien cambia de equipo deja de salir en un roster, y el nuevo lo captura en el suyo.
+  - **La misma pregunta faltaba en dos lugares más**, con menos daño: las estadísticas a mano y
+    la captura por jugada aceptaban a un jugador de otro equipo, y el box score, que es público,
+    enseñaba su nombre. Ahora los dos piden que esté o haya estado en ese roster.
+  - **Verificado**: `pase-de-lista` de 97 a 101 comprobaciones y `plays` de 76 a 78, 0 fallas.
+  - En producción desde el 2026-12-29: ahí se cerró el hueco.
+  - **Lo que dejó a la vista**, sin arreglar aquí: PD-56 (P0), PD-57 y PD-58.
+
 - **Imagen de una jornada completa y de la temporada de un equipo (2026-12-23).** Lo pidió
   Alfredo: ya se podía generar la de un partido. Dos botones "Generar imagen" nuevos en el
   calendario, en "Ver por: Jornada" y en "Ver por: Equipo", en publicación e historia, sobre

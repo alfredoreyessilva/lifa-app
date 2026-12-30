@@ -127,13 +127,13 @@ test('las celdas del marcador cuentan a quién le llega cada aviso', () => {
   const cuenta = Object.fromEntries(
     NOTIFICATION_FILTERS.map((f) => [f.key, catalogo.avisos.filter(f.test).length]),
   );
-  assert.deepEqual(cuenta, { todos: 31, aficionado: 9, liga: 11, equipo: 10, correo: 2 });
+  assert.deepEqual(cuenta, { todos: 33, aficionado: 9, liga: 13, equipo: 11, correo: 2 });
 });
 
 test('los temas salen en su orden, y uno sin avisos no sale', () => {
   const grupos = groupNotifications(catalogo.avisos, catalogo.temas);
   assert.deepEqual(grupos.map((g) => g.tema.clave), catalogo.temas.map((t) => t.clave));
-  assert.equal(grupos.reduce((n, g) => n + g.avisos.length, 0), 31);
+  assert.equal(grupos.reduce((n, g) => n + g.avisos.length, 0), 33);
 
   const soloCorreos = groupNotifications(catalogo.avisos.filter((a) => a.como === 'correo'), catalogo.temas);
   assert.deepEqual(soloCorreos.map((g) => g.tema.clave), ['cuenta']);

@@ -150,14 +150,26 @@ export const api = {
   getLeagueTree: (leagueId, token) =>
     request(`/leagues/${leagueId}/tree`, { token }),
 
-  // Roster de liga: equipos "de la casa" (tabla league_teams). Elegibles
-  // automáticamente en cualquier torneo de esa liga, sin inscripción aparte.
+  // Los equipos que juegan en una liga (tabla league_teams). Uno nuevo entra al
+  // crearlo (createTeam); uno que ya existe, por invitación, aquí abajo. Sacarlo
+  // no borra nada más que eso: ni sus partidos ni su cuenta.
   getLeagueRoster: (leagueId, token) =>
     request(`/leagues/${leagueId}/roster`, { token }),
-  addTeamToRoster: (leagueId, teamId, token) =>
-    request(`/leagues/${leagueId}/roster`, { method: 'POST', body: { team_id: teamId }, token }),
-  removeTeamFromRoster: (leagueId, teamId, token) =>
+  removeTeamFromLeague: (leagueId, teamId, token) =>
     request(`/leagues/${leagueId}/roster/${teamId}`, { method: 'DELETE', token }),
+
+  // Un equipo que ya existe entra a una liga porque la liga lo invita y el
+  // equipo acepta (README, "Un equipo vive en varias ligas").
+  searchTeamsToInvite: (leagueId, q, token) =>
+    request(`/league-invites/leagues/${leagueId}/teams?q=${encodeURIComponent(q)}`, { token }),
+  inviteTeamToLeague: (leagueId, teamId, token) =>
+    request(`/league-invites/leagues/${leagueId}`, { method: 'POST', body: { team_id: teamId }, token }),
+  cancelLeagueInvite: (leagueId, inviteId, token) =>
+    request(`/league-invites/leagues/${leagueId}/${inviteId}`, { method: 'DELETE', token }),
+  getTeamLeagueInvites: (teamId, token) =>
+    request(`/league-invites/teams/${teamId}`, { token }),
+  answerLeagueInvite: (inviteId, accept, token) =>
+    request(`/league-invites/${inviteId}/${accept ? 'accept' : 'decline'}`, { method: 'POST', token }),
 
   // Pruebas de la nueva jerarquía (Torneo -> Categoría)
   createCategoryForTournament: (tournamentId, payload, token) =>
@@ -165,13 +177,10 @@ export const api = {
   getCategoriesForTournament: (tournamentId, token) =>
     request(`/leagues/tournaments/${tournamentId}/categories`, { token }),
 
-  // Inscripción: equipos de un torneo (de cualquier liga)
-  searchTeams: (q, token) =>
-    request(`/manage/teams/search?q=${encodeURIComponent(q)}`, { token }),
+  // Los equipos invitados a un solo torneo sin ser de la liga: los que ya había.
+  // Desde el 2026-12-29 no se agregan más; un equipo entra a la liga.
   getTournamentTeams: (tournamentId, token) =>
     request(`/leagues/tournaments/${tournamentId}/teams`, { token }),
-  inscribeTeam: (tournamentId, teamId, token) =>
-    request(`/leagues/tournaments/${tournamentId}/teams`, { method: 'POST', body: { team_id: teamId }, token }),
   removeTeamFromTournament: (tournamentId, teamId, token) =>
     request(`/leagues/tournaments/${tournamentId}/teams/${teamId}`, { method: 'DELETE', token }),
 
@@ -266,8 +275,6 @@ export const api = {
     request(`/players/branches/${branchId}/teams/${teamId}/roster`, { token }),
   addPlayerToBranchRoster: (branchId, teamId, payload, token) =>
     request(`/players/branches/${branchId}/teams/${teamId}/roster`, { method: 'POST', body: payload, token }),
-  movePlayerToBranchTeam: (branchId, teamId, playerId, payload, token) =>
-    request(`/players/branches/${branchId}/teams/${teamId}/roster/${playerId}/move`, { method: 'POST', body: payload, token }),
   // Quita a un jugador del roster de esta rama. Por default lo da de baja
   // (cierra la membresía y el paso por el equipo queda en su historial); con
   // `hard` borra la membresía sin dejar rastro, para el alta mal capturada.

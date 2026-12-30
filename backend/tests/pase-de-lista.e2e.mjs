@@ -15,6 +15,9 @@
 //     quien ya tiene marca en un partido sigue en esa lista aunque se haya ido.
 //   · Las fronteras: la liga marca (dueño y visor; el tesorero no), el equipo
 //     solo lee lo suyo y nunca lo del rival, y nada de esto sale en público.
+//   · Que un roster sea un documento y no un perfil: la ruta que movía a un
+//     jugador de un equipo a otro ya no existe, y nadie anota por su id a uno
+//     que no es de los suyos (README, "Un roster es un documento, no un perfil").
 //   · Que el acumulado se sume y no se guarde, con las tres cifras separadas y
 //     sin porcentaje (regla 10), y que cuente lo mismo que enseñan las listas
 //     de cada partido.
@@ -350,8 +353,13 @@ ok(renglon(manana1, SE_VA)?.status === 'present',
 ok(resumen(manana1?.summary) === `${idsDe(manana1).length}/1/0/${idsDe(manana1).length - 1}`,
   'y el resumen del partido cuenta contra esa misma lista', `=${resumen(manana1?.summary)} con ${idsDe(manana1).length}`);
 
-const regreso = await call(`/players/branches/${BRANCH}/teams/${TEAM_A}/roster/${VUELVE}/move`, { method: 'POST', token: LIGA, body: {} });
-ok(regreso.status === 201, 'Rafa vuelve a darse de alta en el mismo equipo y la misma rama', `=${regreso.status}`);
+// Hoy volver al roster es un renglón nuevo. Pero la ruta que movía jugadores,
+// quitada el 2026-12-29, dejaba a la misma persona con dos membresías, y esas
+// filas existen: se escribe aquí como ella la dejaba.
+const otraMembresia = (playerId, teamId) => pool.query(`
+  INSERT INTO player_team_memberships (player_id, team_id, branch_id, jersey_number, position)
+  SELECT id, $2, $3, jersey_number, position FROM players WHERE id = $1`, [playerId, teamId, BRANCH]);
+await otraMembresia(VUELVE, TEAM_A);
 const { rows: [{ n: membresias }] } = await pool.query(
   'SELECT COUNT(*)::int AS n FROM player_team_memberships WHERE player_id=$1 AND team_id=$2 AND branch_id=$3', [VUELVE, TEAM_A, BRANCH]);
 const manana2 = deEquipo(await lista(M_MANANA, VISOR), TEAM_A);
@@ -461,19 +469,20 @@ const tarjeta = await call(`/players/${T3}/card`, { token: LIGA });
 const enTarjeta = [...llaves(tarjeta.data)].filter((k) => DE_ASISTENCIA.includes(k));
 ok(tarjeta.status === 200 && enTarjeta.length === 0, 'la tarjeta del jugador tampoco la trae', `=${tarjeta.status} ${enTarjeta.join()}`);
 
-// ── 9. Un traspaso entre dos rivales ──────────────────────────────────────
+// ── 9. La marca es del equipo que la puso ─────────────────────────────────
 
-console.log('\n=== 9. Un traspaso entre rivales: la marca es del equipo que la puso ===');
-// Pablo pasa de LOBOS a TOROS hoy, y mañana se enfrentan. Tiene membresía en
-// los dos equipos y una sola fila posible por partido. Contra el código de
-// antes del 2026-12-06 esta sección marca 6 fallas (y la 7, otras 2).
+console.log('\n=== 9. Un jugador con renglón en dos rivales: la marca es del equipo que la puso ===');
+// Pablo está de baja en LOBOS desde hoy y activo en TOROS, y mañana se
+// enfrentan: así lo dejaba la ruta que movía jugadores. Tiene membresía en los
+// dos equipos y una sola fila posible por partido. Contra el código de antes
+// del 2026-12-06 esta sección marca 6 fallas (y la 7, otras 2).
 const PABLO = await nuevoJugador(TEAM_B, 'Pablo', 30);
-const traspaso = await call(`/players/branches/${BRANCH}/teams/${TEAM_C}/roster/${PABLO}/move`, { method: 'POST', token: LIGA, body: {} });
-ok(traspaso.status === 201, 'Pablo pasa hoy de LOBOS a TOROS', `=${traspaso.status}`);
+await call(`/players/branches/${BRANCH}/teams/${TEAM_B}/roster/${PABLO}`, { method: 'DELETE', token: LIGA });
+await otraMembresia(PABLO, TEAM_C);
 const M_DUELO = await partido(NOMBRE_B, NOMBRE_C, `${manana}T12:00`);
 const antesDelDuelo = await lista(M_DUELO, VISOR);
 ok(!idsDe(deEquipo(antesDelDuelo, TEAM_B)).includes(PABLO) && idsDe(deEquipo(antesDelDuelo, TEAM_C)).includes(PABLO),
-  'en el partido de mañana está solo en la lista de su equipo nuevo');
+  'en el partido de mañana está solo en la lista de TOROS');
 
 await pasar(M_DUELO, TEAM_C, [P(PABLO), P(C1)], VISOR);
 const trasToros = await lista(M_DUELO, VISOR);
@@ -483,7 +492,7 @@ ok(!idsDe(deEquipo(trasToros, TEAM_B)).includes(PABLO),
 const vaciaLobos = await pasar(M_DUELO, TEAM_B, [], VISOR);
 ok(vaciaLobos.data.desmarcadas === 0, 'la lista vacía de LOBOS no le quita nada a TOROS', `=${vaciaLobos.data.desmarcadas}`);
 
-// La lista que LOBOS capturó sin señal antes del traspaso, y que llega después.
+// La lista que LOBOS capturó sin señal antes de la baja, y que llega después.
 const pisa = await pasar(M_DUELO, TEAM_B, [A(PABLO), P(R1)], VISOR);
 ok(pisa.status === 200 && pisa.data.guardadas === 1 && pisa.data.ignoradas === 1,
   'una falta de LOBOS no pisa el presente de TOROS: ese renglón se ignora y lo demás se guarda',
@@ -499,6 +508,33 @@ const enLobos = await pabloEn(TEAM_B);
 ok(enToros?.presentes === 1, 'el acumulado de TOROS le cuenta su presente', `=${resumen(enToros)}`);
 ok(enLobos && enLobos.presentes === 0 && enLobos.ausentes === 0,
   'y el de LOBOS no le suma la marca que le puso otro equipo', `=${resumen(enLobos)}`);
+
+// ── 10. Un roster es un documento, no un perfil ───────────────────────────
+
+console.log('\n=== 10. Nadie se lleva a un jugador de otro roster por su id ===');
+await pool.query("UPDATE players SET curp = 'XEXX010101HNEXXXA4', birth_date = '2010-01-01' WHERE id = $1", [T1]);
+const filasDe = async (id) => (await pool.query(
+  'SELECT team_id, branch_id, end_date FROM player_team_memberships WHERE player_id=$1 ORDER BY id', [id])).rows;
+const antesDeMover = JSON.stringify(await filasDe(T1));
+
+// La liga vecina, con su equipo y su rama, intenta traerse a Toño: hasta el
+// 2026-12-29 esto respondía 201, con su CURP y su fecha de nacimiento.
+const seLoLleva = await call(`/players/branches/${BRANCH2}/teams/${TEAM_OTRA}/roster/${T1}/move`, { method: 'POST', token: OTRA, body: {} });
+ok(seLoLleva.status === 404 && !JSON.stringify(seLoLleva.data ?? '').includes('XEXX010101'),
+  'una liga vecina no puede mover a su equipo a un jugador de otra: la ruta no existe', `=${seLoLleva.status}`);
+const nuestraLiga = await call(`/players/branches/${BRANCH}/teams/${TEAM_C}/roster/${T1}/move`, { method: 'POST', token: LIGA, body: {} });
+ok(nuestraLiga.status === 404, 'ni su propia liga entre dos equipos suyos: no hay traspasos', `=${nuestraLiga.status}`);
+ok(JSON.stringify(await filasDe(T1)) === antesDeMover, 'y Toño sigue en su roster, tal como estaba');
+
+// Anotarle estadísticas por su id hacía que el box score, que es público,
+// contestara con su nombre aunque su roster fuera privado.
+const anotado = await call(`/players/matches/${M_OTRA}/stats/${T1}`, { method: 'PUT', token: OTRA, body: { team_id: TEAM_OTRA, pass_yards: 10 } });
+ok(anotado.status === 404 && !JSON.stringify(anotado.data).includes(`De${stamp}`),
+  'la liga vecina no le anota estadísticas en un partido suyo', `=${anotado.status} ${JSON.stringify(anotado.data)}`);
+const cuadro = await call(`/plays/matches/${M_OTRA}/box-score`);
+ok(cuadro.status === 200 && cuadro.data.players.length === 0, 'y el box score de ese partido no enseña a nadie', `=${cuadro.data.players?.length}`);
+const propio = await call(`/players/matches/${M1}/stats/${FUERA}`, { method: 'PUT', token: LIGA, body: { team_id: TEAM_A, pass_yards: 10 } });
+ok(propio.status === 200, 'a quien ya salió del roster sí se le anota el partido que jugó', `=${propio.status}`);
 
 console.log(`\n${fail === 0 ? '✅' : '❌'}  ${pass} OK · ${fail} fallas\n`);
 await pool.end();

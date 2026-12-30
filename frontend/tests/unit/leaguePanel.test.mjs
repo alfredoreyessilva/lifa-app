@@ -8,8 +8,9 @@ import assert from 'node:assert/strict';
 
 import {
   CALENDAR_FILTERS, TEAM_FILTERS, VENUE_FILTERS, attentionCount, branchCalendar, branchName, branchPath,
-  branchSummary, branchesOf, currentScopeValue, findBranch, groupTeamsByScope, hasScopeOptions,
-  leagueAttention, leagueTotals, matchSearch, matchState, needsCapture, resultsFeed, scopeOptions, teamBranches,
+  branchSummary, branchesOf, currentScopeValue, findBranch, groupTeamsByScope, hasScopeOptions, inviteOption,
+  leagueAttention, leagueTotals, matchSearch, matchState, needsCapture, removeTeamText, resultsFeed, scopeOptions,
+  teamAdministration, teamBranches,
   unassignedTeams, upcomingFeed, venueUsage, visibilityOf,
 } from '../../src/utils/leaguePanel.js';
 import { countFilters } from '../../src/utils/adminPanel.js';
@@ -166,7 +167,8 @@ test('lo que le toca a la liga lleva a la rama, ya filtrada', () => {
     ['1 equipo sin conferencia', '?seccion=torneos&rama=17&vista=equipos'],
   ]);
   assert.equal(items[0].where, 'LIGA MAYOR 2026 · COLEGIAL UNIVERSITARIO · Varonil');
-  assert.equal(attentionCount(arbol, AHORA), 3);
+  assert.equal(attentionCount(arbol, 'torneos', AHORA), 3);
+  assert.equal(attentionCount(arbol, 'equipos', AHORA), 0);
   // Una temporada cerrada no pide nada.
   assert.deepEqual(leagueAttention({ tournaments: [arbol.tournaments[1]] }, AHORA), []);
 });
@@ -196,6 +198,66 @@ test('equipos y sedes: dónde juega cada quien y cuánto se usa cada sede', () =
   assert.equal(uso.get(12), undefined);
   const sedes = arbol.venues.map((v) => ({ ...v, matchCount: uso.get(v.id) ?? 0 }));
   assert.deepEqual(countFilters(VENUE_FILTERS, sedes).map((f) => [f.key, f.count]), [['todas', 3], ['en-uso', 2], ['sin-uso', 1]]);
+});
+
+test('una invitación por contestar sale en el Resumen y cuenta en Equipos, no en Torneos', () => {
+  const invitado = (id, team) => ({ id, team: { id: 1, name: team }, league: { id: 2, name: 'LFA' } });
+  const con = (received) => ({ ...arbol, team_invites: { sent: [invitado(9, 'Zorros')], received } });
+  const ultimo = (tree) => leagueAttention(tree, AHORA).at(-1);
+
+  const una = con([invitado(1, 'Osos')]);
+  assert.deepEqual(
+    [ultimo(una).text, ultimo(una).where, ultimo(una).to],
+    ['1 invitación de otra liga por contestar', 'Osos', '?seccion=equipos'],
+  );
+  assert.equal(attentionCount(una, 'equipos', AHORA), 1);
+  assert.equal(attentionCount(una, 'torneos', AHORA), 3);
+
+  const dos = con([invitado(1, 'Osos'), invitado(2, 'Halcones')]);
+  assert.match(ultimo(dos).text, /^2.invitaciones/);
+  assert.equal(ultimo(dos).where, 'Osos y Halcones');
+  // Las que mandó esta liga no le piden nada.
+  assert.equal(attentionCount(con([]), 'equipos', AHORA), 0);
+});
+
+test('quién administra a un equipo: él mismo, esta liga o la que lo creó', () => {
+  const solo = { self_managed: true, managed_here: false };
+  const aqui = { self_managed: false, managed_here: true };
+  const otra = { self_managed: false, managed_here: false, managed_by_league_name: 'LFA' };
+  assert.deepEqual([solo, aqui, otra].map(teamAdministration), ['solo', 'aqui', 'otra']);
+
+  // Con el backend anterior no viene `self_managed`: se pregunta como antes.
+  assert.equal(teamAdministration({ owner_user_id: 5 }), 'solo');
+  assert.equal(teamAdministration({ owner_user_id: null }), 'aqui');
+  // Y si viene, manda: entregado por invitación, sin `owner_user_id`.
+  assert.equal(teamAdministration({ self_managed: true, owner_user_id: null }), 'solo');
+
+  // La celda "De otra liga" sale solo si hay alguno.
+  const celdas = (equipos) => countFilters(TEAM_FILTERS, equipos.map((t) => ({ ...t, branchCount: 1 }))).map((f) => [f.key, f.count]);
+  assert.deepEqual(celdas([solo, aqui]), [['todos', 2], ['solos', 1], ['sin-entregar', 1]]);
+  assert.deepEqual(celdas([solo, aqui, otra]), [['todos', 3], ['solos', 1], ['sin-entregar', 1], ['otra-liga', 1]]);
+});
+
+test('"Invitar equipo": qué dice cada renglón y si se puede invitar', () => {
+  assert.deepEqual(
+    inviteOption({ leagues: ['LFA', 'ONEFA'], institution: 'ITESM', city: 'Toluca' }),
+    { sub: 'LFA, ONEFA · ITESM, Toluca', state: null, action: 'Invitar' },
+  );
+  assert.deepEqual(inviteOption({ leagues: [], joins_directly: true }), { sub: 'Sin liga', state: null, action: 'Regresar' });
+  assert.equal(inviteOption({ leagues: ['ONEFA'], is_member: true }).action, null);
+  assert.equal(inviteOption({ leagues: ['ONEFA'], is_member: true }).state, 'Ya está en tu liga');
+  assert.equal(inviteOption({ leagues: [], is_invited: true }).state, 'Invitado. Falta que conteste');
+});
+
+test('sacar a un equipo: qué pasa con sus ramas, y cómo regresa', () => {
+  const mio = removeTeamText({ name: 'Osos', managed_here: true, self_managed: false, branchNames: [] });
+  assert.match(mio, /^Osos deja de salir/);
+  assert.doesNotMatch(mio, /Sigue inscrito/);
+  assert.match(mio, /entra directo/);
+
+  const entregado = removeTeamText({ name: 'Osos', self_managed: true, branchNames: ['MAYOR Varonil', 'JUVENIL Mixta'] });
+  assert.match(entregado, /Sigue inscrito en MAYOR Varonil y JUVENIL Mixta/);
+  assert.match(entregado, /lo tiene que aceptar quien lo administra/);
 });
 
 test('la visibilidad de la liga: publicada manda sobre una solicitud vieja', () => {
