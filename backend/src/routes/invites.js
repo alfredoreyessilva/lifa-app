@@ -380,7 +380,7 @@ router.post('/:token/claim', authRequired, asyncHandler(async (req, res) => {
     //
     // El WHERE de `organization_id IS NOT NULL` cubre al equipo sin
     // organización: el INSERT no corre y el UPDATE sí. No debería pasar
-    // —db.js rellena esa columna en cada arranque— pero esta ruta no es lugar
+    // —config/schema/ rellena esa columna en cada arranque— pero esta ruta no es lugar
     // para averiguarlo.
     const r = await db.prepare(`
       WITH gastada AS (

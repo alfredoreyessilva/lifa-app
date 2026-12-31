@@ -255,7 +255,7 @@ export const teamClubRequired = asyncHandler(async (req, res, next) => {
   // red de seguridad sino una segunda puerta al padrón, que es justo lo que
   // esta guarda existe para que no haya.
   //
-  // Lo ya entregado no se queda fuera: el backfill de `db.js` da de alta como
+  // Lo ya entregado no se queda fuera: el backfill de `config/schema/` da de alta como
   // 'owner' a todo `teams.owner_user_id` no nulo, y corre en cada arranque.
   //
   // La pregunta vive en `orgTieneMiembros` y no aquí porque `routes/invites.js`
@@ -306,7 +306,7 @@ export const teamClubRequired = asyncHandler(async (req, res, next) => {
 // nadie del equipo que lo abra.
 //
 // Tampoco hay respaldo por `owner_user_id`, por la misma razón que en el
-// padrón: el backfill de db.js da de alta como 'owner' a esa columna en cada
+// padrón: el backfill de config/schema/ da de alta como 'owner' a esa columna en cada
 // arranque, así que el respaldo no salvaría a nadie y sí sería otra puerta.
 export const teamPlaybookRequired = asyncHandler(async (req, res, next) => {
   const teamId = Number(req.params.teamId);

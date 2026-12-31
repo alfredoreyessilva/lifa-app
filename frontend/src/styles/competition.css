@@ -1,0 +1,262 @@
+/* ---------- Modelo de competencia (fases, títulos, formato de tabla) ----------
+   Vive en un modal ancho: son cuatro secciones con listas editables y una
+   vista previa de la tabla real, que en 480px (el ancho normal de .modal) no
+   se podría leer. */
+.modal:has(.competition-modal) { max-width: 720px; }
+
+/* Las cuatro pestañas pedían 355 px y en un teléfono empujaban el modal entero de
+   lado, con "Vista previa" fuera (PD-41). Como las del calendario: en el teléfono
+   se reparten el ancho sin márgenes, y si aun así no caben (320 px), se desliza la
+   barra y no el modal. */
+.competition-modal .tab-bar {
+  margin-top: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.competition-modal .tab-btn { flex-shrink: 0; white-space: nowrap; }
+@media (max-width: 640px) {
+  .competition-modal .tab-btn {
+    flex: 1 0 auto;
+    margin-right: 0;
+    padding: 10px 4px;
+  }
+}
+
+.competition-help {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ink-dim);
+  margin: 8px 0 14px;
+}
+.competition-empty {
+  font-size: 13px;
+  color: var(--ink-dim);
+  padding: 14px;
+  border: 1px dashed var(--line);
+  border-radius: 4px;
+  margin-bottom: 12px;
+}
+
+.competition-list { list-style: none; margin: 0 0 14px; padding: 0; }
+.competition-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.competition-list li:last-child { border-bottom: none; }
+.competition-item-name { font-weight: 600; font-size: 14px; }
+.competition-item-meta { font-size: 11px; color: var(--ink-dim); line-height: 1.4; }
+
+/* Lista ORDENADA de criterios: el número no es decorativo, es el orden en que
+   se aplica el reglamento, así que se muestra siempre. */
+.competition-criteria { list-style: none; margin: 0; padding: 0; }
+.competition-criteria li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.competition-criteria-num {
+  flex-shrink: 0;
+  width: 20px; height: 20px;
+  display: grid; place-items: center;
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-dim);
+}
+
+.competition-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.competition-checks { display: flex; flex-direction: column; gap: 8px; }
+.competition-checks label { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.competition-checks label.is-disabled { opacity: 0.45; }
+
+.competition-points { display: flex; gap: 10px; margin-top: 8px; }
+.competition-points label {
+  display: flex; flex-direction: column; gap: 4px;
+  font-size: 11px; color: var(--ink-dim);
+}
+.competition-points input { width: 70px; }
+
+.competition-add { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+.competition-add--stack { flex-direction: column; align-items: stretch; }
+.competition-add input,
+.competition-add select,
+.competition-add-select {
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  padding: 8px 10px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-family: inherit;
+}
+.competition-add input { flex: 1 1 180px; }
+.competition-add-select { width: 100%; margin-top: 8px; }
+
+.competition-saved { color: var(--positive); font-size: 12px; align-self: center; margin-right: auto; }
+
+/* Interruptor con dos estados visibles.
+
+   No reusa .tree-chip-btn: ese nace con `border: none` porque es una acción
+   sutil dentro de un renglón del árbol (✎, 🗑), no algo que se prenda y se
+   apague. Sin borde no hay nada que colorear al encenderlo, y el usuario no
+   tiene cómo saber que es clicable ni cuál eligió. */
+.competition-chip {
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--ink-dim);
+  cursor: pointer;
+  font-size: 11px;
+  font-family: var(--font-eyebrow);
+  letter-spacing: 0.06em;
+  padding: 4px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.competition-chip:hover { color: var(--ink); border-color: var(--line-strong); }
+.competition-chip.is-on {
+  border-color: var(--flag);
+  color: var(--flag);
+  background: rgba(255, 210, 63, 0.12);
+}
+
+/* La vista previa muestra la tabla real dentro del modal, así que necesita
+   los tokens oscuros — el modal va sobre --card, no sobre la cancha. */
+.standings-preview .standings-view {
+  --st-line: var(--line);
+  --st-ink-dim: var(--ink-dim);
+}
+
+/* La fase deja de ser un renglón simple cuando tiene regla de clasificación:
+   pasa a ser un bloque de dos líneas (la fase arriba, el corte abajo). */
+.competition-list li.competition-phase { display: block; }
+.competition-phase-head { display: flex; align-items: center; gap: 6px; }
+
+.competition-qual {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  padding-left: 12px;
+  border-left: 2px solid var(--flag);
+  font-size: 12px;
+  color: var(--ink-dim);
+}
+.competition-qual input {
+  width: 56px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  padding: 4px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+}
+.competition-qual select {
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  padding: 4px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-family: inherit;
+}
+.competition-qual-add {
+  margin-top: 6px;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--ink-dim);
+  font-size: 11px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.competition-qual-list { display: flex; flex-direction: column; align-items: flex-start; }
+
+/* Modo ONEFA: el botón va arriba de las pestañas y abre un resumen de lo que
+   se va a aplicar. Mismo borde que la regla de clasificación. */
+.competition-onefa-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.competition-onefa-bar .competition-help { margin: 0; }
+.competition-onefa {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border-left: 2px solid var(--flag);
+  background: var(--card);
+  border-radius: 4px;
+}
+.competition-onefa-plan {
+  margin: 8px 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.competition-onefa-conf {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 4px 0;
+}
+.competition-onefa-conf select {
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  padding: 4px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-family: inherit;
+  max-width: 100%;
+}
+.competition-onefa-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+
+/* Adopción de partidos por jornada al crear una fase: los chips son las
+   jornadas que ya existen en el calendario y todavía no tienen fase. */
+.competition-adopt {
+  flex-basis: 100%;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line);
+  border-radius: 4px;
+}
+.competition-adopt-title {
+  font-size: 12px;
+  color: var(--ink-dim);
+  margin-bottom: 8px;
+}
+.competition-adopt-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.competition-note {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--positive);
+}
+
+/* Selector de a qué tabla aplica el reglamento de desempate. Solo aparece
+   cuando la rama publica más de una. */
+.competition-level-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+/* La lista heredada se ve, pero apagada: comunica "esto es lo que se aplica
+   aquí, y no lo estás editando" mejor que esconderla o que dejarla igual que
+   una editable. */
+.competition-criteria.is-inherited { opacity: 0.55; }

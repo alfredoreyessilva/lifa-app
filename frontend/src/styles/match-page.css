@@ -1,0 +1,398 @@
+/* ---------- La página de un partido (MatchPage) ----------
+   README, "La página de un partido". La portada es la cancha de noche, vista de
+   una end zone a la otra: --home y --away son la pintura de cada equipo, que
+   sale de su logo (utils/teamPaint.js) y MatchPage pone en .mp, porque también
+   la usan la votación y las fichas de abajo.
+
+   Debajo de la portada, una sola placa del mismo verde de noche en vez de
+   tarjetas sueltas sobre la cancha: la queja con la versión anterior era que se
+   leía como cosas juntas, no como una pantalla. Hay UN botón amarillo, el
+   primero de la portada; los demás son de contorno. */
+.mp {
+  --home: #1f4a30;
+  --home-ink: #ffffff;
+  --away: #1f4a30;
+  --away-ink: #ffffff;
+  background: var(--mp-noche);
+  color: var(--mp-cal);
+}
+.mp-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.mp-icon { flex-shrink: 0; }
+.mp a:focus-visible,
+.mp button:focus-visible {
+  outline: 2px solid var(--flag);
+  outline-offset: 2px;
+}
+.mp .btn-outline {
+  color: var(--mp-cal);
+  border-color: rgba(243, 246, 241, 0.32);
+}
+.mp .btn-outline:hover { color: var(--flag); border-color: var(--flag); }
+.mp .btn-ghost { color: var(--mp-gris); }
+.mp .btn-ghost:hover { color: var(--mp-cal); }
+
+/* ── La portada ── */
+.mh {
+  position: relative;
+  display: grid;
+  grid-template-columns: clamp(34px, 12vw, 210px) minmax(0, 1fr) clamp(34px, 12vw, 210px);
+  overflow: hidden;
+  background: #0b2a18;
+}
+
+/* Las end zones: la pintura del equipo con las franjas diagonales de una cancha
+   y la línea de gol en cal. `container-type: size` es lo que deja medir la letra
+   contra la altura de la cancha, que depende de cuánto traiga el centro. */
+.mh-zone {
+  position: relative;
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background-color: var(--home);
+  color: var(--home-ink);
+  border-right: 6px solid var(--mp-cal);
+}
+.mh-zone--away {
+  background-color: var(--away);
+  color: var(--away-ink);
+  border-right: 0;
+  border-left: 6px solid var(--mp-cal);
+}
+.mh-zone::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0 16px, transparent 16px 32px);
+}
+.mh-zone::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to bottom, rgba(5, 15, 10, 0.5), transparent 34%, transparent 62%, rgba(5, 15, 10, 0.55)),
+    linear-gradient(to right, rgba(5, 15, 10, 0.42), transparent 75%);
+}
+.mh-zone--away::after {
+  background:
+    linear-gradient(to bottom, rgba(5, 15, 10, 0.5), transparent 34%, transparent 62%, rgba(5, 15, 10, 0.55)),
+    linear-gradient(to left, rgba(5, 15, 10, 0.42), transparent 75%);
+}
+.mh-zone-name {
+  position: relative;
+  z-index: 1;
+  font-family: var(--font-display);
+  line-height: 1;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+  font-size: min(calc(92cqh / (var(--len) * 0.5)), 74cqw);
+}
+.mh-zone--home .mh-zone-name { transform: rotate(180deg); }
+
+/* El pasto: franjas de podado cada diez yardas, con sus líneas de cal, debajo
+   de la luz de las torres y de un reflejo del color de cada equipo. */
+.mh-field {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 16px clamp(14px, 3vw, 44px) 58px;
+  background-color: #0e3a22;
+  background-image:
+    radial-gradient(64% 54% at 50% -8%, rgba(233, 255, 226, 0.3), transparent 74%),
+    radial-gradient(40% 56% at 8% 46%, color-mix(in srgb, var(--home) 30%, transparent), transparent 78%),
+    radial-gradient(40% 56% at 92% 46%, color-mix(in srgb, var(--away) 30%, transparent), transparent 78%),
+    linear-gradient(to bottom, rgba(6, 22, 13, 0.3), rgba(6, 22, 13, 0.74)),
+    repeating-linear-gradient(to right, transparent 0 calc(10% - 2px), rgba(255, 255, 255, 0.2) calc(10% - 2px) 10%),
+    repeating-linear-gradient(to right, #17653c 0 10%, #125432 10% 20%);
+}
+.mh-yards {
+  position: absolute;
+  inset: auto 0 6px;
+  height: 44px;
+  pointer-events: none;
+}
+.mh-yards span {
+  position: absolute;
+  bottom: 0;
+  transform: translateX(-50%);
+  font-family: var(--font-display);
+  font-size: 34px;
+  line-height: 44px;
+  color: rgba(255, 255, 255, 0.22);
+}
+
+.mh-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.mh-crumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  min-width: 0;
+  font-family: var(--font-eyebrow);
+  font-size: 13px;
+  letter-spacing: 0.05em;
+}
+.mh-crumb a { color: rgba(255, 255, 255, 0.82); text-decoration: none; }
+.mh-crumb a:hover { color: var(--flag); }
+.mh-crumb a:not(:last-child)::after {
+  content: '/';
+  margin-left: 10px;
+  color: rgba(255, 255, 255, 0.4);
+}
+.mh-league-logo {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  border-radius: 6px;
+}
+.mh-arrows { display: flex; gap: 6px; flex-shrink: 0; }
+.mh-arrows button {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(5, 15, 10, 0.45);
+  color: var(--mp-cal);
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+.mh-arrows button:hover:not(:disabled) { border-color: var(--flag); color: var(--flag); }
+.mh-arrows button:disabled { opacity: 0.3; cursor: default; }
+
+.mh-round {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 2px 0;
+  margin: 12px 0 0;
+  font-family: var(--font-eyebrow);
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.86);
+  text-align: center;
+}
+.mh-round strong {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 400;
+  color: var(--mp-cal);
+}
+.mh-round--final strong { color: var(--flag); }
+.mh-round strong + span { margin-left: 14px; }
+
+.mh-duel {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(200px, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(6px, 1.6vw, 24px);
+  margin-top: 4px;
+}
+.mh-team {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  text-align: center;
+}
+.mh-team p { margin: 0; }
+.mh-team-name {
+  font-family: var(--font-display);
+  font-size: clamp(19px, 2.3vw, 30px);
+  line-height: 1.12;
+  letter-spacing: 0.01em;
+}
+.mh-team-line {
+  margin-top: 4px !important;
+  min-height: 1.45em;
+  font-family: var(--font-eyebrow);
+  font-size: 15px;
+  letter-spacing: 0.03em;
+  color: rgba(255, 255, 255, 0.84);
+}
+
+/* El único movimiento de la página: los cascos salen de su end zone y se
+   encuentran en medio campo. Se vuelve a ver al pasar a otro partido. */
+.mh-helmet {
+  width: min(100%, 310px);
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+}
+.mh-helmet.is-listo { opacity: 1; animation: mh-entra-local 0.6s cubic-bezier(0.16, 0.84, 0.3, 1) both; }
+.mh-helmet--away.is-listo { animation-name: mh-entra-visita; }
+@keyframes mh-entra-local {
+  from { opacity: 0; transform: translateX(-72px) scale(0.92); }
+}
+@keyframes mh-entra-visita {
+  from { opacity: 0; transform: translateX(72px) scale(0.92); }
+}
+.mh-helmet img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 14px 12px rgba(0, 0, 0, 0.55));
+}
+.mh-helmet--placa img { width: 76%; height: 76%; }
+.mh-helmet--disco img {
+  width: 76%;
+  height: 76%;
+  object-fit: cover;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px var(--mp-cal), 0 16px 30px rgba(0, 0, 0, 0.5);
+  filter: none;
+}
+.mh-helmet-initials {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 70%;
+  height: 70%;
+  border-radius: 50%;
+  border: 3px solid var(--mp-cal);
+  background: rgba(5, 15, 10, 0.5);
+  font-family: var(--font-display);
+  font-size: clamp(36px, 6vw, 72px);
+}
+
+.mh-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.mh-center p { margin: 0; }
+.mh-date {
+  font-family: var(--font-eyebrow);
+  font-size: 17px;
+  letter-spacing: 0.03em;
+}
+.mh-clock,
+.mh-score {
+  font-family: var(--font-display);
+  font-size: clamp(70px, 8.8vw, 124px);
+  line-height: 1.04;
+  color: #fff;
+  text-shadow: 0 6px 34px rgba(0, 0, 0, 0.65);
+}
+.mh-clock small {
+  font-family: var(--font-eyebrow);
+  font-size: 0.24em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.mh-score {
+  display: flex;
+  align-items: center;
+  gap: 0.2em;
+  font-variant-numeric: tabular-nums;
+}
+.mh-score i {
+  width: 0.3em;
+  height: 0.07em;
+  background: rgba(255, 255, 255, 0.6);
+}
+.mh-score .is-out { color: rgba(255, 255, 255, 0.5); }
+.mh-vs {
+  font-family: var(--font-display);
+  font-size: clamp(56px, 7vw, 92px);
+  line-height: 1.1;
+  color: rgba(255, 255, 255, 0.9);
+}
+.mh-tz {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.76);
+}
+.mh-countdown {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 8px;
+  margin-top: 10px !important;
+  font-family: var(--font-eyebrow);
+  font-size: 14px;
+  letter-spacing: 0.03em;
+  color: rgba(255, 255, 255, 0.86);
+}
+.mh-countdown b {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 400;
+  color: var(--flag);
+}
+.mh-state,
+.mh-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-eyebrow);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.88);
+}
+.mh-live {
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: #c8202a;
+  color: #fff;
+}
+.mh-live i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fff;
+  animation: pulse-live 1.5s ease-in-out infinite;
+}
+.mh-pending {
+  margin: 10px 0 !important;
+  font-family: var(--font-display);
+  font-size: 24px;
+  color: rgba(255, 255, 255, 0.86);
+}
+.mh-venue {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 14px 0 0;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.9);
+  text-align: center;
+}
+.mh-venue a { color: inherit; text-underline-offset: 3px; }
+.mh-venue a:hover { color: var(--flag); }
+.mh-cta {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+.mh-cta .btn-outline { background: rgba(5, 15, 10, 0.42); }

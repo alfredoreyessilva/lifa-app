@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { textoDelEsquema } from './textoDelEsquema.mjs';
 
 import * as compras from '../../src/utils/compras.js';
 import {
@@ -401,7 +402,7 @@ test('el frontend lee las tallas, las existencias y lo comprable igual que el ba
 });
 
 test('los CHECK del esquema se arman con las listas de utils/compras.js', () => {
-  const esquema = leer('backend/src/config/db.js');
+  const esquema = textoDelEsquema();
   assert.match(esquema, /delivery_method IN \(\$\{lista\(FORMAS_DE_ENTREGA\)\}\)/);
   assert.match(esquema, /kind IN \(\$\{lista\(TIPOS_DE_RENGLON\)\}\)/);
   assert.match(esquema, /by_side IN \(\$\{lista\(LADOS\)\}\)/);
@@ -411,7 +412,7 @@ test('los CHECK del esquema se arman con las listas de utils/compras.js', () => 
 });
 
 test('la comisión se llama igual en el esquema y en utils/ajustesDePlataforma.js', () => {
-  const check = leer('backend/src/config/db.js').match(/setting_key\s+TEXT NOT NULL CHECK \(setting_key IN \(([^)]*)\)\)/);
+  const check = textoDelEsquema().match(/setting_key\s+TEXT NOT NULL CHECK \(setting_key IN \(([^)]*)\)\)/);
   assert.ok(check, 'no se encontró el CHECK de platform_settings');
   const delEsquema = [...check[1].matchAll(/'([a-z_]+)'/g)].map((m) => m[1]).sort();
   const lista = leer('backend/src/utils/ajustesDePlataforma.js').match(/export const AJUSTES = \{([\s\S]*?)\n\};/);
@@ -420,7 +421,7 @@ test('la comisión se llama igual en el esquema y en utils/ajustesDePlataforma.j
 });
 
 test('el interruptor de las compras se llama igual en el esquema, en el backend y en el Panel Admin', () => {
-  const checks = [...leer('backend/src/config/db.js').matchAll(/CHECK \(switch_key IN \(([^)]*)\)\)/g)];
+  const checks = [...textoDelEsquema().matchAll(/CHECK \(switch_key IN \(([^)]*)\)\)/g)];
   assert.ok(checks.at(-1)[1].includes("'store_purchases'"));
   assert.match(leer('backend/src/utils/interruptores.js'), /store_purchases: 'Compras en la vitrina'/);
   assert.match(leer('frontend/src/components/admin/AdminShopSection.jsx'), /SWITCH_KEY = 'store_purchases'/);

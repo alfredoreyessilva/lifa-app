@@ -1,0 +1,279 @@
+/* ---------- League grid ---------- */
+.league-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 16px;
+  padding-bottom: 64px;
+}
+
+.league-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 28px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+  text-decoration: none;
+  color: var(--ink);
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+.league-card:hover {
+  background: var(--card-hover);
+  border-color: var(--flag);
+  transform: translateY(-2px);
+}
+/* La tarjeta de un medio en el home es botón (abre su ficha, como la de un
+   equipo) y no enlace: sin esto el navegador le pone su propia fuente. */
+button.league-card {
+  font: inherit;
+  cursor: pointer;
+}
+.league-card--selected {
+  border-color: var(--flag);
+  background: var(--card-hover);
+}
+.league-logo {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: var(--field);
+  border: 2px solid var(--line-strong);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-size: 24px;
+  color: var(--flag);
+  overflow: hidden;
+}
+.league-logo img { width: 100%; height: 100%; object-fit: cover; }
+.league-card h3 {
+  font-family: var(--font-eyebrow);
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+  letter-spacing: 0.02em;
+}
+/* ---------- Year select (Home) ---------- */
+.year-current {
+  font: inherit;
+  width: 100%;
+  background: linear-gradient(135deg, var(--field-deep) 0%, var(--field) 100%);
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  padding: 56px 20px;
+  margin-bottom: 40px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.year-current:hover {
+  border-color: var(--flag);
+  transform: translateY(-2px);
+}
+.year-current-label {
+  font-family: var(--font-eyebrow);
+  font-size: 13px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--flag);
+}
+.year-current-number {
+  font-family: var(--font-display);
+  font-size: clamp(64px, 14vw, 140px);
+  line-height: 1;
+  color: var(--paper);
+  letter-spacing: 0.02em;
+}
+.year-past-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 16px;
+  padding-bottom: 64px;
+}
+.year-past-card {
+  font: inherit;
+  width: 100%;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 24px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+.year-past-card:hover {
+  background: var(--card-hover);
+  border-color: var(--flag);
+  transform: translateY(-2px);
+}
+
+/* ---------- Pill select group (ej. Ramas de la categoría) ---------- */
+.pill-group {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pill-btn {
+  font: inherit;
+  background: transparent;
+  color: var(--ink-dim);
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  padding: 8px 18px;
+  font-family: var(--font-eyebrow);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.pill-btn:hover {
+  border-color: var(--flag);
+  color: var(--ink);
+}
+.pill-btn--active {
+  background: var(--flag);
+  border-color: var(--flag);
+  color: #1a1300;
+}
+.year-past-number {
+  font-family: var(--font-display);
+  font-size: 32px;
+  color: var(--ink);
+  letter-spacing: 0.02em;
+}
+
+/* ---------- Category pills ---------- */
+.category-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 56px;
+}
+.category-pill {
+  font-family: var(--font-eyebrow);
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  padding: 14px 22px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  text-decoration: none;
+  color: var(--ink);
+  transition: all 0.15s ease;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.category-pill:hover {
+  border-color: var(--flag);
+  color: var(--flag);
+}
+.category-pill .yard-num {
+  font-family: var(--font-display);
+  font-size: 18px;
+  color: var(--ink-dim);
+  min-width: 24px;
+}
+.category-pill:hover .yard-num { color: var(--flag); }
+
+/* ---------- Match list ---------- */
+.match-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-bottom: 64px;
+  border-top: 1px solid var(--line);
+}
+.match-card {
+  display: grid;
+  grid-template-columns: 90px 1fr auto;
+  align-items: center;
+  gap: 20px;
+  padding: 18px 16px;
+  border-bottom: 1px solid var(--line);
+  transition: background 0.15s ease;
+}
+.match-card:hover { background: var(--card); }
+
+.match-date {
+  font-family: var(--font-eyebrow);
+  text-align: center;
+}
+.match-date .day {
+  font-family: var(--font-display);
+  font-size: 28px;
+  color: var(--paper);
+  line-height: 1;
+}
+.match-date .month {
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+.match-date .time {
+  font-size: 11px;
+  color: var(--flag);
+  margin-top: 4px;
+}
+
+.match-teams {
+  font-family: var(--font-eyebrow);
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+.match-teams .vs {
+  color: var(--ink-dim);
+  font-size: 12px;
+  margin: 0 10px;
+  letter-spacing: 0.2em;
+}
+.match-meta {
+  display: flex;
+  gap: 12px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--ink-dim);
+  flex-wrap: wrap;
+}
+.tag {
+  font-family: var(--font-eyebrow);
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 3px;
+  border: 1px solid var(--line-strong);
+}
+.tag.live {
+  color: var(--live);
+  border-color: var(--live);
+  animation: pulse 1.8s infinite;
+}
+.tag.finished {
+  color: var(--ink-dim);
+}
+.score {
+  font-family: var(--font-display);
+  color: var(--flag);
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+.match-action { white-space: nowrap; }

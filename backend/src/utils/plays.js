@@ -37,7 +37,7 @@ export function derivaBoxScore(nivel) {
 
 // ── El vocabulario ────────────────────────────────────────────────────────
 //
-// `config/db.js` importa las dos listas para construir sus CHECK, igual que
+// `config/schema/` importa las dos listas para construir sus CHECK, igual que
 // hace con los roles y con los estados de asistencia: son valores que viajan
 // por la API, y la regla 6 dice que se cambian en los tres lados o en ninguno.
 export const TIPOS_DE_JUGADA = [

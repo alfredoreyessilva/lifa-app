@@ -9,7 +9,7 @@ import { iataForCity } from '../utils/matchServices.js';
 // panel. Si algún día cambias el diseño desde ahí, actualiza esta constante
 // con el nuevo código completo.
 //
-// color_button usa el mismo amarillo que --flag en styles.css (#ffd23f),
+// color_button usa el mismo amarillo que --flag en styles/base.css (#ffd23f),
 // en vez del amarillo genérico (#F0E90A) que trae Travelpayouts por
 // default, para que el botón del widget se sienta parte del sitio y no
 // pegado encima.

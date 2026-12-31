@@ -97,7 +97,7 @@ export default function RegisterLeague() {
       <div className="form-card">
         <h2>Registrar el calendario de mi liga</h2>
         {/* Decía "Tu liga aparecerá de inmediato en la página de inicio", y era
-            falso: `leagues.is_public` nace en FALSE (db.js), el INSERT de
+            falso: `leagues.is_public` nace en FALSE (config/schema/), el INSERT de
             routes/leagues.js no lo toca y la portada filtra is_public = TRUE.
             La liga nace privada y se publica cuando el admin aprueba la
             solicitud. El panel de la liga ya lo decía bien ("Tu liga es privada

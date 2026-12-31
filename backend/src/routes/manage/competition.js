@@ -538,7 +538,7 @@ router.put('/titles/:titleId/winner', authRequired, titleOwnerRequired, asyncHan
   if (!enrolled) return res.status(400).json({ error: 'Ese equipo no está inscrito en esta rama' });
 
   // Un solo campeón por (título, alcance): se borra el anterior y se escribe
-  // el nuevo. Los dos índices únicos parciales de db.js lo respaldan del lado
+  // el nuevo. Los dos índices únicos parciales del esquema lo respaldan del lado
   // de la base, incluido el caso scope_id = NULL.
   if (scopeId === null) {
     await db.prepare('DELETE FROM title_overrides WHERE title_id = ? AND scope_id IS NULL').run(req.title.id);

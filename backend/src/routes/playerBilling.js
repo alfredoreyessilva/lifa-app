@@ -640,7 +640,7 @@ function cleanText(value, max = 120) {
 }
 
 // El CURP no se repite dentro de un padrón: lo validan el alta y la edición, y
-// detrás está el índice único `idx_club_members_team_curp` (config/db.js), que
+// detrás está el índice único `idx_club_members_team_curp` (config/schema/), que
 // es lo que de verdad lo garantiza — dos altas simultáneas pasaban las dos la
 // validación (M2 de PD-27). Quien choca contra el índice recibe el mismo 409.
 const CURP_REPETIDO = 'Ya tienes a alguien con ese CURP en tu padrón';

@@ -15,7 +15,7 @@ import { fechaDelPartidoMx } from './sqlDates.js';
 // pasar lista** es la AUSENCIA de fila, y esa diferencia es de la que cuelga
 // todo: si el visor no llegó, nadie faltó.
 //
-// La lista sale de aquí y `config/db.js` la importa para construir el CHECK
+// La lista sale de aquí y `config/schema/` la importa para construir el CHECK
 // del esquema, igual que hace con los roles: es un valor que viaja por la API,
 // y la regla 6 dice que se cambia en los tres lados o en ninguno. Así la base
 // no puede aceptar un estado que el código no conozca, ni al revés.

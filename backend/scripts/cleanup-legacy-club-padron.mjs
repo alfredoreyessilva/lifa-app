@@ -2,8 +2,8 @@
 // `player_ledger_entries`.
 //
 // Las reemplazaron `club_members` y `club_ledger_entries` (ver README, "Dos
-// poblaciones distintas"). El código ya no las lee ni las escribe, y `db.js`
-// ya no las crea al arrancar — pero en una base que ya existía siguen ahí con
+// poblaciones distintas"). El código ya no las lee ni las escribe, y el
+// esquema ya no las crea al arrancar — pero en una base que ya existía siguen ahí con
 // sus datos, porque una tabla de dinero no se borra como efecto secundario de
 // reiniciar un servidor.
 //

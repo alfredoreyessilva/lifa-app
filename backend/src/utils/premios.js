@@ -13,7 +13,7 @@ import { createHmac, randomBytes } from 'node:crypto';
 
 // ── Lo que se valida al poner un premio ───────────────────────────────────
 //
-// Los mismos rangos que los CHECK de `prediction_prizes` en config/db.js y el
+// Los mismos rangos que los CHECK de `prediction_prizes` en config/schema/ y el
 // formulario del panel (regla 6: un valor que viaja se cambia en los tres lados).
 
 export const DESCUENTO_MINIMO = 5;

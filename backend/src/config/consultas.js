@@ -4,7 +4,7 @@
 // Vive aparte de db.js porque no importa `pg` ni abre conexiones: recibe una
 // función que consulta, o un cliente ya tomado del pool. Así se prueba en el
 // CI con un cliente de mentira (tests/unit/transaccion.test.mjs), y db.js se
-// queda con el pool y el esquema.
+// queda con el pool y el arranque del esquema.
 
 export function toPgPlaceholders(sql) {
   let i = 0;

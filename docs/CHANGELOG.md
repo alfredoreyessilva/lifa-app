@@ -15,6 +15,28 @@ entradas traen el post-mortem del bug que las provocó.
 
 ### Cambios
 
+- **`styles.css` y `db.js` se parten en tramos (2026-12-31, cierra PD-28).** Eran los dos archivos
+  más largos que quedaban, con 7,344 y 2,845 líneas. Nada cambia en la app. README, "Los estilos,
+  por partes" y "El esquema, por partes".
+  - **`styles.css` ya solo dice el orden**, y las reglas están en veinte archivos de `styles/`. El
+    más largo tiene 888 líneas.
+  - **`db.js` se queda en 266**: la conexión, el candado contra producción y cómo se corre un paso.
+    Los 300 pasos están en once archivos numerados de `config/schema/`; el más largo, de 359.
+  - **Por qué ahora sí.** El pendiente decía que no convenía: en CSS el orden decide qué regla gana,
+    y a `db.js` había que congelarle los pasos viejos. Cortados en tramos seguidos no hace falta ni
+    una cosa ni la otra, porque nada cambia de lugar.
+  - **Lo que encontró hacerlo.** `styles.css` traía desde hace meses un letrero de "pega estos
+    estilos al FINAL", y el aviso de que falta el índice de la mensualidad decía que una migración
+    que falla no avisa; desde PD-62 sí avisa.
+  - **Dos pruebas nuevas** cuidan lo que se arriesga al partirlos: un archivo que nadie agregó a la
+    lista, y un paso que usa una tabla que todavía no existe. Ninguna de las dos daría error sola.
+  - **Verificado.** La compilación del frontend da los mismos 88 archivos, byte por byte, así que no
+    se abrió en el navegador. El arranque manda a Postgres los mismos 305 mensajes en el mismo orden;
+    solo cambia la sangría. En bases vacías de `desarrollo-local`, el código de antes y el nuevo dejan
+    el mismo esquema (1,419 piezas, 0 diferencias), y un paso roto a propósito pierde solo ese paso.
+    Las once suites: 1,320 comprobaciones y 0 fallas. Unitarias: 1055 (545 + 510), 6 nuevas.
+  - En producción desde el 2026-12-31.
+
 - **`manage.js` se parte por tema (2026-12-31, parte de PD-28).** Tenía 2,617 líneas y todo lo que
   una liga administra; ahora tiene 38 y solo junta seis archivos de `routes/manage/`: estructura del
   torneo, partidos, Excel, equipos, sedes y competencia. El más largo queda en 594. Nada cambia en
@@ -29,7 +51,7 @@ entradas traen el post-mortem del bug que las provocó.
   - **Verificado contra `desarrollo-local`**: las once suites, 1,320 comprobaciones y 0 fallas, que de
     paso corren sobre el arranque nuevo de PD-62. Unitarias: 1049 (542 + 507), 4 nuevas. En el
     navegador no se abrió: el frontend solo cambia en un comentario.
-  - PD-28 sigue abierto con `styles.css` y `db.js`, que no conviene partir todavía.
+  - PD-28 seguía abierto con `styles.css` y `db.js`; se cerró el mismo día, en la entrada de arriba.
   - En producción desde el 2026-12-31.
 
 - **Si falla un paso del arranque, llega un correo (2026-12-31, PD-62).** Cada vez que el

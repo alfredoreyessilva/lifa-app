@@ -1406,7 +1406,7 @@ const linkDe = async (orgId, role, token) =>
 const vive = async (token) => (await call(`/invites/${token}`)).status === 200;
 const enColumna = async (tabla, id) => (await pool.query(`SELECT owner_user_id FROM ${tabla} WHERE id=$1`, [id])).rows[0].owner_user_id;
 const duenosDe = async (orgId) => (await miembros(orgId)).filter((m) => m.role === 'owner').map((m) => m.user_id);
-// Lo que hace db.js en cada arranque: dar de alta como dueño a quien esté en
+// Lo que hace config/schema/ en cada arranque: dar de alta como dueño a quien esté en
 // owner_user_id. Es lo que regresaba a quien se iba sin mover la columna.
 const comoAlArrancar = () => pool.query(`
   INSERT INTO organization_members (organization_id, user_id, role)

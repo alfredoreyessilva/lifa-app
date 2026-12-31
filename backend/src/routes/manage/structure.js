@@ -228,7 +228,7 @@ router.delete('/conferences/:conferenceId', authRequired, conferenceOwnerRequire
 }));
 
 // Grupo colgado DIRECTO de la rama, sin conferencia — ambos niveles son
-// opcionales e independientes (ver comentario en db.js sobre groups.branch_id).
+// opcionales e independientes (ver comentario en config/schema/ sobre groups.branch_id).
 router.post('/branches/:branchId/groups', authRequired, branchOwnerRequired, asyncHandler(async (req, res) => {
   const { name, sort_order } = req.body;
   if (!isNonEmptyString(name)) return res.status(400).json({ error: 'El nombre del grupo es obligatorio' });

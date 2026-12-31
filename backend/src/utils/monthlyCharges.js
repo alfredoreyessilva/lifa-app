@@ -25,7 +25,7 @@ import { HOY_MX } from './sqlDates.js';
 //
 // Por eso esto se llama desde dos lados —el cron y la carga del panel— y la
 // garantía de no duplicar no vive en el código sino en la base: el índice
-// único parcial idx_club_ledger_auto_cycle (ver config/db.js). Correrla dos
+// único parcial idx_club_ledger_auto_cycle (ver config/schema/05-billing.js). Correrla dos
 // veces el mismo día, o veinte, da exactamente el mismo resultado que correrla
 // una. Si el cron y el panel coinciden, Postgres bloquea un instante y la
 // segunda sentencia salta las filas en conflicto; con una comprobación en JS
@@ -59,7 +59,7 @@ async function hayIndice(db) {
     console.error(
       `[mensualidad] Falta el índice ${NOMBRE_INDICE}. No se genera nada: sin él, ` +
       'el cron y el panel pueden cobrar el mismo mes dos veces. Revisa que la ' +
-      'migración de config/db.js se haya aplicado (run() no avisa si falla).'
+      'migración de config/schema/05-billing.js se haya aplicado: si falló, lo dice el log del arranque.'
     );
   }
   return indicePresente;

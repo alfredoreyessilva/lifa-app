@@ -4,7 +4,7 @@
 // las tallas y sus existencias, los totales, qué le falta a una tienda para
 // vender y en qué estado va un pedido— para que el CI lo pruebe.
 //
-// Las listas de abajo viajan en tres lados (regla 6): config/db.js arma con ellas
+// Las listas de abajo viajan en tres lados (regla 6): config/schema/ arma con ellas
 // los CHECK del esquema, las rutas las usan, y frontend/src/utils/compras.js
 // tiene su copia. tests/unit/compras.test.mjs falla si una cambia sola.
 

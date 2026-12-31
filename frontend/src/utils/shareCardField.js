@@ -6,7 +6,7 @@
 // temporada de un equipo (seasonShareCard.js), la cancha de pie. Los cascos, la letra
 // y las end zones son los mismos, para que se reconozcan como la misma pieza.
 //
-// Lo único repetido son los estilos de `.mh` en styles.css (end zones, pasto,
+// Lo único repetido son los estilos de `.mh` en styles/match-page.css (end zones, pasto,
 // marcador), que en canvas se escriben a mano: si cambian allá, cambian aquí.
 
 import { drawBallIcon, drawImageContain, ellipsize, initials, roundRect, BRAND_LOGO_RATIO } from './shareCardCommon.js';
@@ -28,7 +28,7 @@ function conAlfa(hex, alfa) {
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alfa})`;
 }
 
-// Una letra con su peso y su espaciado en `em`, como en styles.css.
+// Una letra con su peso y su espaciado en `em`, como en el CSS.
 export const letra = (peso, size, familia, em = 0) => ({
   font: `${peso} ${size}px ${familia}`,
   espaciado: `${(size * em).toFixed(2)}px`,

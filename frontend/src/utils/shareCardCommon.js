@@ -58,7 +58,7 @@ export function wrapLines(ctx, text, maxW, maxLines) {
   return lines.slice(0, maxLines).map((l, i, arr) => (i === arr.length - 1 ? ellipsize(ctx, l, maxW) : l));
 }
 
-// Lee los colores/fuentes reales de styles.css (custom properties) para que
+// Lee los colores/fuentes reales de styles/base.css (custom properties) para que
 // la imagen generada nunca se desalinee del branding de la app si cambia.
 export function readTheme() {
   const cs = getComputedStyle(document.documentElement);

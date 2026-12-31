@@ -54,7 +54,7 @@ function slugify(str) {
 
 // Crea la fila de "organizations" (identidad/verificación, ver
 // organizations.is_verified) que le corresponde a un equipo — mismo shape
-// que el backfill de db.js, pero al crear el equipo, no hasta el próximo
+// que el backfill de config/schema/, pero al crear el equipo, no hasta el próximo
 // arranque del servidor. El slug no se usa para navegación pública todavía,
 // solo cumple la restricción UNIQUE de organizations.slug.
 async function createTeamOrganization(name, { country_id, logo_url, description, website_url } = {}) {
@@ -136,7 +136,7 @@ router.post('/leagues/:leagueId/teams', authRequired, leagueOwnerRequired, async
 
   // Le crea su organización de identidad de una vez (antes solo se generaba
   // en el backfill del próximo arranque del servidor, ver initSchema en
-  // db.js) — así el equipo ya es verificable desde /admin sin esperar un
+  // config/schema/) — así el equipo ya es verificable desde /admin sin esperar un
   // redeploy, igual que un equipo independiente recién registrado.
   const newTeam = await db.prepare('SELECT * FROM teams WHERE id = ?').get(result.lastInsertRowid);
   const org = await createTeamOrganization(newTeam.name, { logo_url: newTeam.logo_url, website_url: newTeam.website_url });
@@ -305,7 +305,7 @@ router.put('/teams/:id', authRequired, teamOwnerRequired, asyncHandler(async (re
     // country_id/description viven en la organización del equipo (la capa de
     // identidad común), no en "teams" — solo se tocan si el equipo ya tiene
     // una (todo equipo nuevo desde ahora la tiene; uno viejo la recibe en el
-    // próximo arranque del servidor, ver backfill en db.js).
+    // próximo arranque del servidor, ver backfill en config/schema/).
     if (t.organization_id && (country_id !== undefined || description !== undefined)) {
       await tx.prepare(`
         UPDATE organizations SET

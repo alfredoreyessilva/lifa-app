@@ -6,7 +6,7 @@
 // Va en un archivo propio y NO dentro de utils/orgMembers.js a propósito: ese
 // importa `db`, así que nada de ahí se puede probar sin Postgres. Esto es puro
 // —no importa nada— y por eso el CI sí lo alcanza a cubrir. Es también lo que
-// `config/db.js` usa para construir el CHECK del esquema, de modo que la lista
+// `config/schema/` usa para construir el CHECK del esquema, de modo que la lista
 // de la base y la del código no puedan separarse (regla 6 de CLAUDE.md).
 
 // Lo que se guarda en organization_members.role, con su etiqueta por default.

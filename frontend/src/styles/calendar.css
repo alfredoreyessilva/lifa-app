@@ -1,0 +1,888 @@
+/* ---------- El calendario (CalendarViewer) ----------
+   README, "El calendario". Cada partido es la portada de su página en chico, y
+   lo demás se queda callado para que esa sea la pieza que se recuerda. El
+   amarillo es solo para lo seleccionado y para lo que sigue. */
+.match-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding-bottom: 64px;
+}
+
+/* Cada jornada es su propia cuadrícula: con una sola, el partido 15 de una
+   jornada quedaba en la misma fila que el primero de la siguiente. El
+   encabezado se pega bajo el topbar (--topbar-h lo publica TopBar.jsx) y lo
+   empuja fuera el de la jornada siguiente, así que al deslizar siempre dice en
+   qué jornada va uno. Es una línea de cal de orilla a orilla del panel, no una
+   caja: eran 19 cajas verdes en una temporada. */
+.jornada-list {
+  padding-bottom: 64px;
+}
+
+.jornada-section + .jornada-section {
+  margin-top: 36px;
+}
+
+.jornada-section .match-grid {
+  padding-bottom: 0;
+}
+
+/* "Ver bracket" lleva hasta aquí: sin esto, el principio queda bajo el topbar. */
+.calendar-footer {
+  scroll-margin-top: calc(var(--topbar-h, 64px) + 8px);
+}
+
+.jornada-head {
+  position: sticky;
+  top: var(--topbar-h, 64px);
+  z-index: 5;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 calc(var(--cal-pad, 0px) * -1) 16px;
+  padding: 10px var(--cal-pad, 0px) 7px;
+  background: rgba(10, 31, 19, 0.94);
+  backdrop-filter: blur(8px);
+  border-bottom: 2px solid rgba(243, 246, 241, 0.42);
+}
+
+.jornada-head-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+  color: var(--mp-cal);
+  text-transform: uppercase;
+}
+
+.jornada-head-meta {
+  display: flex;
+  gap: 14px;
+  font-family: var(--font-eyebrow);
+  font-size: 14px;
+  letter-spacing: 0.03em;
+  color: var(--mp-gris);
+  white-space: nowrap;
+}
+
+/* La tarjeta se mide contra sí misma (cqi) y no contra la ventana: es la misma
+   en dos columnas, en una, en un teléfono y en Mi Cartelera. Reusa los .mh-* de
+   la portada y aquí solo les cambia la medida, para que la cancha sea una. */
+.mc {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--mp-noche-2);
+  box-shadow: 0 0 0 1px var(--mp-linea);
+  color: var(--mp-cal);
+  transition: box-shadow 0.15s ease;
+  /* Una temporada son 145 canchas: las que no están en pantalla no se calculan.
+     Sin esto, abrir "Calendario completo" costaba 300 ms de estilos en una
+     computadora. La altura es la de una tarjeta sin voto, para que la barra de
+     desplazamiento y el salto a "Ver bracket" no se muevan. */
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto calc(min(488px, (100vw - 104px) / 2) / 2.25 + 34px);
+}
+.mc:hover { box-shadow: 0 0 0 1px rgba(243, 246, 241, 0.5); }
+.mc--next,
+.mc--next:hover { box-shadow: 0 0 0 2px var(--flag); }
+.mc--live,
+.mc--live:hover { box-shadow: 0 0 0 2px var(--live); }
+
+.mc-link {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  color: inherit;
+  text-decoration: none;
+}
+.mc-link:focus-visible {
+  outline: 2px solid var(--flag);
+  outline-offset: -2px;
+}
+
+/* 120 yardas por 53⅓, con 10 yardas de end zone de cada lado: un campo real. Es
+   un piso, no un corsé: con overflow visible la cancha crece si un nombre muy
+   largo no cabe, en vez de recortarlo. El que redondea las esquinas es .mc. */
+.mc .mh {
+  flex: 1 1 auto;
+  grid-template-columns: 8.33% minmax(0, 1fr) 8.33%;
+  aspect-ratio: 9 / 4;
+  overflow: visible;
+}
+.mc .mh-zone {
+  border-right-width: 3px;
+  transition: background-color 0.25s ease;
+}
+.mc .mh-zone--away {
+  border-right-width: 0;
+  border-left-width: 3px;
+}
+.mc .mh-zone::before,
+.filter-team .mh-zone::before {
+  background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0 7px, transparent 7px 14px);
+}
+.mc .mh-field {
+  justify-content: center;
+  padding: 2cqi 1.6cqi clamp(16px, 4cqi, 22px);
+}
+.mc .mh-yards {
+  bottom: 3px;
+  height: 15px;
+}
+.mc .mh-yards span {
+  font-size: clamp(10px, 2.8cqi, 15px);
+  line-height: 15px;
+}
+
+.mc-duel {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(24cqi, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: 1.2cqi;
+}
+.mc-team {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  text-align: center;
+}
+.mc-team-name {
+  margin: 1px 0 0;
+  font-family: var(--font-display);
+  font-size: clamp(12.5px, 3.5cqi, 19px);
+  line-height: 1.14;
+  letter-spacing: 0.01em;
+  text-wrap: balance;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+}
+
+/* En una lista no hay entrada de cascos: serían 290 a la vez. */
+.mc .mh-helmet,
+.filter-team .mh-helmet {
+  transition: opacity 0.2s ease;
+}
+.mc .mh-helmet { width: min(100%, 23cqi); }
+.mc .mh-helmet.is-listo,
+.filter-team .mh-helmet.is-listo { animation: none; }
+.mc .mh-helmet img,
+.filter-team .mh-helmet img { filter: drop-shadow(0 5px 5px rgba(0, 0, 0, 0.5)); }
+.mc .mh-helmet--disco img,
+.filter-team .mh-helmet--disco img {
+  box-shadow: 0 0 0 2px var(--mp-cal), 0 6px 12px rgba(0, 0, 0, 0.5);
+  filter: none;
+}
+.mc .mh-helmet-initials,
+.filter-team .mh-helmet-initials {
+  border-width: 2px;
+  font-size: clamp(16px, 5cqi, 26px);
+}
+
+.mc-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.mc-center p { margin: 0; }
+.mc-date {
+  font-family: var(--font-eyebrow);
+  font-size: clamp(12px, 3cqi, 16px);
+  letter-spacing: 0.03em;
+}
+.mc .mh-clock {
+  font-size: clamp(26px, 9.6cqi, 52px);
+  line-height: 1.08;
+  white-space: nowrap;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.65);
+}
+.mc .mh-clock small { font-size: 0.32em; }
+.mc-tz {
+  font-size: clamp(10px, 2.3cqi, 12px);
+  color: rgba(255, 255, 255, 0.76);
+}
+.mc .mh-score {
+  font-size: clamp(32px, 11.4cqi, 62px);
+  line-height: 1.08;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.65);
+}
+.mc-vs {
+  font-family: var(--font-display);
+  font-size: clamp(22px, 7cqi, 38px);
+  line-height: 1.1;
+  color: rgba(255, 255, 255, 0.9);
+}
+.mc-state {
+  font-family: var(--font-eyebrow);
+  font-size: clamp(11.5px, 2.7cqi, 14px);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.86);
+}
+.mc-state--next { color: var(--flag); }
+.mc .mh-live {
+  gap: 6px;
+  padding: 1px 9px;
+  font-size: clamp(11px, 2.6cqi, 13px);
+}
+.mc .mh-live i {
+  width: 6px;
+  height: 6px;
+}
+.mc-pending {
+  max-width: 26cqi;
+  margin: 3px 0 !important;
+  font-family: var(--font-display);
+  font-size: clamp(13px, 3.4cqi, 18px);
+  line-height: 1.15;
+  color: rgba(255, 255, 255, 0.86);
+}
+
+/* La placa de abajo: lo que no es del duelo. La jornada solo se dice donde el
+   encabezado de arriba no la está diciendo ya. */
+.mc-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1px 12px;
+  padding: 7px 12px;
+  font-family: var(--font-eyebrow);
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  color: var(--mp-gris);
+}
+.mc-ronda { color: var(--mp-cal); }
+.jornada-section .mc-ronda,
+.filter-grid--jornadas ~ .match-grid .mc-ronda { display: none; }
+.mc-sede {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  margin-left: auto;
+}
+.mc-sede .mp-icon {
+  width: 13px;
+  height: 13px;
+}
+
+.mc-vote {
+  padding: 9px 12px 11px;
+  border-top: 1px solid var(--mp-linea);
+}
+.mc-vote--open {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.mc-vote-title {
+  margin: 0;
+  font-family: var(--font-eyebrow);
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.mc-picks {
+  display: grid;
+  flex: 1 1 250px;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 6px;
+  min-width: 0;
+}
+.mc-picks.is-working { opacity: 0.6; }
+.mc-pick {
+  min-width: 0;
+  min-height: 40px;
+  padding: 5px 8px;
+  border: 1px solid var(--mp-linea);
+  border-bottom: 3px solid var(--home);
+  border-radius: 5px;
+  background: var(--mp-noche-3);
+  color: var(--mp-cal);
+  font-family: var(--font-eyebrow);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.15;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.mc-pick--away { border-bottom-color: var(--away); }
+.mc-pick--tie {
+  border-bottom-color: var(--mp-gris);
+  color: var(--mp-gris);
+}
+.mc-pick:hover:not(:disabled) {
+  background: #21493a;
+  border-color: rgba(243, 246, 241, 0.4);
+}
+.mc-pick--home:hover:not(:disabled) { border-bottom-color: var(--home); }
+.mc-pick--away:hover:not(:disabled) { border-bottom-color: var(--away); }
+.mc-pick:disabled { cursor: default; }
+.mc-pick:focus-visible {
+  outline: 2px solid var(--flag);
+  outline-offset: 1px;
+}
+.mc-vote-note {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 12px;
+  color: var(--mp-gris);
+}
+.mc-vote .mp-poll-bar { height: 10px; }
+.mc-vote .mp-poll-legend {
+  gap: 8px;
+  margin-top: 6px;
+}
+.mc-vote .mp-poll-item {
+  font-size: 12px;
+  line-height: 1.2;
+}
+.mc-vote .mp-poll-item b { font-size: 20px; }
+.mc-vote .mc-vote-note { margin-top: 5px; }
+
+/* En un teléfono el renglón es de los tres botones: "PANTERAS GES 21" a 13 px
+   dejaba el 21 solo en otro renglón. */
+@container (max-width: 380px) {
+  .mc-picks { gap: 5px; }
+  .mc-pick {
+    padding: 5px 6px;
+    font-size: 12px;
+    letter-spacing: 0.01em;
+  }
+}
+
+@media (max-width: 720px) {
+  .match-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mc { contain-intrinsic-block-size: auto calc((100vw - 56px) / 2.25 + 34px); }
+}
+
+@media (max-width: 640px) {
+  .jornada-head-title { font-size: 21px; }
+  .jornada-head-meta {
+    gap: 10px;
+    font-size: 13px;
+  }
+  .calendar-header h2 { font-size: 22px; }
+  .calendar-tabs .tab-btn {
+    margin-right: 14px;
+    padding: 10px 2px;
+  }
+}
+
+/* ---------- Encabezado de un calendario ---------- */
+.cal-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 24px var(--cal-pad, 20px) 2px;
+}
+.cal-head-logo {
+  flex-shrink: 0;
+  width: 56px;
+  height: 56px;
+  border-radius: 8px;
+  object-fit: contain;
+}
+.cal-head-text {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.cal-head h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(30px, 5vw, 44px);
+  font-weight: 400;
+  line-height: 1.08;
+  letter-spacing: 0.01em;
+  color: var(--mp-cal);
+}
+.cal-head p {
+  margin: 2px 0 0;
+  font-family: var(--font-eyebrow);
+  font-size: 15px;
+  letter-spacing: 0.02em;
+  color: var(--mp-gris);
+}
+
+/* Las cuatro pestañas no caben en un teléfono: la barra se desliza. */
+.calendar-tabs {
+  margin: 0 0 20px;
+  overflow-x: auto;
+  border-bottom-color: var(--mp-linea);
+  scrollbar-width: none;
+}
+.calendar-tabs .tab-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.calendar-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin: 0 0 14px;
+}
+.calendar-header h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+  color: var(--mp-cal);
+}
+.calendar-count {
+  font-family: var(--font-eyebrow);
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  color: var(--mp-gris);
+}
+.calendar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.calendar-view-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 24px;
+}
+.calendar-view-label {
+  font-family: var(--font-eyebrow);
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  color: var(--mp-gris);
+  white-space: nowrap;
+}
+.calendar-view-options {
+  display: inline-flex;
+  gap: 2px;
+  min-width: 0;
+  padding: 3px;
+  overflow-x: auto;
+  border-radius: 6px;
+  background: var(--mp-noche-2);
+  box-shadow: inset 0 0 0 1px var(--mp-linea);
+  scrollbar-width: none;
+}
+.calendar-view-btn {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--mp-gris);
+  font-family: var(--font-eyebrow);
+  font-size: 13px;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.calendar-view-btn:hover { color: var(--mp-cal); }
+.calendar-view-btn:focus-visible {
+  outline: 2px solid var(--flag);
+  outline-offset: -2px;
+}
+.calendar-view-btn.active {
+  background: var(--flag);
+  color: #1a1300;
+  font-weight: 600;
+}
+
+/* Grid de cuadros de filtro (sedes, grupos, conferencias) */
+.filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+  margin-bottom: 32px;
+}
+
+/* Las jornadas son una franja de cancha: cada una, una banda de podado con su
+   número pintado como una yarda. Con flex y no con grid para que la última fila
+   de un teléfono se estire en vez de dejar un hueco. */
+.filter-grid--jornadas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  overflow: hidden;
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px var(--mp-linea);
+}
+
+/* Los equipos, cada uno en su franja de cancha (TeamStrip). */
+.filter-grid--equipos {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+
+/* El título y los tres botones de "Registrar…" no caben en un renglón en un
+   teléfono. Sin wrap, los botones se salían del panel negro y la página se
+   podía mover de lado: ahora bajan debajo del título, y entre ellos también
+   se acomodan en renglones. */
+.org-logo-bar-head {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.org-logo-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.org-logo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 14px;
+  justify-items: center;
+}
+
+.ranking-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ranking-row {
+  display: grid;
+  grid-template-columns: 32px 1fr auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+.ranking-row--me {
+  border-color: var(--flag);
+  background: rgba(255, 255, 255, 0.04);
+}
+.ranking-pos {
+  font-family: var(--font-display);
+  color: var(--ink-dim);
+  text-align: center;
+}
+.ranking-name {
+  font-weight: 500;
+}
+.ranking-detail {
+  font-size: 12px;
+  color: var(--ink-dim);
+}
+.ranking-pct {
+  font-family: var(--font-display);
+  font-size: 18px;
+  color: var(--flag);
+  min-width: 52px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.ranking-pct small {
+  font-family: var(--font-eyebrow);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--ink-dim);
+  margin-left: 3px;
+}
+/* En celular el detalle baja a su propio renglón, como en la imagen para
+   compartir: al lado del nombre le quedaba una columna de 50 px y salía en seis
+   líneas, apretando también el nombre. */
+@media (max-width: 640px) {
+  .ranking-row {
+    grid-template-columns: 32px 1fr auto;
+    row-gap: 2px;
+  }
+  .ranking-pos {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+  .ranking-name {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .ranking-pct {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .ranking-detail {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+}
+.ranking-note {
+  font-size: 12px;
+  color: var(--ink-dim);
+  line-height: 1.5;
+  margin: 0 0 12px;
+}
+
+.filter-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 11px 14px;
+  border: 1px solid var(--mp-linea);
+  border-radius: 6px;
+  background: var(--mp-noche-2);
+  color: var(--mp-cal);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.filter-card:hover {
+  border-color: rgba(243, 246, 241, 0.42);
+  background: var(--mp-noche-3);
+}
+.filter-card:focus-visible,
+.filter-team:focus-visible {
+  outline: 2px solid var(--flag);
+  outline-offset: 2px;
+}
+.filter-card-label {
+  display: flex;
+  gap: 6px;
+  font-family: var(--font-eyebrow);
+  font-size: 15px;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+}
+.filter-card-label .mp-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--mp-gris);
+}
+.filter-card-count {
+  font-size: 12px;
+  color: var(--mp-gris);
+}
+
+.filter-grid--jornadas .filter-card {
+  flex: 1 1 68px;
+  align-items: center;
+  gap: 0;
+  padding: 8px 4px 7px;
+  border: 0;
+  border-right: 2px solid rgba(255, 255, 255, 0.24);
+  border-radius: 0;
+  background: #125432;
+  text-align: center;
+}
+.filter-grid--jornadas .filter-card:nth-child(even) { background: #17653c; }
+.filter-grid--jornadas .filter-card:last-child { border-right: 0; }
+.filter-grid--jornadas .filter-card:hover { background: #1f7a4a; }
+.filter-grid--jornadas .filter-card:focus-visible { outline-offset: -4px; }
+/* La jornada abierta, cuando los recuadros se quedan arriba de sus partidos. */
+.filter-grid--jornadas .filter-card.active {
+  background: var(--flag);
+  color: #1a1300;
+}
+.filter-grid--jornadas .filter-card .filter-card-count { color: rgba(255, 255, 255, 0.8); }
+.filter-grid--jornadas .filter-card.active .filter-card-count { color: #1a1300; }
+.filter-card-num {
+  font-family: var(--font-display);
+  font-size: 30px;
+  line-height: 1.08;
+}
+/* El nombre de una jornada sin número (SCRIMMAGE) a 30 px no cabe. La altura
+   mínima es la del número, para que "N partidos" quede a la altura de los
+   recuadros vecinos, y lo que no quepa se parte en vez de salirse. */
+.filter-grid--jornadas .filter-card:has(.filter-card-num--name) { flex-basis: 84px; }
+.filter-card-num--name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  max-width: 100%;
+  font-size: 15px;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+.filter-team {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  min-height: 72px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  box-shadow: 0 0 0 1px var(--mp-linea);
+  color: var(--mp-cal);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: box-shadow 0.15s ease;
+}
+.filter-team:hover { box-shadow: 0 0 0 1px rgba(243, 246, 241, 0.6); }
+.filter-team .mh-zone {
+  border-right-width: 2px;
+  transition: background-color 0.25s ease;
+}
+.filter-team .mh-field {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 6px;
+  background-image:
+    radial-gradient(50% 120% at 0% 50%, color-mix(in srgb, var(--home) 34%, transparent), transparent 80%),
+    linear-gradient(to bottom, rgba(6, 22, 13, 0.3), rgba(6, 22, 13, 0.62)),
+    repeating-linear-gradient(to right, #17653c 0 25%, #125432 25% 50%);
+}
+.filter-team .mh-helmet {
+  flex-shrink: 0;
+  width: 60px;
+}
+.filter-team-text {
+  position: relative;
+  min-width: 0;
+}
+.filter-team-name {
+  font-family: var(--font-display);
+  font-size: 16px;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+}
+.filter-team .filter-card-count { color: rgba(255, 255, 255, 0.8); }
+
+/* Botón volver y título de selección */
+.filter-back {
+  background: none;
+  border: none;
+  color: var(--flag);
+  font-size: 13px;
+  cursor: pointer;
+  padding: 0;
+  margin-bottom: 8px;
+  font-family: var(--font-eyebrow);
+  letter-spacing: 0.05em;
+}
+
+.filter-back:hover {
+  opacity: 0.8;
+}
+
+/* El título de lo elegido y, si aplica, su "Generar imagen": en un renglón, o el botón
+   abajo cuando el nombre del equipo no le deja lugar. */
+.filter-selected-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin: 0 0 16px;
+}
+.filter-selected-head .filter-selected-title { margin: 0; }
+.filter-selected-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 16px;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+  color: var(--mp-cal);
+}
+
+/* ---------- Categorías en grid de cuadros ---------- */
+.category-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 14px;
+  padding-bottom: 48px;
+}
+
+.category-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 20px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  text-align: center;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.category-card:hover {
+  background: var(--card-hover);
+  border-color: var(--flag);
+}
+
+.category-card-name {
+  font-family: var(--font-display);
+  font-size: 16px;
+  color: var(--ink);
+  letter-spacing: 0.03em;
+  line-height: 1.2;
+}
+
+.category-card-arrow {
+  font-size: 16px;
+  color: var(--ink-dim);
+  margin-top: 4px;
+}
+
+/* Sugerencias de temporada */
+.season-suggestions {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  margin-top: 4px;
+  z-index: 100;
+  list-style: none;
+  padding: 4px 0;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.season-suggestion-item {
+  padding: 8px 14px;
+  font-size: 13px;
+  color: var(--ink);
+  cursor: pointer;
+  font-family: var(--font-eyebrow);
+  letter-spacing: 0.05em;
+}
+
+.season-suggestion-item:hover {
+  background: var(--card-hover);
+  color: var(--flag);
+}
+
+/* Móvil */
+@media (max-width: 640px) {
+  .category-grid {
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  }
+}
+@keyframes pulse-live {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.4; }
+}

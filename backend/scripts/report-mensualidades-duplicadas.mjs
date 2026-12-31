@@ -4,7 +4,7 @@
 // "Generar cuotas" o con "Repetir el mes pasado", y NADA impedía apretar el
 // botón dos veces y dejar dos cargos legítimos del mismo periodo al mismo
 // jugador. El ciclo automático ya no puede duplicar (lo impide el índice único
-// idx_club_ledger_auto_cycle, ver config/db.js), pero eso no repara lo que ya
+// idx_club_ledger_auto_cycle, ver config/schema/05-billing.js), pero eso no repara lo que ya
 // haya pasado antes.
 //
 // Esto NO bloquea ningún despliegue: el índice nuevo se crea sobre la columna

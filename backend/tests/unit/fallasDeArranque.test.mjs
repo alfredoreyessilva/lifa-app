@@ -5,7 +5,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import { textoDelEsquema } from './textoDelEsquema.mjs';
 
 import {
   anotarFalla, avisoDeCaida, avisoDeFallas, describirPaso, motivoDe, seAvisa,
@@ -127,9 +127,8 @@ test('solo avisa Render: ni `npm run dev`, ni las suites, ni un NODE_ENV suelto'
   assert.equal(seAvisa({ NODE_ENV: 'production', npm_lifecycle_event: 'start' }), false);
 });
 
-test('en db.js, cada `seEspera` es un código de Postgres y dice por qué', () => {
-  const db = fs.readFileSync(new URL('../../src/config/db.js', import.meta.url), 'utf8');
-  const marcas = db.split(/\r?\n/).filter((l) => l.includes('{ seEspera:'));
+test('en el esquema, cada `seEspera` es un código de Postgres y dice por qué', () => {
+  const marcas = textoDelEsquema().split(/\r?\n/).filter((l) => l.includes('{ seEspera:'));
   assert.ok(marcas.length > 0);
   for (const l of marcas) assert.match(l, /\{ seEspera: '[0-9A-Z]{5}' \}\); \/\/ \S+/);
 });

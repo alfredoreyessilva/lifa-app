@@ -4,7 +4,7 @@
 // Va en un archivo propio y sin importar `db`, como `orgRoles.js`: de aquí
 // cuelga quién decide dónde juega un equipo, y esa regla tiene que poder
 // probarse sin Postgres, que es lo único que el CI alcanza a correr. Es también
-// de donde `config/db.js` saca la lista del CHECK (regla 6 de CLAUDE.md).
+// de donde `config/schema/` saca la lista del CHECK (regla 6 de CLAUDE.md).
 
 export const ESTADOS_DE_INVITACION = ['pending', 'accepted', 'declined', 'cancelled'];
 

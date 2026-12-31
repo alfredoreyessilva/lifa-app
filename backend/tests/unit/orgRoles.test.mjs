@@ -3,7 +3,7 @@
 // Lo que importa fijar aquí NO es que la tabla diga lo que dice —eso se ve
 // leyéndola—. Son tres cosas que, si se rompen, se rompen en silencio:
 //
-//   1. La lista de roles y el CHECK del esquema no se pueden separar. `db.js`
+//   1. La lista de roles y el CHECK del esquema no se pueden separar. El esquema
 //      construye el CHECK importando TODOS_LOS_ROLES, así que un rol que se
 //      ofrece al invitar pero no está en esa lista lo rechazaría la base en el
 //      INSERT — un 500 en vez de una validación.
@@ -50,7 +50,7 @@ test('no hay roles muertos: cada uno de TODOS_LOS_ROLES lo usa algún tipo', () 
 });
 
 test('los valores son seguros de interpolar en el SQL del CHECK', () => {
-  // db.js los mete literales dentro de CHECK (role IN (...)). Una comilla o un
+  // config/schema/ los mete literales dentro de CHECK (role IN (...)). Una comilla o un
   // espacio ahí no sería un bug de estilo, sería SQL roto en el arranque.
   for (const rol of TODOS_LOS_ROLES) {
     assert.match(rol, /^[a-z_]+$/, `"${rol}" no es un identificador simple`);

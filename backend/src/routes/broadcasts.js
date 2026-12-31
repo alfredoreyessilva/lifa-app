@@ -111,7 +111,7 @@ router.get('/organization/:organizationId/upcoming', authRequired, asyncHandler(
 // intervenga. Requiere: (a) ser miembro de esa organización, y (b) que la
 // organización sea de tipo 'media', esté publicada y esté verificada — la
 // verificación certifica QUIÉN es el medio, no que tenga derechos sobre ESTE
-// partido en particular (decisión consciente, ver comentario en db.js), y
+// partido en particular (decisión consciente, ver comentario en config/schema/), y
 // publicada porque su logo sale en la página del partido (README,
 // "Organizaciones: publicar y verificar").
 router.post('/', authRequired, asyncHandler(async (req, res) => {

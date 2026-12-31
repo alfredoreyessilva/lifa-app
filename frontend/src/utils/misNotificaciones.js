@@ -8,7 +8,7 @@ import { getMatchParts, jornadaLabel, MESES } from './matchDisplay.js';
 // marcador o se mueve la fecha otra vez, el aviso dice lo que vale ahora.
 //
 // Los de lo que sigues son cuatro: marcador final y cambio de fecha o sede
-// (de `match_events`, config/db.js) más los dos que el backend calcula con la
+// (de `match_events`, config/schema/) más los dos que el backend calcula con la
 // hora del partido (utils/bandeja.js). Los de tus predicciones, cuatro, van
 // abajo. Los mensajes de CFBAMX a una persona traen su texto, como los de
 // organización. Un tipo nuevo se agrega en los tres lados o en ninguno (regla 6), y

@@ -48,7 +48,6 @@ del README y ninguna tenía prioridad; así fue como un pendiente cerrado el
 | PD-22 | P2 | Repo público sin `LICENSE` | decisión |
 | PD-23 | P2 | Renombrar `/api/player-billing` | código |
 | PD-26 | P2 | QA visual de `TournamentMatchesPanel` | verificación |
-| PD-28 | P2 | Dos archivos concentran demasiado | deuda |
 | PD-48 | P2 | Reconectar Mercado Pago deja sin confirmar una ficha de OXXO que se pague después | código |
 | PD-52 | P2 | React Router 6 no tiene parche para un ReDoS: una URL armada traba la pestaña | código |
 | PD-53 | P2 | 65 partidos viejos de la LFA tienen un botón a la portada de YouTube | operación |
@@ -74,6 +73,10 @@ Con la cadencia real del cron (PD-02), nada lo mantiene despierto.
 **Sigue igual el 2026-12-02**, medido con lo que tarda cada corrida de
 `cron.yml`, que despierta a Render: de las últimas 20, 14 tardaron de 31 a 58 s
 (lo encontraron dormido) y 6, de 8 a 10 s.
+
+**De qué está hecha la espera**, según el log de Render del 2026-12-31: desde que
+empieza a correr `npm start` pasan 31 s, y 18.8 son los 300 pasos del esquema
+(`config/schema/`), que viajan a la base uno por uno.
 
 Salidas:
 
@@ -341,39 +344,6 @@ valores guardados y piden migración.
 Es la única de las tres pantallas con `.dashboard-panel` que no se ha revisado
 en el navegador: llegar a ella pide categoría, rama y partidos. `Dashboard` y
 `LeagueStructurePanel` se revisaron el 2026-09-17.
-
-### PD-28 · Dos archivos concentran demasiado
-
-Hoy funcionan y no hay razón para tocarlos, pero ahí es donde va a doler.
-`AdminPanel.jsx` salió de la lista el 2026-11-06, al rehacer el panel: una sección
-por archivo en `components/admin/`, con su propio CSS. `LeagueStructurePanel.jsx`
-salió el 2026-11-07 por lo mismo: de 1,193 líneas a 121, con cada sección del panel
-de la liga en `components/league/`. Mi panel se llevó sus estilos a
-`components/dashboard/dashboard.css` el 2026-11-08. `routes/manage.js` salió el 2026-12-31:
-de 2,617 líneas a 38, con las rutas por tema en `routes/manage/`.
-Medido el 2026-12-31:
-
-| Archivo | Líneas | Qué concentra |
-|---|---|---|
-| `frontend/src/styles.css` | 7,344 | Los estilos de la app, salvo los del Panel Admin, los del panel de una liga, los de Mi panel y los del panel de una tienda |
-| `backend/src/config/db.js` | 2,845 | Las 60 tablas y 280 llamadas a `run()`, unas dentro de ciclos: 300 pasos por arranque |
-
-La medición del 2026-11-08 actualizó las líneas pero copió de la de septiembre
-"44 tablas y ~150 migraciones": para entonces ya eran 48 y 245. Ahora se cuentan
-con `grep -c "CREATE TABLE IF NOT EXISTS"` y `grep -cE "^\s*await run\("`.
-
-`styles.css` no se parte de golpe: en CSS el orden decide qué regla gana, y moverlo
-todo puede descomponer pantallas sin dar error. Cada pantalla se lleva sus estilos
-el día que se rehace, como ya pasó con las de arriba.
-
-`db.js` es el que tiene techo real: creció 11% desde la medición anterior y el
-arranque corre todas las migraciones. El día que estorbe, la salida es congelar
-las migraciones viejas en un esquema base y dejar en `db.js` solo las nuevas.
-Partirlo antes de tiempo costaría la tolerancia a fallos del `SAVEPOINT` por
-instrucción. Y no todos los pasos viejos se pueden congelar: los `CHECK` de roles
-se rehacen en cada arranque con la lista de `utils/orgRoles.js`, y congelados
-rechazarían un rol nuevo. Desde PD-62 el log de Render dice cuánto tarda el
-arranque: es el número que dirá cuándo toca.
 
 ### PD-48 · Reconectar Mercado Pago deja sin confirmar una ficha de OXXO que se pague después
 

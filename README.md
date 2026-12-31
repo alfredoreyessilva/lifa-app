@@ -821,7 +821,10 @@ semanal.
 lifa-app/
   backend/
     src/
-      config/db.js          Conexión a Postgres + creación/migración del esquema al arrancar
+      config/db.js          Conexión a Postgres, candado contra producción y arranque del
+                              esquema: cómo se corre un paso y qué pasa si falla
+      config/schema/        El esquema completo, en archivos numerados en el orden en que se
+                              fue creando (ver "El esquema, por partes")
       config/consultas.js   db.prepare y db.transaction por dentro: la traducción de `?` a `$n`
                               y la transacción de verdad (ver "La ficha de un equipo")
       config/avisoDeArranque.js  Le manda a Sentry lo que falló al arrancar (ver "Cuando falla
@@ -977,6 +980,8 @@ lifa-app/
     index.html               <head> con Google Identity Services (login con Google) —
                               ya no tiene el script de Travelpayouts Drive, ver "Monetización"
     src/
+      styles.css                 En qué orden se cargan los estilos de la app; no tiene reglas
+      styles/                    Los estilos, por tema (ver "Los estilos, por partes")
       pages/
         Home, LeaguePage, CalendarPage, MatchPage, Login, Register,
         RegisterLeague, RegisterOrganizationPage, RegisterTeamPage, Dashboard,
@@ -1218,7 +1223,7 @@ saltaba la fila con un error de Postgres, porque `matches.match_date` era
 - **Sin fecha es `match_date` en `NULL`, y nada más.** No hay columna
   `date_tbd` ni fecha de relleno: un 1 de enero inventado para "ordenar" sería
   un dato falso que alguien acabaría leyendo como cierto. La migración solo le
-  quita el `NOT NULL` (`ALTER … DROP NOT NULL`, al final de `db.js`); ninguna
+  quita el `NOT NULL` (`ALTER … DROP NOT NULL`, en `config/schema/09-events-and-profiles.js`); ninguna
   fila existente cambia. La zona horaria se sigue guardando, para cuando
   llegue la fecha.
 - **Es "fecha por definir", no "hora por definir".** Un partido con día y sin
@@ -1786,7 +1791,7 @@ página a la que llevaba.
   `lineaDelEquipo`, `filasCaraACara`), y el color y la forma de cada logo, de la
   pintura que la página ya leyó (`useTeamPaint`). Lo único repetido son los
   estilos de `.mh`, que en canvas se escriben a mano en `utils/shareCardField.js`:
-  si cambian en `styles.css`, se cambian también ahí, y con ellos cambia la imagen
+  si cambian en `styles/match-page.css`, se cambian también ahí, y con ellos cambia la imagen
   de la tabla, que se dibuja sobre la misma cancha.
 - **Arriba va el logo de la liga de un lado y, del otro, el balón amarillo de
   CFBAMX**, como en las demás imágenes. Aquí va solo, sin el recuadro verde del
@@ -2240,7 +2245,7 @@ registro en vez de un Excel + WhatsApp.
 
 ### Modelo — libro append-only
 
-Todo vive en una tabla, `team_ledger_entries` (`config/db.js`), una fila por
+Todo vive en una tabla, `team_ledger_entries` (`config/schema/05-billing.js`), una fila por
 movimiento. **Un movimiento nunca se edita ni se borra.** El saldo de un equipo
 **no se guarda** — se calcula sumando sus movimientos (`computeBalance` en
 `routes/billing.js`). Saldo negativo = el equipo le debe a la liga.
@@ -2507,7 +2512,7 @@ Tabla **hermana** de `team_ledger_entries`, no la misma: allá `league_id` y
 `billingReminders.js` la barre completa. La nota del README sobre "reusar el
 modelo" siempre se refirió a la FORMA del libro, no a compartir filas.
 
-- **`club_ledger_entries`** (`config/db.js`) — mismo libro append-only: un
+- **`club_ledger_entries`** (`config/schema/05-billing.js`) — mismo libro append-only: un
   movimiento no se edita ni se borra; cancelar es `status='void'` en el original
   **más** una fila `adjustment` que revierte el monto (idempotente vía
   `reverses_entry_id`). El saldo nunca se guarda, se suma. Cuelga de
@@ -2825,6 +2830,23 @@ a la cifra. Desde el 2026-12-06 el overview manda
 `receivable_baja` y `receivable_baja_count`, y Resumen y Cuotas ponen debajo
 del monto "incluye $900 de 1 baja" (`receivableBajaNote` en `utils/money.js`);
 sin bajas que deban, no sale nada (M7 de PD-27).
+
+### Los estilos, por partes
+
+Hasta el 2026-12-31 `styles.css` tenía 7,344 líneas (`PD-28`). Ahora solo dice el
+orden, y las reglas están en veinte archivos de `styles/`, uno por tema.
+
+**Se cortó en tramos seguidos, sin mover una regla.** En CSS, entre dos reglas igual
+de específicas gana la última: juntar por tema lo que estaba separado puede
+descomponer una pantalla sin dar ningún error. Por eso `layout.css` va en medio y no
+al principio. Cortado así, la hoja que se publica es la misma, byte por byte.
+
+- **Un archivo nuevo va al final** de la lista de `styles.css`. Si nadie lo agrega, su
+  pantalla sale sin estilos y sin error; lo cuida `tests/unit/estilos.test.mjs`.
+- **Los paneles y las compras tienen su CSS junto a su componente**
+  (`components/admin/admin.css` y los demás), que se descarga solo al abrirlos. Lo de
+  `styles/` se descarga siempre: una pantalla que se rehaga puede llevarse el suyo
+  igual, pero eso sí cambia el orden y hay que verla en el navegador.
 
 ### Pasada de estilo (lo que hacía falta para que se vea de herramienta de paga)
 
@@ -3258,7 +3280,7 @@ Tres consecuencias que no son obvias:
   su acceso. Es lo que cierra la puerta trasera, y ahora sí cierra, porque ya no
   hay un "revocado" que la vuelva a abrir por el otro lado.
 - **La entrega no crea la organización del equipo, la puebla.** Ya existe: una
-  migración de `db.js` le crea una org `team-<id>` a todo equipo que no la
+  migración de `config/schema/` le crea una org `team-<id>` a todo equipo que no la
   tenga, en cada arranque. Lo que le falta a un equipo sin entregar no es la
   organización, son los miembros. Desde el paso 4 reclamar la entrega da de alta
   al representante como `owner`, y esa fila es **lo único** que responde "¿se
@@ -3755,7 +3777,7 @@ lleva una familia no podía sacar a ninguno de los suyos.
 La razón del candado era real, pero más angosta. `leagues.owner_user_id` y
 `teams.owner_user_id` guardan a **una** persona, y a esa la siguen autorizando las
 guardas aunque no tenga su fila en `organization_members`. Y hay algo más que no
-estaba escrito: `db.js` **vuelve a dar de alta como dueño a esa persona en cada
+estaba escrito: `config/schema/` **vuelve a dar de alta como dueño a esa persona en cada
 arranque**. Quitarle la fila sin mover la columna la regresaba sola, con el
 siguiente despliegue o la siguiente vez que Render despertara.
 
@@ -4077,7 +4099,7 @@ verificable.
    de organización~~ — **hecho el 2026-09-20**. El catálogo quedó en
    `utils/orgRoles.js` y **no** en `utils/orgMembers.js` como decía este plan:
    ese importa `db`, así que nada de ahí se puede probar sin Postgres, y la
-   gracia era justamente que entrara al CI. `db.js` **importa** la lista de
+   gracia era justamente que entrara al CI. `config/schema/` **importa** la lista de
    roles en vez de repetirla, así que la base no puede aceptar un rol que el
    código no conozca (regla 6). Trae 24 pruebas nuevas —148 → 172— y la
    migración se verificó contra la base real dentro de una transacción con
@@ -4405,8 +4427,8 @@ mismo momento (desde el 2026-09-21), y `POST /manage/teams` nace con
 hace `UPDATE` de `teams.league_id`: se escribe al crear el equipo y nunca más.
 
 **El relleno se quitó del arranque; no se arregló ahí.** Este proyecto ya había
-aprendido esto mismo una vez, y lo tiene escrito unas líneas más arriba en el
-propio `db.js`: la migración que traducía `status = 'approved'` a
+aprendido esto mismo una vez, y lo tiene escrito en el propio esquema
+(`config/schema/02-matches-and-leagues.js`): la migración que traducía `status = 'approved'` a
 `is_public = TRUE` se quitó de `initSchema()` porque *"dejarla como un UPDATE
 que corre en cada arranque volvía a publicar cualquier liga que alguien hubiera
 ocultado manualmente después"*. Aquí es idéntico: arreglar el `INSERT` y
@@ -4934,8 +4956,34 @@ siguientes. Las tres instrucciones del savepoint viajan en **un solo mensaje**:
 entonces eran ~150 migraciones y separarlas le sumaba medio minuto a cada
 arranque en frío. Medido contra la base real: 9s, igual que antes del cambio, y
 corriéndolo dos veces seguidas no queda ningún candado colgado. El 2026-12-31
-son 300 pasos y tardan de 11 a 13 s contra `desarrollo-local`, medidos desde
-México; en Render no se ha medido, y ahora lo dice su log en cada arranque.
+son 300 pasos y tardan de 11 a 15 s contra `desarrollo-local`, medidos desde
+México, y 18.8 s en Render, que lo dice en su log en cada arranque.
+
+### El esquema, por partes
+
+Hasta el 2026-12-31 todo vivía en `config/db.js`: 2,845 líneas, de las que 2,580
+eran el esquema (`PD-28`). Ahora `db.js` tiene 266 y se queda con la conexión, el
+candado contra producción y **cómo** se corre un paso; **qué** se corre está en once
+archivos de `config/schema/`, y `schema/index.js` dice en qué orden.
+
+**Van en el orden en que se fueron creando, no ordenados por tabla.** Juntar todo lo
+de `teams` en un archivo se leería mejor y no funciona: una columna que apunta a
+`organizations` no puede correr antes de que esa tabla exista, y la base de
+producción se armó en este orden. Por eso van numerados, y por eso una tabla puede
+nacer en un archivo y recibir columnas en otro: para verla completa se busca su
+nombre en la carpeta.
+
+**Una migración nueva** va al final del último archivo, o en uno nuevo con el número
+que sigue, que se agrega al final de `schema/index.js`. Un archivo que nadie agregó a
+esa lista no daría error: sus tablas no existirían, y el servidor arrancaría igual.
+Lo cuida `tests/unit/esquema.test.mjs`, que también revisa que ningún paso use una
+tabla que todavía no existe.
+
+**Lo que no se hizo es congelar los pasos viejos** en un esquema base para no
+correrlos cada vez. Se pensó para que el arranque tardara menos, y tiene un costo: los
+`CHECK` de roles se rehacen en cada arranque con la lista de `utils/orgRoles.js`, así
+que congelados rechazarían un rol nuevo. Lo que tarda el arranque es parte de
+`PD-03`.
 
 ### Cuando falla un paso del arranque
 
@@ -6080,7 +6128,7 @@ cerrada, para que a quien ya se fue se le pueda corregir el partido que jugó.
 ### Modelo
 
 El roster vive en **equipo + rama, dentro de un torneo** (`player_team_memberships`,
-`config/db.js`): `branch_id` dice en qué rama/categoría juega el jugador, y
+`config/schema/03-organizations-and-players.js`): `branch_id` dice en qué rama/categoría juega el jugador, y
 `tournament_id` se guarda explícito (se deriva de `branches.category_id →
 categories.tournament_id`, pero se duplica en la fila porque el roster "vive
 dentro de un torneo"). Dar de baja a un jugador no lo borra: cierra su membresía
@@ -6864,7 +6912,7 @@ a volver a preguntar.
   pida esa exportación**, que hoy no ha pasado.
 
   Lo que sí cuesta es real: son 20 referencias en tres archivos
-  (`config/db.js`, `routes/players.js`, `MatchStatsModal.jsx`), es un valor
+  (`config/schema/`, `routes/players.js`, `MatchStatsModal.jsx`), es un valor
   guardado, así que va con migración, y por la regla 6 se mueve en los tres
   lados o en ninguno — con la misma ventana de incompatibilidad al desplegar
   que tiene anotada el renombre de `/api/player-billing`.
@@ -7342,7 +7390,7 @@ otra organización, y sin que le falte ninguna función por no tener liga.
 
 ### Modelo
 
-- `teams.league_id` es ahora **opcional** (`config/db.js`, `ALTER TABLE teams
+- `teams.league_id` es ahora **opcional** (`config/schema/05-billing.js`, `ALTER TABLE teams
   ALTER COLUMN league_id DROP NOT NULL`). Un equipo de liga no cambia en nada;
   solo un equipo nuevo sin liga nace con `league_id = NULL`.
 - Al registrarse, se crea de una vez su fila en `organizations` (`type =
@@ -7350,7 +7398,7 @@ otra organización, y sin que le falte ninguna función por no tener liga.
   esto solo pasaba para equipos de liga, y hasta el próximo arranque del
   servidor (el backfill de `initSchema`). País y descripción viven en esa
   organización, no en `teams` (misma idea que "organizations es la capa de
-  identidad común" ya documentada en `config/db.js`).
+  identidad común" ya documentada en `config/schema/01-base.js`).
 - `teams.show_on_platform` (booleano, nace en `FALSE`): si el equipo aparece en
   la sección "Equipos" del home. Es **autoservicio, sin aprobación de nadie**
   — distinto al mecanismo de `leagues.is_public`/`publish_requested`, que sí
@@ -7737,7 +7785,7 @@ para medio, tienda, clínica y marca, así que al desplegar nadie se mueve: la
 que estaba en el home queda publicada y verificada, y la que no, privada y sin
 verificar. Liga y equipo quedan en `FALSE`, que no se lee.
 
-Ese llenado puede quedarse en `config/db.js`, a diferencia del que pasó
+Ese llenado puede quedarse en `config/schema/`, a diferencia del que pasó
 `leagues.status` a `is_public`: aquel corría en cada arranque y volvía a
 publicar las ligas que alguien había ocultado a mano, y por eso se quitó. Este
 solo toca filas con `is_public` en NULL, y NULL existe únicamente en el arranque
@@ -8343,7 +8391,7 @@ minuto; ver un pedido, 30 por minuto, como el estado de cuenta del papá.
 
 ### Esquema
 
-Al final de `db.js` (regla 8): `store_sales_settings` (una fila por tienda), `store_payment_accounts`
+En `config/schema/10-prizes-and-store-sales.js`: `store_sales_settings` (una fila por tienda), `store_payment_accounts`
 (cada conexión, con sus llaves cifradas), `store_match_stands`, `store_orders`, `store_order_items`,
 `store_order_events`, `store_order_stock_moves` y `platform_settings`; `products.size_stock`; y
 `store_purchases` en el `CHECK` de `platform_switches`. Crear un pedido —el pedido, sus productos y su
@@ -9242,7 +9290,7 @@ pendientes: esos viven en `docs/PENDIENTES.md`. Los cuatro que antes se
 anotaban aquí se mudaron allá: Render y Neon gratuitos (`PD-03`), invitaciones
 que no caducan (`PD-08`, cerrado el 2026-09-23), el secreto de Cloudinary
 (`PD-21`) y los archivos que
-concentran demasiado (`PD-28`, con los tamaños medidos otra vez).
+concentran demasiado (`PD-28`, cerrado el 2026-12-31).
 
 - No hay ninguna capa de caché todavía; cada visita al calendario consulta Postgres directo.
 - El pool de conexiones de Postgres (`config/db.js`) ya no usa los valores de

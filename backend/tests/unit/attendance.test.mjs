@@ -35,7 +35,7 @@ test('existen exactamente dos estados, y el tercero es la ausencia de fila', () 
 });
 
 test('los valores son seguros de interpolar en el SQL del CHECK', () => {
-  // config/db.js los mete literales dentro de CHECK (status IN (...)).
+  // config/schema/ los mete literales dentro de CHECK (status IN (...)).
   for (const estado of ESTADOS_ASISTENCIA) {
     assert.match(estado, /^[a-z_]+$/, `"${estado}" no es un identificador simple`);
   }

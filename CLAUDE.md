@@ -13,7 +13,9 @@ el README; lo histórico, en `docs/CHANGELOG.md`.
 
 ```
 backend/    Node 22 + Express, ESM. Postgres en Neon.
-  src/config/db.js      El esquema COMPLETO (60 tablas) + migraciones al arrancar
+  src/config/db.js      La conexión, el candado contra producción y cómo arranca el esquema
+  src/config/schema/    El esquema COMPLETO (60 tablas), en archivos numerados: su orden
+                        es el orden en que se corre
   src/routes/           Aquí vive todo el SQL — 24 archivos, y manage/, partido por tema
   src/middleware/       auth (JWT) · ownership (30 guardas, por permiso) · rateLimit
   src/utils/            Funciones PURAS — lo único que se puede probar sin Postgres
@@ -23,6 +25,7 @@ backend/    Node 22 + Express, ESM. Postgres en Neon.
   scripts/              Diagnóstico y limpieza de un solo uso
 frontend/   React 18 + Vite. Rutas en español, API en inglés.
   src/api/client.js     Única puerta al backend. Ningún componente hace fetch por su cuenta.
+  src/styles.css        Solo el ORDEN en que se cargan los archivos de src/styles/
 frontend/api/           2 funciones serverless de Vercel (sitemap, social-preview)
 frontend/public/sw.js   Service worker: push + que la app abra SIN SEÑAL.
                         Nunca cachea /api/ — los datos van a IndexedDB
@@ -128,10 +131,11 @@ jugadores: quien cambia de equipo es un renglón nuevo en el de su equipo nuevo.
 Ninguna ruta toma a un jugador por su id sin comprobar antes que está, o estuvo,
 en un roster que quien pregunta puede ver.
 
-**8. El esquema se agrega, no se edita.** `db.js` corre ~280 instrucciones
-idempotentes en cada arranque, protegidas con `pg_advisory_xact_lock()` y un
-`SAVEPOINT` por migración. Una migración ya aplicada no se toca: se agrega otra
-al final con su `ALTER`.
+**8. El esquema se agrega, no se edita.** `db.js` corre los 300 pasos de
+`config/schema/`, idempotentes, en cada arranque, protegidos con
+`pg_advisory_xact_lock()` y un `SAVEPOINT` por migración. Una migración ya aplicada
+no se toca ni se cambia de lugar: se agrega otra al final del último archivo con su
+`ALTER`.
 
 **9. A quien solo viene a pagar o a ver, no se le pide cuenta.** El estado de
 cuenta del papá (`/cuenta/:token`) vive fuera de `ProtectedRoute` y el token *es*

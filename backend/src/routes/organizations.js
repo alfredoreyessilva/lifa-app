@@ -295,7 +295,7 @@ function conMiembrosBloqueados(organizationId, trabajo) {
 //
 //   1. Si era quien está en `owner_user_id`, esa columna pasa al dueño más
 //      antiguo que quede. No es un detalle: las guardas siguen autorizando a esa
-//      persona (middleware/ownership.js), y `db.js` la vuelve a dar de alta como
+//      persona (middleware/ownership.js), y `config/schema/` la vuelve a dar de alta como
 //      dueña en cada arranque. Sin moverla, quien se fue regresaría sola. Una
 //      organización es de una liga o de un equipo: la otra toca cero filas.
 //   2. Se cancelan los links que se piden, si siguen vivos: los de los roles en

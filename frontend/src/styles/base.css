@@ -1,0 +1,278 @@
+:root {
+  --field: #3a8d3f;
+  --field-deep: #2f7a35;
+  --line: rgba(255, 255, 255, 0.35);
+  --line-strong: rgba(255, 255, 255, 0.55);
+  --paper: #ffffff;
+  --flag: #ffd23f;
+  --flag-deep: #e0a800;
+  --live: #ff5252;
+  --ink: #ffffff;
+  --ink-dim: #d9f0db;
+  --card: #347e3a;
+  --card-hover: #3d9344;
+  --surface: #2a6e30;
+  --surface-dim: rgba(0, 0, 0, 0.15);
+
+  /* ---- Tarjetas "abiertas" de la app pública ----
+     Las fichas de equipo y de sede
+     (.team-profile-modal) van en negro, no en el verde de --card: sobre el
+     fondo de cancha una tarjeta verde casi no se despega, y el amarillo de
+     --flag en sus botones pierde fuerza. Las portadas sin imagen
+     (.team-profile-banner) no cambian — ahí el verde es el contenido.
+     La vista previa del editor (.team-editor-preview) usa el mismo negro a
+     propósito: dice "así se ve tu ficha", así que tiene que verse igual. */
+  --card-open: #101211;
+  --card-open-line: rgba(255, 255, 255, 0.14);
+  --card-open-section: rgba(255, 255, 255, 0.05);
+
+  /* ---- La vitrina de una tienda (StoreFront, en OrganizationDetailPage) ----
+     La única página pública que deja la cancha: a una tienda le daba un aire
+     infantil que no es el suyo (README, "La vitrina de una tienda"). El verde
+     de CFBAMX llevado casi a negro es la placa con su nombre, y el catálogo va
+     en blanco con su propia rampa de grises —el --ink-dim de la app tira a
+     verde claro y sobre blanco no se lee—. El amarillo (--flag) se queda solo
+     en el sello de verificada y en el botón de WhatsApp. */
+  --sf-plate: #10271a;
+  --sf-paper: #ffffff;
+  --sf-tile: #f1f3f0;
+  --sf-ink: #18201b;
+  --sf-ink-dim: #5d6862;
+  --sf-line: #e2e6e2;
+
+  /* ---- La noche de la cancha ----
+     La placa de la página de un partido y del calendario: el verde de CFBAMX
+     llevado casi a negro, con la cal de las líneas como color de la letra. */
+  --mp-noche: #0a1f13;
+  --mp-noche-2: #102b1b;
+  --mp-noche-3: #17392a;
+  --mp-cal: #f3f6f1;
+  --mp-gris: #aabdb0;
+  --mp-linea: rgba(243, 246, 241, 0.14);
+
+  --font-display: 'Anton', sans-serif;
+  --font-eyebrow: 'Oswald', sans-serif;
+  --font-body: 'Inter', sans-serif;
+
+  /* ---- Tokens del workspace administrativo (paneles de trabajo) ----
+     La paleta de la app pública se detiene en color y tipografía, y sus dos
+     acentos ya están ocupados semánticamente: --flag amarillo = "debe",
+     --field verde = "a favor". Una tabla de dinero necesita además grises
+     neutros (el --ink-dim de la app tira a verde y sobre negro se ve sucio) y
+     un azul informativo que no se confunda con ninguno de esos dos estados.
+     Todo esto vive sobre el panel negro (.dashboard-panel), no sobre la
+     cancha verde. */
+  --ws-surface: #0d0e0f;
+  --ws-surface-2: #16181a;
+  --ws-surface-3: #1e2124;
+  --ws-line: rgba(255, 255, 255, 0.09);
+  --ws-line-strong: rgba(255, 255, 255, 0.18);
+  --ws-ink: #f2f4f5;
+  --ws-ink-dim: #9aa3a8;
+  --ws-ink-faint: #6b7378;
+  --info: #5aa9e6;
+  --danger: #ef4444;
+  --positive: #4ade80;
+
+  /* Acento del workspace. Por defecto el amarillo de CFBAMX; el panel de un
+     equipo lo sobreescribe en línea con teams.brand_color para que se sienta
+     suyo. Se define aquí para que cualquier componente pueda usar var(--accent)
+     sin saber si el equipo puso color o no. */
+  --accent: #ffd23f;
+  --accent-ink: #1a1300;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root { min-height: 100%; }
+
+body {
+  margin: 0;
+  background-color: var(--field-deep);
+  /* Capas del "campo", de encima hacia abajo (basado en el esquema de
+     cancha de referencia: números a ambos costados, marcas de yarda hacia
+     el interior, líneas de banda en los bordes):
+     1. grano/textura de césped (muy sutil, rompe la planicie del color)
+     2-3. números de yarda, columna izquierda y columna derecha, en
+          posición vertical normal (sin rotar) — fuente 'Anton' (ya
+          cargada para títulos) en vez de Arial Black/Impact, que se
+          acerca más al numeral ancho y condensado típico de cancha.
+          Secuencia dentro del tile (200x1200): 10-20-30-40-50-40-30-20,
+          simétrica como una cancha real (sube hasta la yarda 50 y baja
+          otra vez). El tile está armado para que el siguiente "10" de la
+          repetición caiga justo después del último "20" con el mismo
+          espaciado (150px) que el resto — por eso ese "10" no se repite
+          dentro del propio tile, así no se duplica ni se ve un salto en
+          la costura.
+     4-5. marcas de yarda (hash marks), dos columnas hacia el interior
+     6-7. líneas de banda (sideline) en los bordes izquierdo/derecho
+     8. líneas de yarda (ya existían)
+     9. franjas de podado, alternando --field / --field-deep como base
+  */
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.05'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='1200'%3E%3Cg font-family='Anton, Arial Narrow, sans-serif' font-weight='400' fill='white' text-anchor='middle'%3E%3Ctext x='100' y='95' font-size='92' fill-opacity='0.08'%3E10%3C/text%3E%3Ctext x='100' y='245' font-size='92' fill-opacity='0.08'%3E20%3C/text%3E%3Ctext x='100' y='395' font-size='92' fill-opacity='0.08'%3E30%3C/text%3E%3Ctext x='100' y='545' font-size='92' fill-opacity='0.08'%3E40%3C/text%3E%3Ctext x='100' y='695' font-size='100' fill-opacity='0.1'%3E50%3C/text%3E%3Ctext x='100' y='845' font-size='92' fill-opacity='0.08'%3E40%3C/text%3E%3Ctext x='100' y='995' font-size='92' fill-opacity='0.08'%3E30%3C/text%3E%3Ctext x='100' y='1145' font-size='92' fill-opacity='0.08'%3E20%3C/text%3E%3C/g%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='1200'%3E%3Cg font-family='Anton, Arial Narrow, sans-serif' font-weight='400' fill='white' text-anchor='middle'%3E%3Ctext x='100' y='95' font-size='92' fill-opacity='0.08'%3E10%3C/text%3E%3Ctext x='100' y='245' font-size='92' fill-opacity='0.08'%3E20%3C/text%3E%3Ctext x='100' y='395' font-size='92' fill-opacity='0.08'%3E30%3C/text%3E%3Ctext x='100' y='545' font-size='92' fill-opacity='0.08'%3E40%3C/text%3E%3Ctext x='100' y='695' font-size='100' fill-opacity='0.1'%3E50%3C/text%3E%3Ctext x='100' y='845' font-size='92' fill-opacity='0.08'%3E40%3C/text%3E%3Ctext x='100' y='995' font-size='92' fill-opacity='0.08'%3E30%3C/text%3E%3Ctext x='100' y='1145' font-size='92' fill-opacity='0.08'%3E20%3C/text%3E%3C/g%3E%3C/svg%3E"),
+    repeating-linear-gradient(to bottom, transparent 0 32px, var(--line) 32px 38px),
+    repeating-linear-gradient(to bottom, transparent 0 32px, var(--line) 32px 38px),
+    linear-gradient(var(--line-strong), var(--line-strong)),
+    linear-gradient(var(--line-strong), var(--line-strong)),
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 74px,
+      var(--line) 74px,
+      var(--line) 78px
+    ),
+    repeating-linear-gradient(to bottom, var(--field) 0 234px, var(--field-deep) 234px 468px);
+  background-repeat: repeat, repeat-y, repeat-y, repeat-y, repeat-y, no-repeat, no-repeat, repeat, repeat;
+  background-position: 0 0, 6% top, 94% top, 35% 0, 65% 0, 0 0, 100% 0, 0 0, 0 0;
+  background-size: 140px 140px, 200px 1200px, 200px 1200px, 3px 100%, 3px 100%, 4px 100%, 4px 100%, auto, auto;
+  color: var(--ink);
+  font-family: var(--font-body);
+  line-height: 1.5;
+}
+
+a { color: inherit; }
+
+/* ---------- Layout helpers ---------- */
+.container {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+/* ---------- Top bar ---------- */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: rgba(47, 122, 53, 0.9);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--line);
+}
+.topbar-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 24px;
+  max-width: 1080px;
+  margin: 0 auto;
+}
+.brand {
+  font-family: var(--font-display);
+  font-size: 22px;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  color: var(--paper);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.brand span {
+  font-family: var(--font-eyebrow);
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  color: var(--flag);
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+/* ---------- Buttons ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: var(--font-eyebrow);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-size: 13px;
+  padding: 12px 22px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  text-decoration: none;
+  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+}
+.btn:active { transform: translateY(1px); }
+
+.btn-flag {
+  background: var(--flag);
+  color: #1a1300;
+}
+.btn-flag:hover { background: #ffe066; }
+
+.btn-outline {
+  background: transparent;
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+.btn-outline:hover { border-color: var(--flag); color: var(--flag); }
+
+.btn-ghost {
+  background: transparent;
+  color: var(--ink-dim);
+  border-color: transparent;
+  padding: 8px 14px;
+}
+.btn-ghost:hover { color: var(--ink); }
+
+.btn-danger {
+  background: transparent;
+  color: var(--flag);
+  border-color: rgba(255, 210, 63, 0.4);
+}
+.btn-danger:hover { background: rgba(255, 210, 63, 0.12); }
+.btn-sm { padding: 8px 14px; font-size: 11px; }
+.btn-block { width: 100%; }
+.btn[disabled] { opacity: 0.5; cursor: not-allowed; }
+
+/* ---------- Section heads ---------- */
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 48px 0 20px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.section-head h2 {
+  font-family: var(--font-display);
+  font-size: 28px;
+  margin: 0;
+  color: var(--paper);
+  letter-spacing: 0.02em;
+}
+.section-head .count {
+  font-family: var(--font-eyebrow);
+  font-size: 12px;
+  letter-spacing: 0.15em;
+  color: var(--ink-dim);
+  text-transform: uppercase;
+}
+/* En el home cada sección lleva su botón de "Registrar…" junto al conteo.
+   "Medios de comunicación" con su botón no cabe en un renglón de teléfono:
+   el conteo y el botón bajan debajo del título, igual que en OrgLogoBar. */
+.home-section-head {
+  flex-wrap: wrap;
+  gap: 12px;
+}

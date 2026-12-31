@@ -150,7 +150,7 @@ export const ELIMINATION_TYPES = ['single_elimination', 'double_elimination', 's
 
 // Traducción de los nombres con los que nació esta tabla, para la migración
 // y para no romper nada que todavía los mande. Se conservan aquí y no en
-// db.js porque el vocabulario vive en este archivo.
+// config/schema/ porque el vocabulario vive en este archivo.
 export const LEGACY_PHASE_TYPES = {
   regular:   'round_robin',
   knockout:  'single_elimination',
