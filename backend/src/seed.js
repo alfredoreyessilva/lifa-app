@@ -46,7 +46,7 @@ async function seed() {
         for (let i = 0; i < matches.length; i++) {
           const m = matches[i];
           const date = new Date(now + m.daysFromNow * 86400000);
-          // Igual que en manage.js: se guarda en stream_links (arreglo JSONB),
+          // Igual que en manage/matches.js: se guarda en stream_links (arreglo JSONB),
           // no en la columna vieja stream_url — si no, el link queda
           // invisible para el resto de la app (ver botón en MatchPage).
           await db.prepare(`

@@ -14,7 +14,7 @@ el README; lo histórico, en `docs/CHANGELOG.md`.
 ```
 backend/    Node 22 + Express, ESM. Postgres en Neon.
   src/config/db.js      El esquema COMPLETO (60 tablas) + migraciones al arrancar
-  src/routes/           Aquí vive todo el SQL — 24 archivos
+  src/routes/           Aquí vive todo el SQL — 24 archivos, y manage/, partido por tema
   src/middleware/       auth (JWT) · ownership (30 guardas, por permiso) · rateLimit
   src/utils/            Funciones PURAS — lo único que se puede probar sin Postgres
     orgRoles.js         Qué puede cada rol, por tipo de organización. Fuente única

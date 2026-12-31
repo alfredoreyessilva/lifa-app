@@ -531,7 +531,7 @@ router.get('/categories/:categoryId/matches', asyncHandler(async (req, res) => {
   res.json({ category, matches });
 }));
 
-// Mismo patrón que createTeamOrganization en manage.js: cada liga necesita su
+// Mismo patrón que createTeamOrganization en manage/teams.js: cada liga necesita su
 // organización desde el momento en que se crea (no solo vía el backfill que
 // corre al arrancar el servidor) — si no, se queda con organization_id en
 // NULL hasta el siguiente reinicio, y mientras tanto cosas como "Invitar
@@ -549,7 +549,7 @@ async function createLeagueOrganization(name, { country_id, logo_url, descriptio
 }
 
 // Un arreglo de estados a texto JSON para guardarlo en la columna jsonb
-// "states" — mismo patrón que toLinksJson en manage.js.
+// "states" — mismo patrón que toLinksJson en manage/shared.js.
 function toStatesJson(value) {
   if (value === undefined) return null;
   return JSON.stringify(Array.isArray(value) ? value.filter((s) => typeof s === 'string' && s.trim()) : []);

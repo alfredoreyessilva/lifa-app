@@ -109,7 +109,7 @@ const jornada = (etiqueta) => ({ key: `J:${etiqueta}`, week_label: etiqueta, fec
 
 const BANDEJA = 'backend/src/utils/bandeja.js';
 const CRON = 'backend/src/routes/notifications.js';
-const PARTIDOS = 'backend/src/routes/manage.js';
+const PARTIDOS = 'backend/src/routes/manage/matches.js';
 const COBRANZA = 'backend/src/routes/billing.js';
 const CUOTAS = 'backend/src/routes/playerBilling.js';
 const RECORDATORIOS = 'backend/src/utils/billingReminders.js';

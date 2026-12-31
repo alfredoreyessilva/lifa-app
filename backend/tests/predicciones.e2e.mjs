@@ -4,7 +4,7 @@
 // Por qué una suite y no bastan las unitarias: los avisos se calculan al leer
 // y no dejan rastro en la base, así que lo único que puede fallar en silencio
 // es el viaje completo — que la hora de "terminó" salga de los eventos que de
-// verdad guarda manage.js, que los puntos sean los de utils/scoring.js y que
+// verdad guarda manage/matches.js, que los puntos sean los de utils/scoring.js y que
 // el ranking del aviso sea el mismo número que la pestaña Ranking. Hasta aquí
 // las predicciones, lo único con uso real (el concurso de ONEFA), no tenían
 // ninguna prueba de punta a punta.

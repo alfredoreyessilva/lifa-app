@@ -4,7 +4,7 @@
 // Es función PURA: recibe la estructura de la rama (conferencias y sus grupos)
 // y lo que se eligió en pantalla, y devuelve el plan — qué tablas, qué
 // desempate, qué fases, quién clasifica y qué título. Escribirlo en la base es
-// trabajo de la ruta (routes/manage.js), en una sola sentencia.
+// trabajo de la ruta (routes/manage/competition.js), en una sola sentencia.
 //
 // ── Por qué este sí lleva el nombre de una liga ──
 //

@@ -80,7 +80,7 @@ export function buildHotelSearchUrl(match) {
 // A diferencia de Booking (que acepta cualquier texto libre como ciudad
 // en "ss"), Aviasales/Travelpayouts requiere códigos IATA de aeropuerto
 // tanto de origen como de destino. venues.city es texto libre capturado
-// por cada admin de liga (ver manage.js: se guarda en mayúsculas, pero
+// por cada admin de liga (ver manage/venues.js: se guarda en mayúsculas, pero
 // sin normalizar acentos ni variantes como "CDMX" vs "CIUDAD DE MEXICO"),
 // así que no podemos resolverlo con un simple lookup ingenuo.
 //

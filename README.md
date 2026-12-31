@@ -836,8 +836,15 @@ lifa-app/
                               y recuperar la contraseña con un código por correo — ver
                               "Recuperar la contraseña"
         leagues.js           Lectura pública: ligas, categorías, calendario, partidos
-        manage.js            CRUD protegido: ligas, categorías, grupos, equipos (con o sin
-                              liga, ver "Equipos independientes"), partidos, sedes
+        manage.js            Junta lo que una liga y un equipo administran de lo suyo
+                              (`/api/manage`). Las rutas viven por tema en manage/:
+          structure.js       Categorías, ramas, conferencias y grupos; quién juega en cada rama
+          matches.js         Partidos, uno por uno, y a quién se le avisa
+          matchImport.js     Los partidos que entran por Excel
+          teams.js           La ficha de un equipo (con o sin liga, ver "Equipos independientes")
+          venues.js          Sedes
+          competition.js     Fases, clasificación, tabla, modo ONEFA y títulos
+          shared.js          Lo que usan varios de ellos
         organizations.js     Medio/Tienda/Clínica/Marca (registro genérico) + directorio
                               público de las publicadas (liga y equipo tienen su propio
                               flujo) + listar/quitar administradores de cualquier
@@ -1191,7 +1198,7 @@ Dos recorridos de punta a punta en `backend/tests/`. **Nunca contra producción*
 2. Sin organización todavía, `/panel` ("Mi panel") enseña su cartelera y, al final, un recuadro con "Registrar liga", "Registrar equipo" y "Registrar organización" (ver "Mi panel").
 3. Una liga registrada (`/registrar-liga`) queda como **pendiente de aprobación** — no aparece en el inicio hasta que un admin la apruebe desde `/admin`.
 4. De ahí en adelante, cada liga, equipo u organización que administra (propio o entregado por invitación) aparece como una ficha en "Mi panel", con su nombre y con qué rol entra. Un clic abre su panel de trabajo.
-5. Dentro del panel de una liga: agrega categorías, grupos, equipos, sedes y partidos; define fecha, sede, jornada, link de transmisión, estado (programado/en vivo/finalizado) y marcador — todo esto funciona con normalidad aunque la liga siga pendiente de aprobación. También puede importar partidos en bloque desde un Excel (`manage.js`, endpoint `/import`).
+5. Dentro del panel de una liga: agrega categorías, grupos, equipos, sedes y partidos; define fecha, sede, jornada, link de transmisión, estado (programado/en vivo/finalizado) y marcador — todo esto funciona con normalidad aunque la liga siga pendiente de aprobación. También puede importar partidos en bloque desde un Excel (`manage/matchImport.js`).
 6. Puede generar una invitación (`invites.js`) para entregar un equipo específico a otra persona, que lo administra desde su propia cuenta — ese equipo aparece como su propio logo en el panel personal de quien lo recibe, no en el de quien registró la liga original.
 7. También puede invitar a alguien más a administrar esa misma liga o equipo con el mismo acceso (botón "+ Invitar administrador" en el panel), sin quitarle el acceso a nadie — a diferencia del punto anterior, aquí no hay reemplazo, puede haber varios administradores a la vez.
 
@@ -6090,7 +6097,7 @@ deja pasar tanto al dueño/miembro de la liga como al dueño/miembro del equipo.
 
 1. **Alta manual, jugador por jugador** — `POST /api/players/branches/:branchId/teams/:teamId/roster`, formulario en `BranchRosterModal.jsx`. Existía desde antes; ahora también acepta CURP.
 2. **Plantilla de Excel**:
-   - `GET .../roster/template` — genera el `.xlsx` con **exceljs** (nueva dependencia del backend). Es la única librería del proyecto que puede *escribir* imágenes dentro de un Excel — `xlsx`/SheetJS, que ya se usa para leer los Excel de partidos en `manage.js`, no puede. Incrusta el logo real de la liga y del equipo (bajados de Cloudinary) más un membrete con Liga/Torneo/Categoría/Rama/Equipo. Columnas: Nombre\*, Apellido\*, Fecha de nacimiento, Posición, Número, CURP, Foto (URL).
+   - `GET .../roster/template` — genera el `.xlsx` con **exceljs** (nueva dependencia del backend). Es la única librería del proyecto que puede *escribir* imágenes dentro de un Excel — `xlsx`/SheetJS, que ya se usa para leer los Excel de partidos en `manage/matchImport.js`, no puede. Incrusta el logo real de la liga y del equipo (bajados de Cloudinary) más un membrete con Liga/Torneo/Categoría/Rama/Equipo. Columnas: Nombre\*, Apellido\*, Fecha de nacimiento, Posición, Número, CURP, Foto (URL).
    - `POST .../roster/import` — sube la plantilla llena. Ubica la fila de encabezados aunque el membrete esté arriba, y **solo agrega a los jugadores que no estén ya** en el roster activo de esa rama (compara por CURP si vino, si no por nombre+apellido) — nunca borra a nadie. Responde `{ imported, skipped, skippedRows, warnings, warningRows }`, mismo formato que el import de partidos.
    - `PATCH .../roster/:playerId` — edita foto, CURP, fecha de nacimiento, posición o número de un jugador ya en el roster.
 

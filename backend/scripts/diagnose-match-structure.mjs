@@ -21,7 +21,7 @@
 // PERO eso depende de que cada partido sepa QUÉ equipos juegan, y ahí está la
 // duda que este script resuelve: `matches.home_team`/`away_team` son TEXTO, y
 // `home_team_id`/`away_team_id` son OPCIONALES. El importador de Excel
-// (`routes/manage.js`, endpoint `/import`) inserta solo el texto y NO las
+// (`routes/manage/matchImport.js`) inserta solo el texto y NO las
 // llaves — así que todo partido cargado por Excel no sabe contra qué fila de
 // `teams` corresponde, y para esos la derivación es imposible hasta
 // emparejarlos.

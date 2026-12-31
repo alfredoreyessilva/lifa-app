@@ -138,7 +138,7 @@ frontend/src/
 backend/src/
   routes/playerBilling.js   El corazón: 18 endpoints de cuotas del club (~1050 líneas)
   routes/billing.js         Libro liga → equipo (la sección "Con la liga" lee de aquí)
-  routes/manage.js          PUT /teams/:id (perfil), DELETE /teams/:id
+  routes/manage/teams.js    PUT /teams/:id (perfil), DELETE /teams/:id
   routes/players.js         GET /teams/:id/branches y el roster de torneo por rama
   routes/organizations.js   Administradores: listar, quitar o retirarse, cambiar el rol
   middleware/ownership.js   teamOwnerRequired y las otras 9 guardas

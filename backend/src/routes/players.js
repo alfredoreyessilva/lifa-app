@@ -23,7 +23,7 @@ import { rosterDelPartidoSql, normalizarPaseDeLista, resumenDeAsistencia } from 
 
 const router = express.Router();
 
-// Mismo patrón que routes/manage.js y routes/upload.js: cada archivo define su
+// Mismo patrón que routes/manage/matchImport.js y routes/upload.js: cada archivo define su
 // propio multer en memoria (no hay una config compartida en el proyecto).
 const xlsxUpload = multer({
   storage: multer.memoryStorage(),

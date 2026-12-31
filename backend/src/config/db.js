@@ -1054,7 +1054,7 @@ export async function initSchema() {
     // Se agrega nullable a propósito: ya existen sedes creadas antes de este
     // campo, así que un NOT NULL inmediato rompería la migración. El campo
     // se vuelve obligatorio a nivel de aplicación para sedes NUEVAS (ver
-    // validateVenueFields en manage.js) desde ahora; la restricción NOT NULL
+    // validateVenueFields en manage/venues.js) desde ahora; la restricción NOT NULL
     // a nivel de base de datos se agrega en un paso aparte, una vez que las
     // sedes existentes se hayan completado (backfill).
     await run(`ALTER TABLE venues ADD COLUMN IF NOT EXISTS city TEXT`);
@@ -2317,12 +2317,12 @@ export async function initSchema() {
     // y el aviso de marcador final y el de predicción necesitan esa hora: el
     // marcador parcial se captura durante el partido, así que la hora del
     // `final_score` sola no alcanza. Se guarda cuando el estado PASA a
-    // 'finished' (routes/manage.js). Sin índice único, a diferencia de
+    // 'finished' (routes/manage/matches.js). Sin índice único, a diferencia de
     // `final_score`: un partido se puede reabrir y volver a finalizar, y vale
     // el último.
     //
     // El CHECK se rehace (DROP + ADD es idempotente; ADD solo, no), el patrón
-    // de organizations_type_check. Regla 6: el tipo lo escribe manage.js y lo
+    // de organizations_type_check. Regla 6: el tipo lo escribe manage/matches.js y lo
     // lee utils/scoring.js; el frontend nunca lo ve.
     await run(`ALTER TABLE match_events DROP CONSTRAINT IF EXISTS match_events_type_check`);
     await run(`ALTER TABLE match_events ADD CONSTRAINT match_events_type_check CHECK (type IN ('final_score', 'schedule_change', 'finished'))`, { seEspera: '23514' }); // ya hay filas 'published': lo completa el par de más abajo
@@ -2514,7 +2514,7 @@ export async function initSchema() {
     // publicado, pero un borrador del Excel a nivel torneo se publica días
     // después, e `is_draft` no dice desde cuándo es falso. Lo escriben
     // "Publicar" (PUT /manage/matches/:id) y "Publicar todos"
-    // (PATCH …/publish-drafts) en routes/manage.js; lo lee
+    // (PATCH …/publish-drafts) en routes/manage/matches.js; lo lee
     // routes/notifications.js. El frontend nunca lo ve (regla 6).
     //
     // Mismo patrón que `finished`: el CHECK se rehace con DROP + ADD. El ADD

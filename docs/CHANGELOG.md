@@ -15,6 +15,23 @@ entradas traen el post-mortem del bug que las provocó.
 
 ### Cambios
 
+- **`manage.js` se parte por tema (2026-12-31, parte de PD-28).** Tenía 2,617 líneas y todo lo que
+  una liga administra; ahora tiene 38 y solo junta seis archivos de `routes/manage/`: estructura del
+  torneo, partidos, Excel, equipos, sedes y competencia. El más largo queda en 594. Nada cambia en
+  la app: son las mismas direcciones con los mismos permisos.
+  - **El Excel va aparte de los partidos.** Los dos importadores son unas 500 líneas y no comparten
+    nada con editar un partido: juntos volvían a dejar un archivo de más de mil.
+  - **Se movió sin reescribir.** Las 58 rutas y las 20 funciones que usan son idénticas letra por
+    letra a las de antes, y ningún archivo usa algo que no importa.
+  - **Una prueba nueva** (`rutasDeManage.test.mjs`) cuida lo que se arriesga al partirlo: que dos
+    archivos definan la misma ruta y uno tape al otro, que una se quede sin montar o que no pida
+    sesión.
+  - **Verificado contra `desarrollo-local`**: las once suites, 1,320 comprobaciones y 0 fallas, que de
+    paso corren sobre el arranque nuevo de PD-62. Unitarias: 1049 (542 + 507), 4 nuevas. En el
+    navegador no se abrió: el frontend solo cambia en un comentario.
+  - PD-28 sigue abierto con `styles.css` y `db.js`, que no conviene partir todavía.
+  - En producción desde el 2026-12-31.
+
 - **Si falla un paso del arranque, llega un correo (2026-12-31, PD-62).** Cada vez que el
   servidor arranca corre 300 pasos sobre la base, y el que fallaba lo hacía sin dejar rastro.
   Ahora la falla se manda a Sentry, que escribe el correo. README, "Cuando falla un paso del

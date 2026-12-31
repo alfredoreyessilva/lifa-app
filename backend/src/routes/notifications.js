@@ -765,7 +765,7 @@ async function avisosDeLoQueSigue(userId, ahora) {
 // `appeared_at` es cuándo apareció el partido en el calendario, para el aviso
 // de partidos nuevos (README, "Partidos nuevos para predecir"): su
 // `created_at`, o la última vez que se publicó si nació borrador (el evento
-// `published` de routes/manage.js). `created_at` es TIMESTAMP sin zona,
+// `published` de routes/manage/matches.js). `created_at` es TIMESTAMP sin zona,
 // guardado en UTC, y se convierte antes de compararlo, como en scoring.js.
 async function avisosDePredicciones(userId, ahora) {
   const partidos = await db.prepare(`
