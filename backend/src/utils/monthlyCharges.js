@@ -43,10 +43,10 @@ const NOMBRE_INDICE = 'idx_club_ledger_auto_cycle';
 // Se comprueba una sola vez por proceso. `undefined` = todavía no se preguntó.
 let indicePresente;
 
-// El índice es la única protección contra el doble cobro, y `run()` de
-// initSchema se traga el error de cualquier migración que falle (ver el
-// SAVEPOINT en config/db.js). O sea: el índice podría no existir y no habría
-// rastro en ningún log. Antes que insertar sin protección, esto se niega a
+// El índice es la única protección contra el doble cobro, y si su migración
+// falla el servidor arranca igual (ver el SAVEPOINT en config/db.js; desde
+// PD-62 avisa, pero avisar no es detenerse). O sea: el índice podría no
+// existir. Antes que insertar sin protección, esto se niega a
 // insertar — una negativa ruidosa es mejor que una corrupción callada.
 async function hayIndice(db) {
   if (indicePresente !== undefined) return indicePresente;

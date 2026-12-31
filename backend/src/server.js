@@ -7,6 +7,7 @@ import * as Sentry from '@sentry/node';
 import express from 'express';
 import cors from 'cors';
 import { initSchema } from './config/db.js';
+import { avisarCaida, avisarFallas } from './config/avisoDeArranque.js';
 import authRoutes          from './routes/auth.js';
 import leagueRoutes        from './routes/leagues.js';
 import manageRoutes        from './routes/manage.js';
@@ -132,10 +133,14 @@ app.use((err, req, res, next) => {
 const PORT = process.env.PORT || 4000;
 
 initSchema()
-  .then(() => {
+  .then((arranque) => {
     app.listen(PORT, () => console.log(`API corriendo en http://localhost:${PORT}`));
+    avisarFallas(arranque);
   })
-  .catch((err) => {
+  .catch(async (err) => {
+    // Antes de escribir `err` en el log: Sentry adjunta lo último que salió por
+    // consola, y el error de `pg` puede traer datos de una fila.
+    await avisarCaida(err);
     console.error('Error inicializando la base de datos:', err);
     process.exit(1);
   });

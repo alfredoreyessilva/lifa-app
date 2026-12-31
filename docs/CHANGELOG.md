@@ -15,6 +15,27 @@ entradas traen el post-mortem del bug que las provocó.
 
 ### Cambios
 
+- **Si falla un paso del arranque, llega un correo (2026-12-31, PD-62).** Cada vez que el
+  servidor arranca corre 300 pasos sobre la base, y el que fallaba lo hacía sin dejar rastro.
+  Ahora la falla se manda a Sentry, que escribe el correo. README, "Cuando falla un paso del
+  arranque".
+  - **Qué cambia al arrancar.** Nada para quien usa la app: un paso que falla sigue sin detener el
+    arranque. El log dice cuántos pasos corrieron, cuánto tardaron y cuáles fallaron. Si la API no
+    arranca, Sentry también se entera; antes tampoco.
+  - **Lo que encontró correrlo.** Un error de sintaxis en un paso deshacía además otros que ya
+    habían salido bien, y el servidor arrancaba como si nada: en una base vacía quedaban 308 de
+    1,419 piezas del esquema. Ahora pierde solo su paso.
+  - **Lo que no sale.** Ni el `detail` de Postgres, que en el padrón trae un CURP, ni nada desde un
+    arranque local o una suite.
+  - **Verificado en la rama `desarrollo-local`.** En bases temporales vacías, el código de antes y el
+    nuevo dejan el mismo esquema, sin una diferencia; sobre los datos de la rama, 60 tablas y
+    19,782 filas idénticas antes y después. Servidores con fallas a propósito contra un Sentry de
+    mentira: un paso que falla, error de sintaxis, nada guardado, la base que no contesta y fuera
+    de Render. Con el Sentry de verdad, a Alfredo le llegó el correo de la falla de prueba.
+    Unitarias: 1045 (538 + 507), 16 nuevas. Las once suites no se corrieron: ninguna ruta cambia.
+    En Render no se ha visto fallar un paso.
+  - En producción desde el 2026-12-31.
+
 - **Quien sale de una liga ya no se lleva los links de entrega (2026-12-30, PD-60).** Desde el
   cambio de abajo, quitar a alguien cancela las invitaciones pendientes que pudo copiar. Los
   links de "Entregar perfil" de los equipos de esa liga, que también veía, seguían vivos. README,

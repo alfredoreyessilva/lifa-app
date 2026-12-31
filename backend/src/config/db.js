@@ -2,6 +2,7 @@ import pg from 'pg';
 import { prepararSobre, enTransaccion } from './consultas.js';
 import { HOY_MX } from '../utils/sqlDates.js';
 import { decidirCandadoProduccion, hoyEnMexico } from '../utils/prodGuard.js';
+import { anotarFalla } from '../utils/fallasDeArranque.js';
 import { TODOS_LOS_ROLES } from '../utils/orgRoles.js';
 import { ESTADOS_ASISTENCIA } from '../utils/attendance.js';
 import { ESTADOS_DE_INVITACION } from '../utils/leagueInvites.js';
@@ -416,6 +417,9 @@ CREATE INDEX IF NOT EXISTS idx_pool_members_pool ON pool_members(pool_id);
 CREATE INDEX IF NOT EXISTS idx_pool_members_user ON pool_members(user_id);
 `;
 
+// Devuelve cómo le fue: `{ pasos, ms, fallas, guardado }`. Que un paso falle no
+// detiene el arranque; server.js se lo pasa a config/avisoDeArranque.js para que
+// llegue un correo.
 export async function initSchema() {
   // Candado a nivel de base de datos (no necesita Redis ni nada externo):
   // si corren dos instancias del servidor a la vez (Render escalando por
@@ -450,20 +454,37 @@ export async function initSchema() {
   // "current transaction is aborted". Con savepoint, una migración que falla
   // (porque ya se había aplicado, típicamente) se deshace sola y el resto
   // sigue igual que antes.
-  async function run(sql) {
+  //
+  // La falla se anota en `fallas`. Un paso que falla en TODOS los arranques y no
+  // importa lo dice con `seEspera` y su código de Postgres; con cualquier otro
+  // código, ese mismo paso sí se anota.
+  const inicio = Date.now();
+  const fallas = [];
+  let pasos = 0;
+
+  async function run(sql, { seEspera } = {}) {
+    pasos += 1;
     try {
+      // El SAVEPOINT del paso siguiente se crea al final de este, y el del
+      // primero, antes de empezar. No puede ir en el mensaje de su propio paso:
+      // Postgres revisa la sintaxis del mensaje completo antes de correrlo, así
+      // que con un error de sintaxis tampoco se creaba, y el regreso se iba hasta
+      // el último que hubiera quedado —o a ninguno—, deshaciendo en silencio
+      // pasos que ya habían salido bien.
+      //
       // Las tres instrucciones viajan en UN solo mensaje, no en tres. No es
-      // microoptimización: son ~150 migraciones y cada viaje de ida y vuelta a
+      // microoptimización: son ~300 migraciones y cada viaje de ida y vuelta a
       // Neon cuesta ~100ms, así que separarlas le sumaba medio minuto a cada
       // arranque en frío. Se puede porque ninguna migración lleva parámetros
       // (todas son SQL literal), que es lo que habilita el protocolo simple.
-      await client.query(`SAVEPOINT paso; ${sql}; RELEASE SAVEPOINT paso;`);
-    } catch {
-      // mismo comportamiento de antes: si una migración puntual falla
-      // (ej. ya existía), no se detiene el resto del arranque. El SAVEPOINT ya
-      // se creó aunque la instrucción de en medio reventara, así que deshacer
-      // hasta él deja la transacción sana para la migración siguiente.
+      await client.query(`${sql}; RELEASE SAVEPOINT paso; SAVEPOINT paso;`);
+    } catch (err) {
+      // Si una migración puntual falla (ej. ya existía), no se detiene el resto
+      // del arranque. Deshacer hasta el SAVEPOINT deja la transacción sana para la
+      // migración siguiente, y no lo gasta: le sirve también a ella.
       await client.query('ROLLBACK TO SAVEPOINT paso').catch(() => {});
+      const falla = anotarFalla(sql, err, seEspera);
+      if (falla) fallas.push(falla);
     }
   }
 
@@ -475,6 +496,7 @@ export async function initSchema() {
     // error que se vea en los logs a quedarse esperando sin decir nada.
     await client.query("SET LOCAL lock_timeout = '60s'");
     await client.query('SELECT pg_advisory_xact_lock($1)', [MIGRATION_LOCK_KEY]);
+    await client.query('SAVEPOINT paso'); // el del primer paso; ver run()
 
     await run(schemaSql);
 
@@ -980,7 +1002,7 @@ export async function initSchema() {
     await run(`
       ALTER TABLE push_subscriptions ADD CONSTRAINT push_subscriptions_unique
       UNIQUE (endpoint, league_id, match_id, team_name)
-    `);
+    `, { seEspera: '42P07' }); // ya existe desde el segundo arranque
 
     // Corrige retroactivamente el bug de notificaciones por equipo cruzadas entre
     // ligas: antes una suscripción a "team_name" no guardaba a qué liga pertenecía,
@@ -2303,7 +2325,7 @@ export async function initSchema() {
     // de organizations_type_check. Regla 6: el tipo lo escribe manage.js y lo
     // lee utils/scoring.js; el frontend nunca lo ve.
     await run(`ALTER TABLE match_events DROP CONSTRAINT IF EXISTS match_events_type_check`);
-    await run(`ALTER TABLE match_events ADD CONSTRAINT match_events_type_check CHECK (type IN ('final_score', 'schedule_change', 'finished'))`);
+    await run(`ALTER TABLE match_events ADD CONSTRAINT match_events_type_check CHECK (type IN ('final_score', 'schedule_change', 'finished'))`, { seEspera: '23514' }); // ya hay filas 'published': lo completa el par de más abajo
 
     // Qué avisos CALCULADOS había en la bandeja la última vez que la persona la
     // abrió (README, "Lo nuevo y el numerito del balón", 2026-09-28). La marca
@@ -2796,7 +2818,18 @@ export async function initSchema() {
     await run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_league_team_invites_pending ON league_team_invites (league_id, team_id) WHERE status = 'pending'`);
     await run(`CREATE INDEX IF NOT EXISTS idx_league_team_invites_team ON league_team_invites (team_id)`);
 
-    await client.query('COMMIT');
+    // Si la transacción se hubiera perdido a pesar de run(), Postgres contesta
+    // ROLLBACK a este COMMIT y no lanza ningún error: sin mirar la respuesta,
+    // parecería que todo se guardó.
+    const { command } = await client.query('COMMIT');
+    const guardado = command === 'COMMIT';
+    const ms = Date.now() - inicio;
+
+    for (const f of fallas.slice(0, 10)) console.error(`[db] Falló un paso del arranque: ${f.paso} — ${f.motivo}`);
+    if (guardado) console.log(`[db] Esquema al día: ${pasos} pasos en ${(ms / 1000).toFixed(1)} s, ${fallas.length} con falla.`);
+    else console.error(`[db] NINGUNO de los ${pasos} pasos del arranque se guardó: la transacción se deshizo.`);
+
+    return { pasos, ms, fallas, guardado };
   } catch (err) {
     // El ROLLBACK suelta el candado por sí solo (es de transacción). Se
     // registra el error en vez de tragárselo: una migración que no se aplicó

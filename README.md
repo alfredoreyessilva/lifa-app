@@ -824,6 +824,8 @@ lifa-app/
       config/db.js          Conexión a Postgres + creación/migración del esquema al arrancar
       config/consultas.js   db.prepare y db.transaction por dentro: la traducción de `?` a `$n`
                               y la transacción de verdad (ver "La ficha de un equipo")
+      config/avisoDeArranque.js  Le manda a Sentry lo que falló al arrancar (ver "Cuando falla
+                              un paso del arranque")
       middleware/
         auth.js              JWT: firmar y verificar tokens (authRequired), y rechazar el
                               que se firmó antes de un cambio de contraseña
@@ -2716,9 +2718,9 @@ Dos decisiones de la forma de ese índice que parecen detalle y no lo son:
    dinero, el humano le gana al robot.
 2. **La columna nace NULL en toda la tabla**, así que el índice se crea sobre
    cero filas y **no puede fallar por duplicados históricos**. Importa porque
-   `run()` de `initSchema()` se traga el error de cualquier migración que falle
-   (ver el `SAVEPOINT` en `config/db.js`): un índice que fallara ahí no
-   aparecería en ningún log. Por si acaso, el generador **se niega a insertar**
+   el arranque sigue aunque falle una migración (ver "Cuando falla un paso del
+   arranque"): el servidor quedaría cobrando sin el índice, y hasta PD-62 sin que
+   apareciera en ningún log. Por si acaso, el generador **se niega a insertar**
    si el índice no existe, y `scripts/report-mensualidades-duplicadas.mjs` lo
    reporta.
 
@@ -4922,9 +4924,62 @@ la tolerancia a fallos de antes —una migración que ya se había aplicado no
 detiene el arranque— cada instrucción va en su propio `SAVEPOINT`; sin eso,
 dentro de una transacción la primera que fallara abortaría todas las
 siguientes. Las tres instrucciones del savepoint viajan en **un solo mensaje**:
-son ~150 migraciones y separarlas le sumaba medio minuto a cada arranque en
-frío. Medido contra la base real: 9s, igual que antes del cambio, y corriéndolo
-dos veces seguidas no queda ningún candado colgado.
+entonces eran ~150 migraciones y separarlas le sumaba medio minuto a cada
+arranque en frío. Medido contra la base real: 9s, igual que antes del cambio, y
+corriéndolo dos veces seguidas no queda ningún candado colgado. El 2026-12-31
+son 300 pasos y tardan de 11 a 13 s contra `desarrollo-local`, medidos desde
+México; en Render no se ha medido, y ahora lo dice su log en cada arranque.
+
+### Cuando falla un paso del arranque
+
+Que una migración falle no detiene el arranque, y eso está bien. Lo que estaba
+mal es que nadie se enteraba: el error se tiraba sin escribirlo en ningún lado.
+Así estuvo días muerto el relleno de `league_teams` (ver "El relleno que
+sostenía la tabla nueva llevaba días muerto"). Desde el 2026-12-31 (PD-62)
+**llega un correo de Sentry**.
+
+**Por qué un correo, y no el log ni el Panel Admin.** A los otros dos hay que
+entrar para enterarse, y nadie entra si no sospecha algo. El correo lo manda
+Sentry y no CFBAMX, así que no depende de Resend (PD-38).
+
+**Qué avisa**, siempre en un solo aviso por arranque:
+
+- *Falló un paso*, o cuántos: cuál y por qué. La app sigue arrancando.
+- *La API no arrancó*: el servidor se apagó. Antes tampoco llegaba a Sentry.
+- *No se guardó ningún paso*: no debería pasar nunca; se revisa porque Postgres
+  contesta `ROLLBACK` a un `COMMIT` sin marcar error.
+
+**Qué no avisa:**
+
+- **Lo que falla siempre y no importa.** Son dos pasos, y lo dicen ahí mismo:
+  `run(sql, { seEspera: '42P07' })`, con su código de Postgres y el motivo al
+  lado. Con otro código, ese paso sí avisa.
+- **La misma falla otra vez.** Render arranca varias veces al día. Sentry junta
+  los avisos con la misma huella, que sale de qué falló: la misma falla escribe
+  una vez y una distinta vuelve a escribir.
+- **Lo que no sea Render** (`RENDER=true`, que Render pone solo). El `.env` local
+  también trae `SENTRY_DSN`, y cada suite habría mandado correos. En local la
+  falla sale en la terminal.
+
+**No salen datos de nadie.** El `detail` de Postgres nunca se manda: en el índice
+del padrón trae el CURP repetido. Y los errores de "dato inválido", que citan el
+dato en el propio mensaje, se dicen sin citarlo.
+
+**Un error de sintaxis se llevaba más que su paso.** Lo encontró correr esto, no
+leerlo. El `SAVEPOINT` de cada paso iba en el mismo mensaje que el paso, y
+Postgres revisa la sintaxis del mensaje entero antes de correrlo: con un error de
+sintaxis no se creaba, el regreso se iba hasta el de alguna falla anterior —o a
+ninguno— y se deshacían en silencio pasos que ya habían salido bien. En una base
+vacía, un solo error de sintaxis dejaba 308 de las 1,419 piezas del esquema
+(columnas, restricciones e índices), y el servidor arrancaba. Ahora el
+`SAVEPOINT` de un paso lo crea el anterior: los mismos viajes, y un error de
+sintaxis pierde solo su paso.
+
+**Para comprobar que el correo llega**: `node scripts/probar-aviso-de-arranque.mjs`,
+desde `backend/`, enseña qué mandaría, y con `--confirm` manda una falla de
+mentira. Si dice que Sentry la aceptó y el correo no llega, lo que falta está en
+las alertas de Sentry, no en el código. En una base **vacía**, el primer arranque
+avisa de un paso (`tickets_url` todavía no existe); el segundo, ya no.
 
 ### Dónde vive
 
@@ -9210,7 +9265,7 @@ Objetivo: que la plataforma genere flujo de cobro real sin que cada venta depend
 
 **Fase 1 — Fundación de confiabilidad**
 - ✅ Páginas legales (`/terminos`, `/privacidad`) escritas y **publicadas**: los cuatro datos de `frontend/src/config/legal.js` se llenaron el 2026-09-19, así que `/terminos` volvió a existir y el Aviso de Privacidad quedó completo.
-- ✅ Monitoreo de errores (Sentry) en frontend y backend, verificado en producción.
+- ✅ Monitoreo de errores (Sentry) en frontend y backend, verificado en producción. Desde PD-62 también recibe lo que falla al arrancar (ver "Cuando falla un paso del arranque").
 - ✅ CI en GitHub Actions (pruebas unitarias + build + chequeo de sintaxis en cada push).
 - ⏳ Pendiente: subir Render y Neon a un plan de pago. Hoy el servicio se "duerme" y tarda ~40 s en despertar (`PD-03`).
 - ✅ Respaldo propio de producción (2026-09-23): ramas semanales en Neon y un archivo cada 4 semanas, restaurado de prueba. Ver "Respaldos".

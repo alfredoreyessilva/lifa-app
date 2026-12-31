@@ -4,7 +4,7 @@ Una foto de qué productos hay y a qué nivel está cada uno, para no tener que
 reconstruirla leyendo el README. Lo que falta vive en
 [`PENDIENTES.md`](PENDIENTES.md), con ID y prioridad; aquí solo se nombra.
 
-**Actualizado: 2026-12-30.** Cuando un producto cambia de nivel, su renglón se
+**Actualizado: 2026-12-31.** Cuando un producto cambia de nivel, su renglón se
 mueve en el mismo commit que lo movió.
 
 ## Los niveles
@@ -88,8 +88,8 @@ respaldos se resolvieron el 2026-09-23.
 | Respaldos | ✅ Ramas semanales en Neon (se conservan 4) y archivo cada 4 semanas, restaurado de prueba. Las dos capas corrieron de verdad el 2026-09-23 | — |
 | Disponibilidad | ⚠️ Render gratuito: **41.5 s** en frío (medido 2026-09-23) | PD-03 |
 | Cron | ⚠️ Una llamada cada ~4 h (GitHub). El externo de antes ya no llama. Alcanza para la cobranza, no para los avisos de partido. Desde el 2026-12-06, si una fase de la cobranza falla, el día queda abierto para la siguiente llamada y el workflow sale en rojo (cierra PD-33; en producción desde `1ea0e8d`) | PD-02 (P2) |
-| Monitoreo | Sentry en frontend y backend ✅ · caída del servicio ❌ | PD-12 |
-| Pruebas | **1029 unitarias** (522 backend + 507 frontend) en el CI ✅ · **11 suites e2e** que se corren a mano | PD-11 |
+| Monitoreo | Sentry en frontend y backend ✅ · lo que falla al arrancar llega a Sentry desde PD-62 y Sentry escribe un correo (Alfredo recibió el de prueba el 2026-12-31; en Render no se ha visto fallar un paso) ✅ · caída del servicio ❌ | PD-12 |
+| Pruebas | **1045 unitarias** (538 backend + 507 frontend) en el CI ✅ · **11 suites e2e** que se corren a mano | PD-11 |
 | Despliegue | Push a `main` = producción, sin protección ni espera al CI | PD-11 |
 | Seguridad | JWT obligatorio, límite de intentos en login y en el estado de cuenta público, CORS con lista, SQL parametrizado, candado contra producción, invitaciones que caducan a los 7 días ✅ · Recuperar la contraseña con un código por correo, que cierra las sesiones abiertas: verificado el 2026-10-17 contra `desarrollo-local` (`recuperar-contrasena.e2e.mjs` y navegador) y desplegado ese día (`ff73a8b`), pero **apagado en producción**: Render no tiene Resend y la ruta contesta 503 · Un partido solo puede ir a una categoría, rama o sede de su propia liga (PD-56, 2026-12-29) ✅ | PD-38, PD-57, PD-52, PD-21 |
 | Páginas legales | ✅ Completas desde el 2026-09-19 | — |

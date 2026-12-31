@@ -104,9 +104,8 @@ try {
   }
 
   // (3) Estado del índice que protege al ciclo automático. Se comprueba aquí
-  // porque initSchema() se traga el error de cualquier migración que falle (ver
-  // el SAVEPOINT en config/db.js): sin esta comprobación, un índice ausente no
-  // aparecería en ningún log.
+  // porque un arranque sigue aunque falle una migración (ver el SAVEPOINT en
+  // config/db.js; desde PD-62 llega un correo, pero no se detiene).
   const idx = await pool.query(`
     SELECT indexdef FROM pg_indexes
     WHERE tablename = 'club_ledger_entries' AND indexname = 'idx_club_ledger_auto_cycle'

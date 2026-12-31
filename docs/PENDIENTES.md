@@ -29,7 +29,7 @@ del README y ninguna tenía prioridad; así fue como un pendiente cerrado el
 | **P1** | Hoy no daña, pero frena el siguiente paso: la primera liga que cobre, la prueba en cancha, el siguiente cliente |
 | **P2** | Deuda y pulido. Se toma cuando hay tiempo o cuando se toca ese archivo |
 
-## Índice (2026-12-30)
+## Índice (2026-12-31)
 
 | ID | P | Qué | Tipo |
 |-|-|-|-|
@@ -366,7 +366,10 @@ con `grep -c "CREATE TABLE IF NOT EXISTS"` y `grep -cE "^\s*await run\("`.
 arranque corre todas las migraciones. El día que estorbe, la salida es congelar
 las migraciones viejas en un esquema base y dejar en `db.js` solo las nuevas.
 Partirlo antes de tiempo costaría la tolerancia a fallos del `SAVEPOINT` por
-instrucción.
+instrucción. Y no todos los pasos viejos se pueden congelar: los `CHECK` de roles
+se rehacen en cada arranque con la lista de `utils/orgRoles.js`, y congelados
+rechazarían un rol nuevo. Desde PD-62 el log de Render dice cuánto tarda el
+arranque: es el número que dirá cuándo toca.
 
 ### PD-48 · Reconectar Mercado Pago deja sin confirmar una ficha de OXXO que se pague después
 
