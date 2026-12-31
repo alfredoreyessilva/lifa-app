@@ -76,8 +76,8 @@ export const TEMAS = [
   },
   {
     clave: 'miembros',
-    nombre: 'Quién entra y quién transmite',
-    nota: 'Qué equipo entra a una liga, quién se suma al equipo de trabajo de una liga o un equipo, y qué medio se suma a un partido.',
+    nombre: 'Quién entra, quién sale y quién transmite',
+    nota: 'Qué equipo entra a una liga, quién se suma al equipo de trabajo de una liga o un equipo y quién lo deja, y qué medio se suma a un partido.',
   },
   {
     clave: 'cfbamx',
@@ -115,6 +115,8 @@ const CUOTAS = 'backend/src/routes/playerBilling.js';
 const RECORDATORIOS = 'backend/src/utils/billingReminders.js';
 const ADMIN = 'backend/src/routes/admin.js';
 const INVITACIONES = 'backend/src/routes/invites.js';
+const ORGANIZACIONES = 'backend/src/routes/organizations.js';
+const SALIDA = 'backend/src/utils/salidaDeMiembros.js';
 const INVITACIONES_DE_LIGA = 'backend/src/routes/leagueInvites.js';
 const TRANSMISIONES = 'backend/src/routes/broadcasts.js';
 const CORREO = 'backend/src/utils/email.js';
@@ -711,7 +713,7 @@ export const CATALOGO_DE_AVISOS = [
     },
   },
 
-  // ── Quién entra y quién transmite ───────────────────────────────────────
+  // ── Quién entra, quién sale y quién transmite ───────────────────────────
   {
     tipo: 'league_team_invite',
     tema: 'miembros',
@@ -826,6 +828,36 @@ export const CATALOGO_DE_AVISOS = [
     fuentes: {
       [INVITACIONES]: ["'org_admin_claimed'", ' entró a ', 'Aceptó la invitación y entró como '],
       [ADMIN]: ["'org_admin_claimed'", ' entró a ', 'CFBAMX le dio acceso como ', ', sin link de invitación.'],
+    },
+  },
+  {
+    tipo: 'org_member_left',
+    tema: 'miembros',
+    como: 'guardado',
+    para: ['liga', 'equipo'],
+    canales: ['bandeja'],
+    cuando: 'Cuando alguien deja de tener acceso a una liga o a un equipo: se retiró, o le quitaron el acceso desde «Quién tiene acceso».',
+    sinRepetir: ['Uno por salida: si vuelve a entrar y a salir, es otro.'],
+    ojo: [
+      'Cambiarle el rol a alguien no avisa: sigue adentro.',
+      'A quien salió no le llega: ya no ve la bandeja de esa organización.',
+      'Si sale de un medio o de una tienda, no le llega a nadie: la bandeja solo recibe avisos de ligas y equipos.',
+      'Borrar una cuenta desde el Panel Admin no lo manda.',
+      'No trae botón: no lleva a ninguna pantalla.',
+    ],
+    muestra: {
+      de: LIGA,
+      titulo: 'Ana López ya no tiene acceso a Liga del Valle',
+      cuerpo: 'Luis Pérez le quitó el acceso. Su rol era Administrador. Se cancelaron 3 invitaciones pendientes que pudo copiar.',
+      boton: false,
+    },
+    variantes: [
+      { titulo: 'Ana López ya no tiene acceso a Liga del Valle', cuerpo: 'Se retiró por su cuenta. Su rol era Dueño.' },
+      { titulo: 'Ana López ya no tiene acceso a Liga del Valle', cuerpo: 'CFBAMX le quitó el acceso. Su rol era Tesorero de liga.' },
+    ],
+    fuentes: {
+      [ORGANIZACIONES]: ["'org_member_left'", "'CFBAMX'"],
+      [SALIDA]: [' ya no tiene acceso a ', ' le quitó el acceso.', 'Se retiró por su cuenta.', 'Su rol era ', ' invitaciones pendientes que pudo copiar.'],
     },
   },
   {

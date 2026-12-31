@@ -1882,8 +1882,7 @@ router.put('/teams/:id', authRequired, teamOwnerRequired, asyncHandler(async (re
 // en el resto del modelo — no hay un segundo estado que pueda contradecirla. Y
 // es de una sola vía sin guardar nada: una organización con miembros no puede
 // volver a quedar vacía, porque `DELETE /organizations/:id/members/:userId`
-// rechaza quitar al último (400) y rechaza quitar a un owner sin ceder antes el
-// puesto (409).
+// rechaza quitar a la última persona (400) y al último dueño (409).
 //
 // Y desde el 2026-12-29 hay un segundo candado, porque el equipo puede jugar en
 // varias ligas: si ya está en la lista de otra, inscrito en una de sus ramas o

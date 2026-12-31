@@ -140,7 +140,7 @@ backend/src/
   routes/billing.js         Libro liga → equipo (la sección "Con la liga" lee de aquí)
   routes/manage.js          PUT /teams/:id (perfil), DELETE /teams/:id
   routes/players.js         GET /teams/:id/branches y el roster de torneo por rama
-  routes/organizations.js   Administradores: listar, quitar, ceder el puesto principal
+  routes/organizations.js   Administradores: listar, quitar o retirarse, cambiar el rol
   middleware/ownership.js   teamOwnerRequired y las otras 9 guardas
   middleware/rateLimit.js   publicStatementLimiter (30/min) y reportPaymentLimiter (10/15min)
   utils/billingReminders.js runPlayerBillingReminders (el cron agregado por equipo)
@@ -669,28 +669,21 @@ Es `OrgAdminsPanel`, el mismo componente que usa el panel de liga. Opera sobre
 `organization_members` de `teams.organization_id`. Si el equipo no tiene
 organización enlazada, la sección muestra un aviso y no ofrece nada.
 
-Bloque colapsable (carga la lista al expandir) con el aviso de que **todas las
-personas listadas tienen el mismo acceso a este panel, incluida la cobranza**.
-Por cada persona: nombre, correo, y la marca "· admin principal" en quien tenga
-`role = 'owner'`.
+Bloque colapsable (carga la lista al expandir). Por cada persona: nombre, correo y su
+rol, que decide qué puede hacer. Puede haber varios dueños, todos iguales.
 
-Acciones y sus candados:
+Acciones y sus candados (README, "Salir de una organización", 2026-12-30):
 
-- **"+ Invitar administrador"** (`InviteAdminModal`).
-- **"Hacer principal"** — solo se lo ofrece a quien ya es principal, y solo
-  sobre los demás. `POST /organizations/:id/transfer-owner`. Mueve **dos cosas
-  que tienen que viajar juntas**: el `role` en `organization_members` y el
-  `owner_user_id` de la liga o el equipo. Va en **una sola sentencia con CTEs**
-  porque `db.prepare` toma una conexión del pool por consulta y del otro lado
-  hay un pooler en modo transacción: un `BEGIN/COMMIT` repartido en varias
-  llamadas no tiene garantizada la misma conexión.
-- **"Quitar" / "Retirarme"** — `DELETE /organizations/:id/members/:userId`. Dos
-  candados distintos: (1) no se deja vaciar la organización — si solo queda un
-  administrador hay que invitar a otro antes; (2) **al principal no se le quita
-  el acceso desde aquí**, y no es cortesía: `owner_user_id` lo seguiría
-  autorizando por el respaldo de `ownership.js`, así que borrar su fila lo
-  sacaba de la lista sin quitarle nada — la pantalla decía que había perdido el
-  acceso y no era cierto. Primero se cede el puesto.
+- **"+ Invitar"** (`InviteAdminModal`): un link por persona, con el rol adentro. Los que
+  nadie ha usado salen abajo, en "Invitaciones pendientes".
+- **"Cambiar rol"** — `PATCH /organizations/:id/members/:userId`. El de un dueño lo cambia
+  otro dueño; el propio, nadie.
+- **"Quitar" / "Retirarme"** — `DELETE /organizations/:id/members/:userId`. Siempre queda
+  al menos un dueño, y a un dueño solo lo quita otro. Si quien sale está en
+  `teams.owner_user_id`, esa columna pasa al dueño más antiguo que quede: sin eso, las
+  guardas lo seguirían autorizando y `db.js` lo volvería a dar de alta al arrancar. Al
+  quitar a alguien se cancelan las invitaciones que pudo copiar, y a quienes se quedan
+  les llega un aviso.
 
 ---
 
@@ -820,7 +813,7 @@ Otros routers que el panel consume:
 | GET | `/api/players/teams/:id/branches` | Jugadores (rosters de torneo) |
 | GET/POST/… | `/api/players/branches/:branchId/teams/:teamId/roster` | `BranchRosterModal` |
 | PUT | `/api/manage/teams/:id` | Perfil |
-| GET/DELETE/POST | `/api/organizations/:id/members`, `/transfer-owner` | Administradores |
+| GET/DELETE/PATCH | `/api/organizations/:id/members` | Administradores |
 | POST | `/api/upload` | Comprobantes y fotos **con sesión** |
 
 **El nombre de las cosas en la API.** El padrón son `members` y su id es

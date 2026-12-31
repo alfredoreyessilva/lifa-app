@@ -33,6 +33,7 @@ export const TYPE_META = {
   league_unverified: { icon: '⚠️', label: 'Verificación retirada', tone: 'gris' },
   team_claimed:      { icon: '🤝', label: 'Equipo reclamado', tone: 'oro' },
   org_admin_claimed: { icon: '👋', label: 'Nuevo miembro', tone: 'oro' },
+  org_member_left:   { icon: '🚪', label: 'Salió un miembro', tone: 'gris' },
   // Una liga quiere a un equipo que ya existe, y lo que le contestan (README,
   // "Un equipo vive en varias ligas").
   league_team_invite: { icon: '📨', label: 'Invitación a una liga', tone: 'oro', cta: 'Ver invitación →' },

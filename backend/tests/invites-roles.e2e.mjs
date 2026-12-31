@@ -242,10 +242,10 @@ ok((await call(`/organizations/${ORG}/members/${idCoach}`, { method: 'PATCH', to
   'un admin también cambia roles que no son de dueño');
 ok((await call(`/organizations/${ORG}/members/${idCoach}`, { method: 'PATCH', token: ADMIN, body: { role: 'owner' } })).status === 403,
   'pero no nombra dueños');
-ok((await call(`/organizations/${ORG}/members/${await idDe('Rep')}`, { method: 'PATCH', token: ADMIN, body: { role: 'coach' } })).status === 409,
-  'ni le cambia el rol a un dueño');
+ok((await call(`/organizations/${ORG}/members/${await idDe('Rep')}`, { method: 'PATCH', token: ADMIN, body: { role: 'coach' } })).status === 403,
+  'ni le cambia el rol a un dueño: eso es de otro dueño');
 ok((await call(`/organizations/${ORG}/members/${await idDe('Rep')}`, { method: 'PATCH', token: REP, body: { role: 'admin' } })).status === 409,
-  'y a un dueño no se le cambia el rol desde ahí, ni siquiera él mismo (PD-32)');
+  'y un dueño no se baja a sí mismo (PD-32, y la sección 24)');
 ok((await call(`/organizations/${ORG}/members/${idCoach}`, { method: 'PATCH', token: REP, body: { role: 'editor' } })).status === 400,
   'un rol que no existe en un equipo, 400');
 ok((await call(`/organizations/${ORG}/members/${idCoach}`, { method: 'PATCH', token: COACH, body: { role: 'admin' } })).status === 403,
@@ -1390,6 +1390,148 @@ ok(rescate.status === 201 && await rolDe(ORG, idFan) === 'owner', 'la cuenta nue
   `=${rescate.status} ${rescate.data.error ?? ''}`);
 ok((await call(`/player-billing/teams/${TEAM}/overview`, { token: FAN })).status === 200, 'y entra al padrón del club: el equipo quedó rescatado');
 ok(await rolDe(ORG, idRep) === 'owner', 'la cuenta vieja se queda como un dueño más');
+
+console.log('\n=== 24. Salir: retirarse, quitar a un dueño y dejar de serlo (PD-32) ===');
+// Sin altas ni entradas nuevas: esta suite ya gasta 19 de las 20 del limitador.
+// ORGLIGA tiene de dueños a LIGA (en owner_user_id) y a REP; ORG, a REP (en
+// owner_user_id) y a FAN; ORG_SL, solo a VIEJO.
+const quitar = (orgId, userId, token) => call(`/organizations/${orgId}/members/${userId}`, { method: 'DELETE', token });
+const cambiarRol = (orgId, userId, role, token) =>
+  call(`/organizations/${orgId}/members/${userId}`, { method: 'PATCH', token, body: { role } });
+const linkDe = async (orgId, role, token) =>
+  (await call(`/invites/organizations/${orgId}/admins`, { method: 'POST', token, body: { role } })).data.token;
+const vive = async (token) => (await call(`/invites/${token}`)).status === 200;
+const enColumna = async (tabla, id) => (await pool.query(`SELECT owner_user_id FROM ${tabla} WHERE id=$1`, [id])).rows[0].owner_user_id;
+const duenosDe = async (orgId) => (await miembros(orgId)).filter((m) => m.role === 'owner').map((m) => m.user_id);
+// Lo que hace db.js en cada arranque: dar de alta como dueño a quien esté en
+// owner_user_id. Es lo que regresaba a quien se iba sin mover la columna.
+const comoAlArrancar = () => pool.query(`
+  INSERT INTO organization_members (organization_id, user_id, role)
+  SELECT organization_id, owner_user_id, 'owner' FROM leagues WHERE id = ${Number(LEAGUE)} AND owner_user_id IS NOT NULL
+  UNION ALL
+  SELECT organization_id, owner_user_id, 'owner' FROM teams WHERE id IN (${Number(TEAM)}, ${Number(TEAM_SL)}) AND owner_user_id IS NOT NULL
+  ON CONFLICT (organization_id, user_id) DO NOTHING`);
+
+// ── El único dueño no se va ──
+const unico = await quitar(ORG_SL, idViejo, VIEJO);
+ok(unico.status === 409 && /único dueño/.test(unico.data.error) && /invita a otro dueño/.test(unico.data.error),
+  'el único dueño, y única persona, no se retira: 409 y dice qué hacer', `=${unico.status} ${unico.data.error}`);
+ok((await quitar(ORG_SL, idViejo, PLAT2)).status === 409, 'tampoco lo quita el admin de la plataforma');
+ok((await duenosDe(ORG_SL)).length === 1, 'y el equipo sigue con su dueño');
+
+// ── La lista dice de quién ve los links cada quien ──
+const listaLiga = await call(`/organizations/${ORGLIGA}/members`, { token: LIGA });
+const enLista = (id) => listaLiga.data.members?.find((m) => m.user_id === id);
+ok(enLista(idRep)?.invite_roles?.includes('owner') && enLista(idFan)?.role === 'treasurer' && enLista(idFan).invite_roles.length === 0,
+  'la lista trae de qué roles ve los links cada quien: un dueño todos, una tesorera ninguno',
+  JSON.stringify(listaLiga.data.members?.map((m) => [m.role, m.invite_roles])));
+
+// ── Un administrador no toca a un dueño ──
+ok(await rolDe(ORGLIGA, idNuevo) === 'admin', 'NUEVO es administrador de la liga');
+const adminQuita = await quitar(ORGLIGA, idRep, NUEVO);
+ok(adminQuita.status === 403 && /Solo un dueño/.test(adminQuita.data.error), 'un administrador no quita a un dueño, aunque haya dos',
+  `=${adminQuita.status} ${adminQuita.data.error}`);
+ok((await quitar(ORGLIGA, idRep, FAN)).status === 403, 'una tesorera, tampoco');
+ok(await rolDe(ORGLIGA, idRep) === 'owner', 'y sigue de dueño');
+
+// ── Bajar a un dueño, y los links de dueño que pudo copiar ──
+const lDueno = await linkDe(ORGLIGA, 'owner', REP);
+const lTeso = await linkDe(ORGLIGA, 'treasurer', LIGA);
+const bajar = await cambiarRol(ORGLIGA, idRep, 'admin', LIGA);
+ok(bajar.status === 200 && bajar.data.canceled_invites === 1 && await rolDe(ORGLIGA, idRep) === 'admin',
+  'un dueño baja a otro a administrador, y se cancela 1 link', `=${bajar.status} ${JSON.stringify(bajar.data)}`);
+ok(!(await vive(lDueno)) && await vive(lTeso), 'el de dueño, que ya no puede ver; el de tesorero sigue vivo');
+ok(await enColumna('leagues', LEAGUE) === idLiga, 'el principal era la otra: no se mueve');
+const seBaja = await cambiarRol(ORGLIGA, idLiga, 'admin', LIGA);
+ok(seBaja.status === 409 && await rolDe(ORGLIGA, idLiga) === 'owner', 'uno mismo no se baja', `=${seBaja.status} ${seBaja.data.error}`);
+ok((await cambiarRol(ORGLIGA, idLiga, 'admin', PLAT2)).status === 409, 'y a la única dueña no la baja ni el admin de la plataforma');
+
+// ── Quitar a un administrador: sus links, menos el de dueño ──
+const lDueno2 = await linkDe(ORGLIGA, 'owner', LIGA);
+const antesDeQuitar = (await avisos('league', LEAGUE, 'org_member_left')).length;
+const quitaRep = await quitar(ORGLIGA, idRep, LIGA);
+ok(quitaRep.status === 200 && quitaRep.data.canceled_invites === 1 && await rolDe(ORGLIGA, idRep) === null,
+  'la dueña quita al administrador, y se cancela 1 link', `=${quitaRep.status} ${JSON.stringify(quitaRep.data)}`);
+ok(!(await vive(lTeso)) && await vive(lDueno2), 'el de tesorero, que pudo copiar; el de dueño nunca lo vio y sigue vivo');
+ok((await call(`/invites/${lTeso}/claim`, { method: 'POST', token: REP })).status === 404, 'con el link guardado ya no vuelve a entrar');
+const avisosSalida = await avisos('league', LEAGUE, 'org_member_left');
+ok(avisosSalida.length === antesDeQuitar + 1
+  && avisosSalida.at(-1)?.title === `Rep ya no tiene acceso a ${NOMBRE_LIGA}`
+  && avisosSalida.at(-1)?.body === 'Liga le quitó el acceso. Su rol era Administrador. Se canceló 1 invitación pendiente que pudo copiar.',
+  'a la liga le llega quién salió, quién lo quitó y su rol', JSON.stringify(avisosSalida.at(-1)));
+const todaLaBandeja = async (token) => JSON.stringify((await call('/notifications/mine', { token })).data);
+ok((await todaLaBandeja(NUEVO)).includes('org_member_left'), 'lo lee el administrador que se queda');
+ok(!(await todaLaBandeja(FAN)).includes(`ya no tiene acceso a ${NOMBRE_LIGA}`), 'y la tesorera no: no reparte acceso');
+
+// ── Retirarse siendo quien está en owner_user_id ──
+ok(await cambiarRol(ORGLIGA, idNuevo, 'owner', LIGA).then((r) => r.status) === 200, 'la dueña nombra a otra con «Cambiar rol»');
+const lTeso2 = await linkDe(ORGLIGA, 'treasurer', LIGA);
+const seRetira = await quitar(ORGLIGA, idLiga, LIGA);
+ok(seRetira.status === 200 && seRetira.data.canceled_invites === 0, 'y se retira, sin ceder ningún puesto', `=${seRetira.status} ${JSON.stringify(seRetira.data)}`);
+ok(await vive(lTeso2) && await vive(lDueno2), 'como nadie la sacó, los links siguen vivos');
+ok(await enColumna('leagues', LEAGUE) === idNuevo, 'owner_user_id pasó solo a la dueña que queda', `=${await enColumna('leagues', LEAGUE)}`);
+await comoAlArrancar();
+ok(await rolDe(ORGLIGA, idLiga) === null, 'y el siguiente arranque del servidor no la regresa');
+ok((await call(`/manage/leagues/${LEAGUE}/teams`, { method: 'POST', token: LIGA, body: { name: 'No' } })).status === 403,
+  'de verdad perdió el acceso: ya no puede crear un equipo en esa liga');
+ok(!(await call('/auth/me', { token: LIGA })).data.leagues?.some((l) => l.id === LEAGUE), 'y su panel ya no la trae');
+ok((await avisos('league', LEAGUE, 'org_member_left')).at(-1)?.body === 'Se retiró por su cuenta. Su rol era Dueño.',
+  'el aviso dice que se retiró por su cuenta', JSON.stringify((await avisos('league', LEAGUE, 'org_member_left')).at(-1)));
+ok((await quitar(ORGLIGA, idLiga, NUEVO)).status === 404, 'quitar a quien ya salió, 404');
+
+// ── Quitar a quien registró el equipo: 2A ──
+const { rows: [{ name: NOMBRE_EQUIPO }] } = await pool.query('SELECT name FROM teams WHERE id=$1', [TEAM]);
+ok(await enColumna('teams', TEAM) === idRep && (await duenosDe(ORG)).length === 2, 'el equipo tiene dos dueños, y REP está en owner_user_id');
+const lCoach = await linkDe(ORG, 'coach', REP);
+const quitaPrincipal = await quitar(ORG, idRep, FAN);
+ok(quitaPrincipal.status === 200 && await rolDe(ORG, idRep) === null, 'un dueño quita a otro, también al primero que tuvo el equipo',
+  `=${quitaPrincipal.status} ${quitaPrincipal.data.error ?? ''}`);
+ok(await enColumna('teams', TEAM) === idFan && !(await vive(lCoach)), 'el puesto pasa a quien se queda y el link de coach se cancela');
+await comoAlArrancar();
+ok(await rolDe(ORG, idRep) === null && (await call(`/player-billing/teams/${TEAM}/overview`, { token: REP })).status === 403,
+  'tampoco regresa al arrancar, y ya no entra al padrón');
+ok((await call(`/manage/teams/${TEAM}`, { method: 'PUT', token: REP, body: { name: NOMBRE_EQUIPO } })).status === 403, 'ni edita el perfil');
+ok((await avisos('team', TEAM, 'org_member_left')).at(-1)?.title === `Rep ya no tiene acceso a ${NOMBRE_EQUIPO}`, 'y el aviso le llega al equipo');
+ok((await call(`/invites/teams/${TEAM}`, { method: 'POST', token: NUEVO })).status === 409, 'para su liga sigue entregado: no se lo puede volver a entregar');
+
+// ── Dos dueños que se retiran al mismo tiempo ──
+await pool.query("UPDATE organization_members SET role='owner' WHERE organization_id=$1 AND user_id=$2", [ORG, await idDe('Admin')]);
+const idAdmin = await idDe('Admin');
+let carreras = 0;
+for (let i = 0; i < 5; i++) {
+  await pool.query("DELETE FROM organization_members WHERE organization_id=$1 AND user_id = ANY($2)", [ORG, [idFan, idAdmin]]);
+  await pool.query("INSERT INTO organization_members (organization_id, user_id, role) VALUES ($1,$2,'owner'), ($1,$3,'owner')", [ORG, idFan, idAdmin]);
+  const dos = await Promise.all([quitar(ORG, idFan, FAN), quitar(ORG, idAdmin, ADMIN)]);
+  const estados = dos.map((r) => r.status).sort().join(',');
+  if (estados === '200,409' && (await duenosDe(ORG)).length === 1) carreras++;
+  else console.log('        carrera', i, estados, JSON.stringify(await miembros(ORG)));
+}
+ok(carreras === 5, 'si dos dueños se retiran al mismo tiempo, uno se va y el otro recibe 409 (5 de 5)', `=${carreras}`);
+const [quedo] = await duenosDe(ORG);
+ok(await enColumna('teams', TEAM) === quedo, 'y owner_user_id es quien se quedó', `columna=${await enColumna('teams', TEAM)} quedó=${quedo}`);
+
+// ── En una tienda ──
+const duenosTienda = await duenosDe(TIENDA);
+ok(duenosTienda.length === 1, 'la tienda tiene una sola dueña');
+await pool.query(
+  "INSERT INTO store_payment_accounts (organization_id, provider_user_id, connected_by_user_id) VALUES ($1, 'prueba', $2)",
+  [TIENDA, duenosTienda[0]]
+);
+const gentesTienda = await call(`/organizations/${TIENDA}/members`, { token: NUEVO });
+ok(gentesTienda.data.members?.find((m) => m.user_id === duenosTienda[0])?.connected_payments === true
+  && gentesTienda.data.members.find((m) => m.user_id === idNuevo)?.connected_payments === false,
+  'la lista dice quién conectó el Mercado Pago', JSON.stringify(gentesTienda.data.members));
+const avisosAntesSalida = await totalDeAvisos();
+ok((await cambiarRol(TIENDA, idNuevo, 'owner', PLAT2)).status === 200 && (await quitar(TIENDA, duenosTienda[0], NUEVO)).status === 200,
+  'con otra dueña, se quita a quien lo conectó');
+const { rows: cuentas } = await pool.query('SELECT disconnected_at FROM store_payment_accounts WHERE organization_id=$1', [TIENDA]);
+ok(cuentas.length === 1 && cuentas[0].disconnected_at === null, 'y la cuenta sigue conectada: no se frenan las ventas');
+ok(await totalDeAvisos() === avisosAntesSalida, 'a una tienda no le llega aviso');
+await pool.query('DELETE FROM store_payment_accounts WHERE organization_id=$1', [TIENDA]);
+
+// ── Lo que se quitó ──
+ok((await call(`/organizations/${ORG}/transfer-owner`, { method: 'POST', token: FAN, body: { userId: idAdmin } })).status === 404,
+  'ceder el puesto ya no existe');
 
 await pool.query("UPDATE users SET role='rep' WHERE id=$1", [idPlat]);
 

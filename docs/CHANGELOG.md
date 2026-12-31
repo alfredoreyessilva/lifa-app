@@ -15,6 +15,34 @@ entradas traen el post-mortem del bug que las provocó.
 
 ### Cambios
 
+- **Un dueño se puede retirar (2026-12-30, PD-32).** El README decía que todos los dueños son
+  iguales y que quien quiera se retira; la pantalla le pedía a cualquiera "ceder el puesto", y a
+  otro dueño no se le podía quitar. Alfredo decidió las cuatro preguntas que faltaban. README,
+  "Salir de una organización".
+  - **Lo que decidió.** Nadie cede nada: si se va el dueño que estaba guardado como principal,
+    el puesto pasa solo al más antiguo que quede. Un dueño puede quitar a otro. Al quitar a
+    alguien se cancelan las invitaciones pendientes que pudo copiar; si se retira por su cuenta,
+    no. Y a quienes se quedan les llega un aviso.
+  - **En pantalla.** "Quién tiene acceso" pierde "Hacer principal" y gana "Quitar" y "Cambiar
+    rol" sobre otro dueño. Las ventanas dicen cuántas invitaciones se cancelan y, en una tienda,
+    que los cobros siguen llegando al Mercado Pago de quien se va. Quien se retira llega a "Mi
+    panel" en vez de quedarse en una pantalla que le decía "No tienes permiso".
+  - **Lo que el pendiente no decía.** `db.js` vuelve a dar de alta como dueño, en cada arranque,
+    a quien esté en `owner_user_id`. Quitar solo el candado habría hecho que quien se retira
+    regresara con el siguiente despliegue.
+  - **Un hueco que ya existía**, encontrado leyendo el código. A un administrador que quitaban le
+    bastaba con haber guardado un link pendiente para volver a entrar mientras siguiera vivo. Se
+    cierra aquí, también al bajar a alguien de rol.
+  - **Se quitó** `POST /organizations/:id/transfer-owner`. Aviso nuevo, `org_member_left`: el
+    catálogo pasa de 33 a 34.
+  - **Verificado contra `desarrollo-local`**: `invites-roles` pasa de 417 a 460 comprobaciones, 0
+    fallas, y contra el código de antes marca 28. Dos dueños que se retiran al mismo tiempo: sin
+    el candado de la base, 14 de 15 veces la organización se quedaba sin nadie; con él, 0 de 15.
+    Las otras diez suites no se corrieron: ninguna toca estas rutas. Unitarias: 1025 (519 + 506),
+    25 nuevas. En el navegador, a 1280 y a 360 px. Sin probar con cuentas reales.
+  - **Lo que dejó a la vista**, sin arreglar aquí: PD-60.
+  - En producción desde el 2026-12-30.
+
 - **Un partido no sale de su liga (2026-12-29, PD-56).** Era P0. README, "Un partido no sale
   de su liga".
   - **El hueco.** Al crear o editar un partido, el servidor revisaba que el partido fuera de

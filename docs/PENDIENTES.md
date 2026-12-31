@@ -29,7 +29,7 @@ del README y ninguna tenía prioridad; así fue como un pendiente cerrado el
 | **P1** | Hoy no daña, pero frena el siguiente paso: la primera liga que cobre, la prueba en cancha, el siguiente cliente |
 | **P2** | Deuda y pulido. Se toma cuando hay tiempo o cuando se toca ese archivo |
 
-## Índice (2026-12-29)
+## Índice (2026-12-30)
 
 | ID | P | Qué | Tipo |
 |-|-|-|-|
@@ -49,13 +49,13 @@ del README y ninguna tenía prioridad; así fue como un pendiente cerrado el
 | PD-23 | P2 | Renombrar `/api/player-billing` | código |
 | PD-26 | P2 | QA visual de `TournamentMatchesPanel` | verificación |
 | PD-28 | P2 | Tres archivos concentran demasiado | deuda |
-| PD-32 | P2 | Un dueño no se puede retirar aunque haya otros dueños, y el README dice que sí | decisión |
 | PD-48 | P2 | Reconectar Mercado Pago deja sin confirmar una ficha de OXXO que se pague después | código |
 | PD-52 | P2 | React Router 6 no tiene parche para un ReDoS: una URL armada traba la pestaña | código |
 | PD-53 | P2 | 65 partidos viejos de la LFA tienen un botón a la portada de YouTube | operación |
 | PD-57 | P2 | Las estadísticas de un partido sin publicar se leen sin cuenta | código |
 | PD-58 | P2 | La tarjeta de un jugador trae una parte de "perfil reclamado" que ya no va a existir | código |
 | PD-59 | P2 | Un partido que se cambia de rama se lleva la fase de la anterior | código |
+| PD-60 | P2 | Los links de entrega de un equipo no se cancelan al quitar a alguien de su liga | decisión |
 
 ---
 
@@ -368,33 +368,6 @@ las migraciones viejas en un esquema base y dejar en `db.js` solo las nuevas.
 Partirlo antes de tiempo costaría la tolerancia a fallos del `SAVEPOINT` por
 instrucción.
 
-### PD-32 · Un dueño no se puede retirar aunque haya otros dueños, y el README dice que sí
-
-Encontrado el 2026-09-23 al definir las invitaciones. "Los roles" del README
-dice que con varios dueños "la única regla es que no puede quedar en cero" y
-que "se va `transfer-owner`: se invita a otro dueño y quien quiera se retira".
-El código dice otra cosa:
-
-- `DELETE /organizations/:id/members/:userId` rechaza con 409 quitar a
-  **cualquier** `owner`, aunque haya tres, con el mensaje "Es el administrador
-  principal". Un equipo que lleva una familia (el caso que pidió varios dueños)
-  no puede sacar a ninguno de los suyos, y ninguno se puede retirar.
-- `POST /organizations/:id/transfer-owner` sigue existiendo, y es la única
-  salida: ceder el puesto baja a quien cede a `admin`, y ya como admin se
-  puede retirar.
-
-El candado tiene una razón real, pero es más angosta que "cualquier dueño": el
-respaldo por `owner_user_id` de `ownership.js` sigue autorizando a **una**
-persona, la que está en `leagues.owner_user_id` o `teams.owner_user_id`.
-Quitarle la fila a esa persona no le quita el acceso. A los demás dueños sí.
-
-Falta decidir cuál de los dos tiene razón, y escribirlo antes del código. Una
-salida posible: el candado solo para quien está en `owner_user_id` (que primero
-cede con `transfer-owner`), y los demás dueños se quitan y se retiran como
-cualquiera, mientras quede al menos uno. "Cambiar rol"
-(`PATCH /organizations/:id/members/:userId`) nace copiando el candado de hoy, y
-se mueve con este.
-
 ### PD-48 · Reconectar Mercado Pago deja sin confirmar una ficha de OXXO que se pague después
 
 Salió el 2026-11-14 al revisar en el navegador las compras en la vitrina, un día antes de desplegarlas.
@@ -483,6 +456,22 @@ Es P2 porque los partidos que de verdad se mudan son los de "Sin clasificar", qu
 sin nada de eso, y porque se corrige eligiendo la fase en la ventana de la rama nueva. Se cierra
 soltando, al cambiar de rama, lo que era de la anterior: `lugarDelPartido()` ya sabe de quién es
 cada cosa.
+
+### PD-60 · Los links de entrega de un equipo no se cancelan al quitar a alguien de su liga
+
+Encontrado el 2026-12-30 al cerrar PD-32, leyendo el código. Desde ese día, quitar a alguien de
+una liga cancela las invitaciones con rol que pudo copiar (README, "Salir de una organización").
+Los links de **entrega** de los equipos de esa liga, que también pudo ver, siguen vivos hasta que
+se usan, se cancelan a mano o cumplen siete días.
+
+No se resolvió igual porque el caso es otro: ese link suele estar ya en el WhatsApp de un
+representante, y cancelarlo lo deja con uno que no abre. Falta decidir: cancelarlos también y
+avisarlo en la ventana, enseñarle a quien quita cuáles siguen vivos para que elija, o dejarlo así.
+
+Es P2 porque un equipo sin entregar todavía no tiene padrón y porque a la liga le llega el aviso
+cuando un equipo se entrega.
+Mientras tanto: después de quitar a alguien, "Entregar perfil" en cada equipo pendiente enseña el
+link que sigue vivo y deja generar otro, que cancela el anterior.
 
 ---
 

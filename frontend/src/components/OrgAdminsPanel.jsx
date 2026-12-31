@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { puede } from '../utils/permisos.js';
 import { caducaEn, linkDeInvitacion, enlaceWhatsApp, mensajeDeInvitacion } from '../utils/invitaciones.js';
+import { accionesDeMiembro, linksQueSeCancelan } from '../utils/miembros.js';
 import Modal from './Modal.jsx';
 import InviteAdminModal from './InviteAdminModal.jsx';
 
@@ -19,7 +21,8 @@ import InviteAdminModal from './InviteAdminModal.jsx';
 // `siempreAbierto` es para cuando la lista ES la sección (Staff, en el panel de
 // una liga): ahí plegarla obligaba a un clic para ver lo único que hay.
 export default function OrgAdminsPanel({ organizationId, organizationName, organizationType, entidad, token, siempreAbierto = false }) {
-  const { user } = useAuth();
+  const { user, refreshLeagues } = useAuth();
+  const navigate = useNavigate();
   const [members, setMembers] = useState(null);
   const [pendientes, setPendientes] = useState(null);
   const [error, setError] = useState('');
@@ -80,26 +83,33 @@ export default function OrgAdminsPanel({ organizationId, organizationName, organ
     setError('');
     try {
       await api.removeOrganizationMember(organizationId, member.user_id, token);
-      load();
       setModal(null);
+      load();
     } catch (e) {
+      // La ventana se cierra también si falla: el motivo se lee en la lista, que
+      // queda debajo.
       setError(e.message);
+      setModal(null);
     }
   }
 
-  async function transferOwner(member) {
+  // Quien se retira ya no puede ver esta pantalla: se va a "Mi panel", y se vuelve
+  // a pedir qué administra para que esta organización deje de salir ahí. El admin
+  // de la plataforma sigue entrando a todas, pero ya no es la suya.
+  async function retirarme(member) {
     setError('');
     try {
-      await api.transferOrganizationOwner(organizationId, member.user_id, token);
-      load();
-      setModal(null);
+      await api.removeOrganizationMember(organizationId, member.user_id, token);
     } catch (e) {
       setError(e.message);
+      setModal(null);
+      return;
     }
+    navigate('/panel');
+    refreshLeagues().catch(() => { /* "Mi panel" lo vuelve a pedir al recargar */ });
   }
 
   const count = members?.length;
-  const soyDueno = members?.some((m) => m.user_id === user?.id && m.role === 'owner');
 
   return (
     <div className="category-block">
@@ -142,9 +152,10 @@ export default function OrgAdminsPanel({ organizationId, organizationName, organ
             <p style={{ color: 'var(--ink-dim)', fontSize: 13 }}>Nadie todavía.</p>
           ) : (
             members.map((m) => {
-              const esDueno = m.role === 'owner';
               const soyYo = m.user_id === user?.id;
-              const solo = members.length <= 1;
+              const { cambiarRol, salida, nota } = accionesDeMiembro({
+                member: m, members, yo: user?.id, puedeInvitar, puedeTocarDuenos,
+              });
               return (
                 <div key={m.id} className="admin-match-row">
                   <div>
@@ -165,13 +176,10 @@ export default function OrgAdminsPanel({ organizationId, organizationName, organ
                     <div className="info">{m.email}</div>
                   </div>
                   <div className="row-actions">
-                    {/* Cambiar el rol: a cualquiera que no sea dueño, con el
-                        permiso de repartir acceso. No se ofrece sobre uno
-                        mismo: bajarse el rol por un clic deja a esa persona
-                        sin poder volver a subirlo. Antes esto se hacía
-                        mandándole otra invitación; ya no se puede, porque un
-                        link es solo para quien todavía no está. */}
-                    {puedeInvitar && !esDueno && !soyYo && (
+                    {/* Qué se ofrece sobre cada quien lo decide utils/miembros.js:
+                        un dueño puede quitar a otro o cambiarle el rol, y un
+                        administrador solo a quien no es dueño. */}
+                    {cambiarRol && (
                       <button
                         className="btn btn-ghost btn-sm"
                         onClick={() => setModal({ type: 'role', member: m })}
@@ -179,35 +187,16 @@ export default function OrgAdminsPanel({ organizationId, organizationName, organ
                         Cambiar rol
                       </button>
                     )}
-                    {/* Ceder el puesto principal: solo lo ofrece quien es dueño,
-                        y solo sobre quien todavía no lo es. Es el paso previo
-                        obligado para poder retirarse siendo dueño. */}
-                    {puedeTocarDuenos && soyDueno && !esDueno && (
-                      <button
-                        className="btn btn-ghost btn-sm"
-                        onClick={() => setModal({ type: 'transfer', member: m })}
-                      >
-                        Hacer principal
-                      </button>
-                    )}
-                    {!esDueno && (puedeInvitar || soyYo) && (
+                    {salida && (
                       <button
                         className="btn btn-ghost btn-sm"
                         style={{ color: 'var(--flag)' }}
-                        disabled={solo}
-                        title={solo ? 'Invita a alguien más antes de quitar este acceso' : undefined}
-                        onClick={() => setModal({ type: soyYo ? 'retire' : 'remove', member: m })}
+                        onClick={() => setModal({ type: salida, member: m })}
                       >
-                        {soyYo ? 'Retirarme' : 'Quitar'}
+                        {salida === 'retire' ? 'Retirarme' : 'Quitar'}
                       </button>
                     )}
-                    {esDueno && soyYo && (
-                      <span style={{ color: 'var(--ink-dim)', fontSize: 12 }}>
-                        {solo
-                          ? 'Invita a alguien y cédele el puesto para poder retirarte'
-                          : 'Cede el puesto para poder retirarte'}
-                      </span>
-                    )}
+                    {nota && <span style={{ color: 'var(--ink-dim)', fontSize: 12 }}>{nota}</span>}
                   </div>
                 </div>
               );
@@ -310,6 +299,7 @@ export default function OrgAdminsPanel({ organizationId, organizationName, organ
           organizationId={organizationId}
           organizationName={organizationName}
           member={modal.member}
+          pendientes={pendientes}
           token={token}
           onClose={() => setModal(null)}
           onDone={() => { load(); setModal(null); }}
@@ -320,8 +310,15 @@ export default function OrgAdminsPanel({ organizationId, organizationName, organ
         <Modal title="Quitar acceso" onClose={() => setModal(null)}>
           <p>
             ¿Seguro que quieres quitarle el acceso a <strong>{modal.member.name}</strong> ({modal.member.role_label || modal.member.role})
-            sobre {organizationName}? Puedes volver a invitarla más adelante, con el rol que quieras.
+            sobre {organizationName}? Puedes volver a invitar a esta persona más adelante, con el rol que quieras.
           </p>
+          <AvisoDeLinks n={linksQueSeCancelan(pendientes, modal.member.invite_roles)} />
+          {modal.member.connected_payments && (
+            <p style={{ color: 'var(--ink-dim)', fontSize: 13 }}>
+              Los cobros de la tienda <strong>siguen llegando a la cuenta de Mercado Pago que conectó</strong>.
+              Un dueño la cambia en «Cobro y entrega».
+            </p>
+          )}
           <div className="modal-actions">
             <button className="btn btn-ghost" onClick={() => setModal(null)}>Cancelar</button>
             <button className="btn btn-danger" onClick={() => removeMember(modal.member)}>Quitar acceso</button>
@@ -338,28 +335,15 @@ export default function OrgAdminsPanel({ organizationId, organizationName, organ
           <p style={{ color: 'var(--ink-dim)', fontSize: 13 }}>
             Quien siga administrando puede volver a invitarte cuando haga falta.
           </p>
+          {modal.member.connected_payments && (
+            <p style={{ color: 'var(--ink-dim)', fontSize: 13 }}>
+              Los cobros de la tienda <strong>siguen llegando a la cuenta de Mercado Pago que conectaste</strong>.
+              Si ya no debe ser así, desconéctala en «Cobro y entrega» antes de retirarte.
+            </p>
+          )}
           <div className="modal-actions">
             <button className="btn btn-ghost" onClick={() => setModal(null)}>Cancelar</button>
-            <button className="btn btn-danger" onClick={() => removeMember(modal.member)}>Retirarme</button>
-          </div>
-        </Modal>
-      )}
-
-      {modal?.type === 'transfer' && (
-        <Modal title="Hacer administrador principal" onClose={() => setModal(null)}>
-          <p>
-            <strong>{modal.member.name}</strong> va a quedar como administrador principal de{' '}
-            {organizationName}, y tú pasas a ser administrador normal.
-          </p>
-          <p style={{ color: 'var(--ink-dim)', fontSize: 13 }}>
-            No pierdes el acceso al panel con esto — lo que cambia es quién puede ceder el
-            puesto. Después de cederlo sí vas a poder retirarte, si eso es lo que buscas.
-          </p>
-          <div className="modal-actions">
-            <button className="btn btn-ghost" onClick={() => setModal(null)}>Cancelar</button>
-            <button className="btn btn-primary" onClick={() => transferOwner(modal.member)}>
-              Hacer principal
-            </button>
+            <button className="btn btn-danger" onClick={() => retirarme(modal.member)}>Retirarme</button>
           </div>
         </Modal>
       )}
@@ -367,11 +351,26 @@ export default function OrgAdminsPanel({ organizationId, organizationName, organ
   );
 }
 
-// Cambiar el rol de alguien que ya está adentro. Los roles salen del mismo
-// catálogo que el selector de invitar (`getOrganizationRoles`), ya sabiendo
-// cuáles puede repartir quien pregunta: un administrador ve el de dueño pero
-// no lo puede elegir, igual que al invitar.
-function CambiarRolModal({ organizationId, organizationName, member, token, onClose, onDone }) {
+// Las invitaciones pendientes que se cancelan porque esa persona las pudo copiar.
+// Si no hay ninguna, no se dice nada.
+function AvisoDeLinks({ n }) {
+  if (n === 0) return null;
+  return (
+    <p style={{ color: 'var(--ink-dim)', fontSize: 13 }}>
+      {n === 1 ? (
+        <><strong>Se cancela 1 invitación pendiente</strong>, porque esta persona la pudo copiar. Si todavía hace falta, genera otra.</>
+      ) : (
+        <><strong>Se cancelan {n} invitaciones pendientes</strong>, porque esta persona las pudo copiar. Si todavía hacen falta, genera otras.</>
+      )}
+    </p>
+  );
+}
+
+// Cambiar el rol de alguien que ya está adentro, también el de un dueño si lo
+// hace otro. Los roles salen del mismo catálogo que el selector de invitar
+// (`getOrganizationRoles`), ya sabiendo cuáles puede repartir quien pregunta: un
+// administrador ve el de dueño pero no lo puede elegir, igual que al invitar.
+function CambiarRolModal({ organizationId, organizationName, member, pendientes, token, onClose, onDone }) {
   const [roles, setRoles] = useState(null);
   const [rol, setRol] = useState(member.role);
   const [error, setError] = useState('');
@@ -433,6 +432,22 @@ function CambiarRolModal({ organizationId, organizationName, member, token, onCl
             </label>
           ))}
         </div>
+      )}
+      {rol !== member.role && rol === 'owner' && (
+        <p style={{ color: 'var(--ink-dim)', fontSize: 13 }}>
+          Un dueño puede quitar a cualquiera, <strong>también a ti</strong>.
+        </p>
+      )}
+      {rol !== member.role && (
+        <AvisoDeLinks
+          n={linksQueSeCancelan(pendientes, member.invite_roles, roles?.find((r) => r.value === rol)?.invite_roles)}
+        />
+      )}
+      {rol !== member.role && member.role === 'owner' && member.connected_payments && (
+        <p style={{ color: 'var(--ink-dim)', fontSize: 13 }}>
+          Los cobros de la tienda <strong>siguen llegando a la cuenta de Mercado Pago que conectó</strong>.
+          Solo un dueño la cambia, en «Cobro y entrega».
+        </p>
       )}
       <div className="modal-actions">
         <button className="btn btn-ghost" onClick={onClose}>Cancelar</button>

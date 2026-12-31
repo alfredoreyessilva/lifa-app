@@ -300,7 +300,7 @@ permiso de su tema**, y lo ve quien tenga ese permiso en esa organización
 | `score_reminder`, `match_not_started` | liga | `marcadores` | dueño, admin, editor | — |
 | `broadcast_added` | liga | `estructura` | dueño, admin | — |
 | `league_approved`, `league_unapproved`, `league_publish_declined`, `league_verified`, `league_unverified` | liga | `perfil` | dueño, admin | — |
-| `team_claimed`, `org_admin_claimed` | liga o equipo | `miembros` | dueño, admin | dueño, admin |
+| `team_claimed`, `org_admin_claimed`, `org_member_left` | liga o equipo | `miembros` | dueño, admin | dueño, admin |
 | `league_team_invite` | liga o equipo: el que administra al equipo | `participacion` | dueño, admin | dueño, admin |
 | `league_team_answer` | liga | `participacion` | dueño, admin | — |
 
@@ -3401,10 +3401,10 @@ Dos decisiones sobre los valores guardados:
 - **Varios dueños a la vez, todos iguales**, en cualquier tipo de organización.
   El caso que lo pidió es el equipo que lleva una familia: describirlo como un
   dueño y dos administradores dice algo que no es. La única regla es que no
-  puede quedar en cero, y esa ya existe en
-  `DELETE /organizations/:id/members/:userId`. Con eso se va `transfer-owner`:
-  sin dueño principal no hay puesto que ceder — se invita a otro dueño y quien
-  quiera se retira.
+  puede quedar en cero. Con eso se va `transfer-owner`: sin dueño principal no
+  hay puesto que ceder — se nombra a otro dueño y quien quiera se retira. Así
+  funciona desde el 2026-12-30; hasta ese día el código pedía ceder el puesto.
+  Ver "Salir de una organización".
 
 ### Dos links distintos: la entrega y la invitación con rol
 
@@ -3517,10 +3517,8 @@ entrenadores de un equipo grande, el tesorero, el visor de una liga.
    aquí la invitación era la única forma de cambiar un rol, y por eso el claim
    tenía que poder reescribirlo. Con la regla 5 esa puerta se cierra y hace
    falta otra. Pide los mismos permisos que invitar: solo quien tiene `duenos`
-   nombra dueños, y **a un dueño no se le cambia el rol desde ahí**. Es el mismo
-   candado que tiene `DELETE /organizations/:id/members/:userId` para quitarlo,
-   y por la misma razón: el respaldo por `owner_user_id` de `ownership.js` lo
-   seguiría autorizando, y la pantalla diría algo que no es cierto.
+   nombra dueños. ~~A un dueño no se le cambia el rol desde ahí~~: desde el
+   2026-12-30 sí, y lo hace otro dueño (ver "Salir de una organización").
 
 #### Lo que comparten
 
@@ -3547,7 +3545,7 @@ entrenadores de un equipo grande, el tesorero, el visor de una liga.
 | GET | `/invites/teams/:teamId` | Entrega | La entrega vigente de un equipo, o `null` |
 | GET | `/invites/organizations/:id` | Con rol | Links vivos de la organización. El link de dueño solo va completo a quien puede invitar dueños |
 | DELETE | `/invites/organizations/:id/:inviteId` | Con rol | Cancela un link vivo, con la misma regla que generarlo |
-| PATCH | `/organizations/:id/members/:userId` | — | Cambia el rol de un miembro que no es dueño |
+| PATCH | `/organizations/:id/members/:userId` | — | Cambia el rol de un miembro; el de un dueño, solo otro dueño |
 
 La entrega se sigue cancelando con `DELETE /invites/teams/:teamId/owner`, que
 ya existe.
@@ -3685,8 +3683,8 @@ Desde el 2026-11-26:
 
 - **No se borra la cuenta del único dueño de un equipo**: la respuesta es 409 y
   dice cuál. Primero se agrega a otro dueño desde la misma pantalla, con "Agregar
-  a una organización". Un equipo siempre conserva un dueño —quitar o cambiarle el
-  rol a uno no se puede desde su panel—, así que la única persona de un equipo es
+  a una organización". Un equipo siempre conserva un dueño —desde su panel no se
+  puede quitar ni cambiarle el rol al último—, así que la única persona de un equipo es
   siempre su único dueño, y la regla cubre los dos casos. Las ligas y las demás
   organizaciones no llevan este candado: no tienen padrón.
 - **Si se borra la del principal, el puesto pasa a otro dueño.** Antes
@@ -3733,6 +3731,92 @@ motivo.
 - **Cambiar el rol o quitar a alguien desde el Panel Admin.** Eso vive en el panel
   de cada organización, y repetirlo aquí es repetir sus candados.
 - **Un registro de quién agregó a quién** que no dependa del aviso.
+
+### Salir de una organización: retirarse, quitar y dejar de ser dueño
+
+**Decidido por Alfredo el 2026-12-30** y construido el mismo día. Cierra `PD-32`.
+
+"Los roles" decía que todos los dueños son iguales y que quien quiera se retira.
+La pantalla decía otra cosa: a cualquier dueño, aunque hubiera otros dos, "Cede el
+puesto para poder retirarte", y a otro dueño no se le podía quitar. Un equipo que
+lleva una familia no podía sacar a ninguno de los suyos.
+
+La razón del candado era real, pero más angosta. `leagues.owner_user_id` y
+`teams.owner_user_id` guardan a **una** persona, y a esa la siguen autorizando las
+guardas aunque no tenga su fila en `organization_members`. Y hay algo más que no
+estaba escrito: `db.js` **vuelve a dar de alta como dueño a esa persona en cada
+arranque**. Quitarle la fila sin mover la columna la regresaba sola, con el
+siguiente despliegue o la siguiente vez que Render despertara.
+
+**Las cuatro decisiones.**
+
+1. **Nadie tiene que ceder el puesto.** Si se va quien está en `owner_user_id`, esa
+   columna pasa sola al dueño más antiguo que quede, en la misma transacción. Es lo
+   que ya hacía borrar la cuenta del principal de un equipo. "Principal" deja de
+   existir en pantalla: se quitan el botón "Hacer principal" y
+   `POST /organizations/:id/transfer-owner`.
+2. **Un dueño puede quitar a otro sin su permiso**, también a quien registró la liga o
+   el equipo. Es lo que ya prometían la tabla de roles y la ventana de invitar. Quien
+   nombra a un dueño le da ese poder, y si sale mal, el rescate es el Panel Admin:
+   "Agregar a una organización". Un administrador no puede quitar a un dueño ni
+   cambiarle el rol.
+3. **Al quitar a alguien se cancelan los links que pudo copiar.** La lista de
+   invitaciones pendientes enseña el link completo, así que a quien quitan le
+   bastaba con haber guardado uno para volver a entrar mientras siguiera vivo. Se
+   cancelan los que esa persona podía ver: todos si era dueño, y los que no son de
+   dueño si era administrador, que esos nunca los ve. Los demás roles no ven
+   ninguno. **Si se retira por su cuenta, los links siguen vivos**: nadie la está
+   sacando, y pueden estar en el WhatsApp de veinte coaches.
+4. **Se avisa a quienes se quedan**: "Ana López ya no tiene acceso a Liga del Valle"
+   (`org_member_left`), con quién la quitó o que se retiró, el rol que tenía y cuántas
+   invitaciones se cancelaron con su salida. Lo ven los mismos que ven quién entra:
+   dueño y administrador. Un medio o una tienda no lo reciben, porque la bandeja
+   solo guarda avisos de ligas y equipos.
+
+**Lo que se sigue de ahí.**
+
+- **Siempre queda al menos un dueño.** Al único dueño, la pantalla le dice que
+  primero nombre a otro con "Cambiar rol" o lo invite. Se revisa con la
+  organización bloqueada (`FOR NO KEY UPDATE`) y no antes: con la revisión suelta,
+  dos dueños que se retiran al mismo tiempo se ven el uno al otro y se van los dos.
+- **"Cambiar rol" también sirve con dueños**, y lo hace otro dueño. Es la forma de
+  dejar de ser dueño sin salirse. Nadie se baja a sí mismo: por un clic se quedaría
+  sin poder volver a subirse.
+- **Bajar de rol también cancela links**, con la misma regla: los que esa persona
+  podía ver y ya no. Sin eso, un dueño al que bajan a administrador se guardaba un
+  link de dueño.
+- **El Mercado Pago de una tienda no se desconecta solo.** Si se va quien lo conectó,
+  la ventana avisa que los cobros siguen llegando a esa cuenta. Desconectarlo
+  frenaría las ventas, y eso lo decide un dueño en "Cobro y entrega".
+- **Quien se retira sale del panel** y llega a "Mi panel", que ya no lo enseña. Antes
+  se quedaba en una pantalla que contestaba "No tienes permiso".
+
+| Método | Ruta | Qué hace |
+|-|-|-|
+| GET | `/organizations/:id/members` | Suma `invite_roles` (de qué roles ve los links cada quien) y, en una tienda, `connected_payments` |
+| DELETE | `/organizations/:id/members/:userId` | Quita a alguien, o se retira uno mismo. 403 si es dueño y quien quita no lo es; 409 si es el único dueño. Contesta `canceled_invites` |
+| PATCH | `/organizations/:id/members/:userId` | Cambia el rol, también el de un dueño, con las mismas dos respuestas. Contesta `canceled_invites` |
+
+Las reglas que no necesitan la base viven en `utils/salidaDeMiembros.js`, con sus
+pruebas; lo que la pantalla ofrece sobre cada persona, en `utils/miembros.js` del
+frontend; el recorrido completo, en la sección 24 de `invites-roles.e2e.mjs`.
+
+**En producción desde el 2026-12-30.** Antes se verificó contra `desarrollo-local`:
+`invites-roles.e2e.mjs`, 460 ok y 0 fallas; contra el código de antes marca 28. La
+prueba de los dos dueños que se retiran al mismo tiempo se corrió además contra una
+copia sin el candado: 14 de 15 veces la organización se quedó sin nadie; con él,
+ninguna de 15. En el navegador, a 1280 y a 360 px: la lista como la ven un dueño y un
+administrador, cada ventana con sus avisos, retirarse y llegar a "Mi panel", y el aviso
+en la bandeja de quien se queda.
+
+**Fuera de esta versión.**
+
+- **Avisar cuando el admin de CFBAMX borra una cuenta.** Ahí la persona sale de todas
+  sus organizaciones a la vez, y hoy no se le dice a ninguna.
+- **Que un tesorero, un visor, un editor de roster o un coach se retire solo.** No ven
+  "Quién tiene acceso": lo quita un dueño o un administrador.
+- **Los links de entrega de un equipo**, que genera la liga: no se cancelan al quitar a
+  alguien de la liga (`PD-60`).
 
 ### Cómo está hoy, y qué falta
 

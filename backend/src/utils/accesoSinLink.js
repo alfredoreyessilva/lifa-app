@@ -93,8 +93,9 @@ export function listaDeNombres(nombres) {
 // no tienen padrón que perder.
 //
 // Un equipo siempre conserva un dueño —desde su panel no se quita ni se le cambia
-// el rol a uno—, así que la única persona de un equipo es siempre su único dueño:
-// esta regla cubre también al equipo que se quedaría vacío.
+// el rol al último (utils/salidaDeMiembros.js)—, así que la única persona de un
+// equipo es siempre su único dueño: esta regla cubre también al equipo que se
+// quedaría vacío.
 export function motivoParaNoBorrarCuenta(equipos) {
   const lista = (equipos ?? []).filter(Boolean);
   if (lista.length === 0) return null;

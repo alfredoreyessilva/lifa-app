@@ -27,6 +27,7 @@ import {
   etiquetaDeRol,
   puede,
   rolesConPermiso,
+  rolesQueReparte,
   rolDeInvitacion,
 } from '../../src/utils/orgRoles.js';
 
@@ -54,6 +55,17 @@ test('los valores son seguros de interpolar en el SQL del CHECK', () => {
   for (const rol of TODOS_LOS_ROLES) {
     assert.match(rol, /^[a-z_]+$/, `"${rol}" no es un identificador simple`);
   }
+});
+
+test('un dueño reparte todos los roles; un administrador, todos menos dueño; los demás, ninguno', () => {
+  for (const tipo of TIPOS) {
+    assert.deepEqual(rolesQueReparte(tipo, 'owner'), rolesDeTipo(tipo));
+    assert.deepEqual(rolesQueReparte(tipo, 'admin'), rolesDeTipo(tipo).filter((r) => r !== 'owner'));
+    for (const rol of rolesDeTipo(tipo).filter((r) => r !== 'owner' && r !== 'admin')) {
+      assert.deepEqual(rolesQueReparte(tipo, rol), [], `${rol} en ${tipo}`);
+    }
+  }
+  assert.deepEqual(rolesQueReparte('no existe', 'owner'), []);
 });
 
 test('toda organización puede tener dueño', () => {

@@ -41,9 +41,10 @@ export const PERMISO_POR_AVISO = {
   // puede contestar o invitar, de los dos lados.
   league_team_invite:       'participacion',
   league_team_answer:       'participacion',
-  // Quién entró a la organización.
+  // Quién entró a la organización, y quién salió.
   team_claimed:             'miembros',
   org_admin_claimed:        'miembros',
+  org_member_left:          'miembros',
 };
 
 // Un tipo que nadie clasificó lo leen solo los dueños. Falla cerrado sin ser

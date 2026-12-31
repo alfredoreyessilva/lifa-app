@@ -213,7 +213,7 @@ segundo commit solo para corregirlas.
 - **Una transacción real no se reparte en varias llamadas**: `db.prepare` toma
   una conexión del pool por consulta y del otro lado hay un pooler en modo
   transacción. Si algo tiene que ser atómico, va en **una sola sentencia** con
-  CTEs (ver `POST /organizations/:id/transfer-owner`) o, si no cabe en una, en
+  CTEs (ver `POST /invites/:token/claim`) o, si no cabe en una, en
   `db.transaction(async (tx) => …)` con **todas** sus consultas por
   `tx.prepare` y nada que no sea la base adentro (reglas en
   `config/consultas.js`; primer uso, `PUT /manage/teams/:id`).

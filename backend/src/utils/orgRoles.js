@@ -183,7 +183,7 @@ const PERMISOS_POR_ROL = {
 
 // ── Lo que consume el resto del proyecto ──────────────────────────────────
 //
-// Las cuatro funciones FALLAN CERRADO: un tipo de organización que no existe,
+// Todas estas funciones FALLAN CERRADO: un tipo de organización que no existe,
 // un rol que no existe o un permiso mal escrito devuelven "no" o una lista
 // vacía, nunca un error y nunca acceso. Un typo en una ruta tiene que dejar a
 // alguien fuera, no dejar a todos adentro.
@@ -216,6 +216,15 @@ export function puede(tipo, rol, permiso) {
 // la lista a mano en cada endpoint y que se desincronice.
 export function rolesConPermiso(tipo, permiso) {
   return rolesDeTipo(tipo).filter((rol) => puede(tipo, rol, permiso));
+}
+
+// Los roles que alguien con este rol puede repartir: a quién invita, a quién se
+// los cambia y, por lo mismo, de quién ve el link completo en las invitaciones
+// pendientes. Sin `miembros`, ninguno; el de dueño, solo con `duenos` (README, "La
+// invitación con rol", regla 4).
+export function rolesQueReparte(tipo, rol) {
+  if (!puede(tipo, rol, 'miembros')) return [];
+  return rolesDeTipo(tipo).filter((r) => r !== 'owner' || puede(tipo, rol, 'duenos'));
 }
 
 // Los permisos que trae un rol, ya resueltos. Es lo que viaja al frontend en

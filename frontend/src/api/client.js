@@ -783,8 +783,6 @@ export const api = {
   // endpoint, la diferencia la hace el userId que se le pase.
   removeOrganizationMember: (organizationId, userId, token) =>
     request(`/organizations/${organizationId}/members/${userId}`, { method: 'DELETE', token }),
-  transferOrganizationOwner: (organizationId, userId, token) =>
-    request(`/organizations/${organizationId}/transfer-owner`, { method: 'POST', body: { userId }, token }),
   // Cambiar el rol de alguien que ya está adentro. Antes se hacía mandándole
   // otra invitación; desde que un link es solo para quien todavía no está,
   // es esto.

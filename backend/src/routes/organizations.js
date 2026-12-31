@@ -6,7 +6,11 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { administraOrganizacion, isOrgMember, puedeVerOrganizacion } from '../utils/orgMembers.js';
 import { camposDeFichaSql, organizacionParaQuienLaVe } from '../utils/orgVisibility.js';
 import { organizationAdminRequired } from '../middleware/ownership.js';
-import { rolesDeTipo, etiquetaDeRol, puede, esRolValido } from '../utils/orgRoles.js';
+import { rolesDeTipo, etiquetaDeRol, puede, esRolValido, rolesQueReparte } from '../utils/orgRoles.js';
+import { vigenteSql } from '../utils/invitaciones.js';
+import {
+  avisoDeSalida, motivoParaNoCambiarRol, motivoParaNoSalir, rolesDeLinksQueSeCancelan,
+} from '../utils/salidaDeMiembros.js';
 
 const router = express.Router();
 
@@ -212,11 +216,14 @@ router.put('/:id', authRequired, asyncHandler(async (req, res) => {
 // puede repartir. Es la misma regla que aplica POST /invites/organizations/:id/admins,
 // y se manda ya resuelta para que el selector no tenga que volver a deducirla.
 router.get('/:id/roles', authRequired, organizationAdminRequired, asyncHandler(async (req, res) => {
-  const puedeNombrarDuenos = puede(req.organization.type, req.orgRole, 'duenos');
+  const reparte = rolesQueReparte(req.organization.type, req.orgRole);
   const roles = rolesDeTipo(req.organization.type).map((value) => ({
     value,
     label: etiquetaDeRol(value, req.organization.type),
-    grantable: value === 'owner' ? puedeNombrarDuenos : true,
+    grantable: reparte.includes(value),
+    // De qué roles ve los links quien tenga este: la ventana de "Cambiar rol" dice
+    // con esto cuántas invitaciones se cancelan al bajar a alguien.
+    invite_roles: rolesQueReparte(req.organization.type, value),
   }));
   res.json({ roles });
 }));
@@ -233,64 +240,148 @@ router.get('/:id/members', authRequired, organizationAdminRequired, asyncHandler
     ORDER BY om.created_at ASC
   `).all(req.organization.id);
 
+  // Quién conectó el Mercado Pago de una tienda. Si esa persona se va, los cobros
+  // siguen llegando a su cuenta hasta que un dueño la cambie, y la ventana lo dice.
+  const cobros = req.organization.type === 'store'
+    ? await db.prepare(
+      'SELECT connected_by_user_id FROM store_payment_accounts WHERE organization_id = ? AND disconnected_at IS NULL'
+    ).get(req.organization.id)
+    : null;
+
   // La etiqueta la arma el backend por la misma razón que en las
   // invitaciones: `editor` no se lee nunca "editor" a secas y `treasurer`
   // cambia de nombre según el tipo. `role` crudo se sigue mandando porque es
   // lo que identifica la fila; la etiqueta es para pintarla.
+  //
+  // `invite_roles` son los roles cuyos links esta persona ve en la lista de
+  // pendientes: con eso la pantalla dice cuántos se cancelan al quitarla.
   res.json({
-    members: members.map((m) => ({ ...m, role_label: etiquetaDeRol(m.role, req.organization.type) })),
+    members: members.map((m) => ({
+      ...m,
+      role_label: etiquetaDeRol(m.role, req.organization.type),
+      invite_roles: rolesQueReparte(req.organization.type, m.role),
+      ...(cobros ? { connected_payments: cobros.connected_by_user_id === m.user_id } : {}),
+    })),
   });
 }));
 
-// Quita a alguien como administrador — o te retiras tú, que es el mismo
-// endpoint: quitarse a uno mismo siempre estuvo permitido aquí, lo que faltaba
-// era que de verdad surtiera efecto (ver el bloque de abajo sobre el principal).
+// Corre `trabajo(tx, miembros)` con la organización bloqueada y sus miembros
+// activos leídos DESPUÉS de tomar el candado (README, "Salir de una
+// organización"). La regla es que siempre quede al menos un dueño, y revisarla
+// suelta no alcanza: dos dueños que se retiran al mismo tiempo se verían el uno
+// al otro y se irían los dos.
 //
-// Dos candados, y son distintos:
-//   1. No se deja vaciar la organización: si solo queda un administrador, hay
-//      que invitar a otro antes (nadie se queda sin quien la administre).
-//   2. Al **administrador principal** no se le quita el acceso desde aquí. No
-//      es una regla de cortesía: `leagues.owner_user_id`/`teams.owner_user_id`
-//      lo siguen autorizando por el respaldo de `middleware/ownership.js`, así
-//      que borrar su fila de organization_members lo sacaba de la lista sin
-//      quitarle nada — la pantalla decía que había perdido el acceso y no era
-//      cierto. Primero se cede el puesto (POST /:id/transfer-owner, que mueve
-//      las dos cosas a la vez), y entonces sí se puede quitar o retirarse.
+// `FOR NO KEY UPDATE` y no `FOR UPDATE`: el segundo haría esperar a cualquiera
+// que esté insertando una fila que apunta a esta organización, y aquí nadie le
+// cambia el id.
+function conMiembrosBloqueados(organizationId, trabajo) {
+  return db.transaction(async (tx) => {
+    await tx.prepare('SELECT id FROM organizations WHERE id = ? FOR NO KEY UPDATE').get(organizationId);
+    const miembros = await tx.prepare(`
+      SELECT om.user_id, om.role, u.name
+      FROM organization_members om
+      JOIN users u ON u.id = om.user_id
+      WHERE om.organization_id = ? AND om.status = 'active'
+    `).all(organizationId);
+    return trabajo(tx, miembros);
+  });
+}
+
+// Lo que se hace siempre que alguien deja de ser dueño o sale, después de tocar
+// su fila:
+//
+//   1. Si era quien está en `owner_user_id`, esa columna pasa al dueño más
+//      antiguo que quede. No es un detalle: las guardas siguen autorizando a esa
+//      persona (middleware/ownership.js), y `db.js` la vuelve a dar de alta como
+//      dueña en cada arranque. Sin moverla, quien se fue regresaría sola. Una
+//      organización es de una liga o de un equipo: la otra toca cero filas.
+//   2. Se cancelan los links de los roles que se piden, si siguen vivos. Los
+//      viejos sin rol valen 'admin' (utils/orgRoles.js, `rolDeInvitacion`).
+//
+// Devuelve cuántos links canceló.
+async function soltarPuestoYLinks(tx, organizationId, userId, rolesDeLinks) {
+  for (const tabla of ['leagues', 'teams']) {
+    await tx.prepare(`
+      UPDATE ${tabla} SET owner_user_id = (
+        SELECT om.user_id FROM organization_members om
+         WHERE om.organization_id = ${tabla}.organization_id AND om.user_id <> ?
+           AND om.status = 'active' AND om.role = 'owner'
+         ORDER BY om.created_at, om.id
+         LIMIT 1
+      )
+      WHERE organization_id = ? AND owner_user_id = ?
+    `).run(userId, organizationId, userId);
+  }
+  if (rolesDeLinks.length === 0) return 0;
+  const { changes } = await tx.prepare(`
+    DELETE FROM invites
+     WHERE organization_id = ? AND type = 'org_admin' AND used_at IS NULL
+       AND ${vigenteSql('invites')} AND COALESCE(role, 'admin') = ANY(?)
+  `).run(organizationId, rolesDeLinks);
+  return changes;
+}
+
+const quienLlama = (req) => ({
+  id: req.user.id,
+  puedeDuenos: puede(req.organization.type, req.orgRole, 'duenos'),
+});
+
+// Quita a alguien, o te retiras tú: es el mismo endpoint, la diferencia la hace
+// el userId. Quién puede y quién no, en utils/salidaDeMiembros.js.
+//
+// Al quitar a alguien se cancelan los links que pudo copiar; al retirarse uno
+// mismo, no: nadie lo está sacando.
 router.delete('/:id/members/:userId', authRequired, organizationAdminRequired, asyncHandler(async (req, res) => {
   const targetUserId = Number(req.params.userId);
+  const { id: organizationId, type } = req.organization;
   const esYoMismo = targetUserId === req.user.id;
 
-  const target = await db.prepare(
-    `SELECT role FROM organization_members WHERE organization_id = ? AND user_id = ? AND status = 'active'`
-  ).get(req.organization.id, targetUserId);
-  if (!target) {
-    return res.status(404).json({ error: 'Esa persona no administra esta organización' });
-  }
+  const r = await conMiembrosBloqueados(organizationId, async (tx, miembros) => {
+    const motivo = motivoParaNoSalir({ miembros, userId: targetUserId, quienLlama: quienLlama(req) });
+    if (motivo) return { motivo };
 
-  const { count } = await db.prepare(
-    `SELECT COUNT(*)::int AS count FROM organization_members WHERE organization_id = ? AND status = 'active'`
-  ).get(req.organization.id);
-  if (count <= 1) {
-    return res.status(400).json({
-      error: esYoMismo
-        ? 'Eres la única persona que administra esto — invita a alguien más antes de retirarte'
-        : 'No puedes quitar al único administrador — invita a alguien más antes de quitar este acceso',
+    const objetivo = miembros.find((m) => m.user_id === targetUserId);
+    await tx.prepare('DELETE FROM organization_members WHERE organization_id = ? AND user_id = ?')
+      .run(organizationId, targetUserId);
+    const canceladas = await soltarPuestoYLinks(
+      tx, organizationId, targetUserId,
+      esYoMismo ? [] : rolesDeLinksQueSeCancelan(type, objetivo.role)
+    );
+    return { objetivo, canceladas, llamaDesdeAdentro: miembros.some((m) => m.user_id === req.user.id) };
+  });
+  if (r.motivo) return res.status(r.motivo.status).json({ error: r.motivo.error });
+
+  // A quienes se quedan. Va después y aparte, igual que el aviso de quién entra
+  // (routes/invites.js): si fallara, la persona ya salió, que es lo que importa. A
+  // un medio o una tienda no les llega nada: la bandeja solo recibe avisos de
+  // ligas y equipos.
+  const league = await db.prepare('SELECT id, name FROM leagues WHERE organization_id = ?').get(organizationId);
+  const team = league ? null : await db.prepare('SELECT id, name FROM teams WHERE organization_id = ?').get(organizationId);
+  if (league || team) {
+    // El admin de la plataforma que no es parte de la organización firma como
+    // CFBAMX, igual que cuando agrega a alguien sin link.
+    const firma = req.user.role === 'admin' && !r.llamaDesdeAdentro ? 'CFBAMX' : req.user.name;
+    const { titulo, cuerpo } = avisoDeSalida({
+      nombre: r.objetivo.name,
+      organizacion: (league ?? team).name,
+      tipo: type,
+      rol: r.objetivo.role,
+      quien: esYoMismo ? null : firma,
+      canceladas: r.canceladas,
     });
+    await db.prepare(`
+      INSERT INTO notifications (recipient_type, recipient_id, type, title, body, data)
+      VALUES (?, ?, 'org_member_left', ?, ?, ?)
+    `).run(
+      league ? 'league' : 'team',
+      (league ?? team).id,
+      titulo,
+      cuerpo,
+      JSON.stringify({ organization_id: organizationId, user_id: targetUserId, user_name: r.objetivo.name, role: r.objetivo.role })
+    );
   }
 
-  if (target.role === 'owner') {
-    return res.status(409).json({
-      error: esYoMismo
-        ? 'Eres el administrador principal — nombra a otro administrador principal antes de retirarte'
-        : 'Es el administrador principal — hay que nombrar a otro antes de quitarle el acceso',
-    });
-  }
-
-  await db.prepare(
-    `DELETE FROM organization_members WHERE organization_id = ? AND user_id = ?`
-  ).run(req.organization.id, targetUserId);
-
-  res.json({ ok: true });
+  res.json({ ok: true, canceled_invites: r.canceladas });
 }));
 
 // Cambia el rol de alguien que ya está adentro (2026-09-23). Hasta aquí la
@@ -301,117 +392,45 @@ router.delete('/:id/members/:userId', authRequired, organizationAdminRequired, a
 // es la que la reemplaza.
 //
 // Pide lo mismo que invitar: el permiso `miembros` (lo revisa la guarda), y
-// nombrar dueños es solo de quien tiene `duenos`. Y a un dueño no se le cambia
-// el rol desde aquí: es el mismo candado que tiene DELETE para quitarlo, por
-// la misma razón — el respaldo por `owner_user_id` de ownership.js lo seguiría
-// autorizando, y la pantalla diría algo que no es cierto. Si ese candado se
-// angosta algún día (PD-32), se angosta en los dos lugares.
+// nombrar dueños es solo de quien tiene `duenos`. Desde el 2026-12-30 también
+// sirve con un dueño, y lo hace otro dueño: es la forma de dejar de serlo sin
+// salirse (README, "Salir de una organización").
 router.patch('/:id/members/:userId', authRequired, organizationAdminRequired, asyncHandler(async (req, res) => {
   const targetUserId = Number(req.params.userId);
+  const { id: organizationId, type } = req.organization;
   const role = req.body?.role;
 
-  if (!esRolValido(req.organization.type, role)) {
+  if (!esRolValido(type, role)) {
     return res.status(400).json({
       error: 'Ese rol no existe para este tipo de organización',
-      roles: rolesDeTipo(req.organization.type),
+      roles: rolesDeTipo(type),
     });
   }
 
-  const target = await db.prepare(
-    `SELECT role FROM organization_members WHERE organization_id = ? AND user_id = ? AND status = 'active'`
-  ).get(req.organization.id, targetUserId);
-  if (!target) {
-    return res.status(404).json({ error: 'Esa persona no administra esta organización' });
-  }
+  const r = await conMiembrosBloqueados(organizationId, async (tx, miembros) => {
+    const motivo = motivoParaNoCambiarRol({ miembros, userId: targetUserId, rol: role, quienLlama: quienLlama(req) });
+    if (motivo) return { motivo };
 
-  if (target.role === 'owner') {
-    return res.status(409).json({ error: 'A un dueño no se le cambia el rol desde aquí' });
-  }
-  if (role === 'owner' && !puede(req.organization.type, req.orgRole, 'duenos')) {
-    return res.status(403).json({ error: 'Solo un dueño puede nombrar a otro dueño' });
-  }
-
-  // `role <> 'owner'` repite el candado de arriba dentro de la sentencia: entre
-  // la lectura y la escritura alguien pudo haber nombrado dueño a esta persona.
-  await db.prepare(`
-    UPDATE organization_members SET role = ?
-     WHERE organization_id = ? AND user_id = ? AND status = 'active' AND role <> 'owner'
-  `).run(role, req.organization.id, targetUserId);
-
-  res.json({ ok: true, user_id: targetUserId, role, role_label: etiquetaDeRol(role, req.organization.type) });
-}));
-
-// Cede el puesto de administrador principal a otro administrador ya existente.
-//
-// Mueve DOS cosas que tienen que viajar juntas o no viajar: el `role` en
-// organization_members y el `owner_user_id` de la liga o el equipo detrás de
-// esta organización. Si se movieran por separado, quedaría un principal en la
-// lista y otro distinto autorizado por el respaldo de ownership.js — que es
-// exactamente el desajuste que hacía que "quitar" no quitara nada.
-//
-// Va en UNA sola sentencia con CTEs, no en varias seguidas, porque `db.prepare`
-// toma una conexión del pool por consulta (y del otro lado hay un pooler en
-// modo transacción): un BEGIN/COMMIT repartido en varias llamadas no tiene
-// garantizada la misma conexión. Una sentencia sí es atómica pase lo que pase.
-router.post('/:id/transfer-owner', authRequired, organizationAdminRequired, asyncHandler(async (req, res) => {
-  const nuevoUserId = Number(req.body?.userId);
-  if (!nuevoUserId) {
-    return res.status(400).json({ error: 'Falta decir a quién se le cede el puesto' });
-  }
-
-  // Quién puede ceder: un DUEÑO, y lo que cede es lo suyo.
-  //
-  // Antes esto preguntaba "¿eres el owner?" buscando la única fila con ese
-  // rol. Desde el paso 4 puede haber varios dueños a la vez, así que esa
-  // consulta devolvía uno al azar y solo ese podía ceder — los demás dueños
-  // se quedaban fuera de una decisión que sí les toca. Ahora se pregunta por
-  // el permiso, que es lo que `utils/orgRoles.js` sabe contestar, y quien cede
-  // es quien llama. Un administrador sigue sin poder: nombrarse principal a sí
-  // mismo y después quitar a quien lo invitó es exactamente la escalera que
-  // este candado existe para cortar.
-  if (req.user.role !== 'admin' && !puede(req.organization.type, req.orgRole, 'duenos')) {
-    return res.status(403).json({ error: 'Solo un dueño puede ceder el puesto principal' });
-  }
-  if (nuevoUserId === req.user.id) {
-    return res.status(400).json({ error: 'Ya tienes tú el puesto' });
-  }
-
-  const destino = await db.prepare(
-    `SELECT 1 FROM organization_members WHERE organization_id = ? AND user_id = ? AND status = 'active'`
-  ).get(req.organization.id, nuevoUserId);
-  if (!destino) {
-    return res.status(400).json({ error: 'Esa persona todavía no administra esto — invítala primero' });
-  }
-
-  // Las dos ramas `UPDATE ... leagues` / `UPDATE ... teams` no se estorban:
-  // una organización es de una liga o de un equipo, nunca de las dos, así que
-  // la que no aplique afecta cero filas.
-  // `user_id = ?` y NO `role = 'owner'`: desde el paso 4 puede haber VARIOS
-  // dueños a la vez, y degradarlos a todos para promover a uno los tumbaba a
-  // los dos de un golpe. Solo se mueve quien de verdad cede — el que hoy tiene
-  // el puesto—, y los demás dueños se quedan como estaban.
-  await db.prepare(`
-    WITH ceder AS (
-      UPDATE organization_members SET role = 'admin'
+    const { role: antes } = miembros.find((m) => m.user_id === targetUserId);
+    if (antes === role) return { canceladas: 0 };
+    await tx.prepare(`
+      UPDATE organization_members SET role = ?
        WHERE organization_id = ? AND user_id = ? AND status = 'active'
-      RETURNING user_id
-    ), recibir AS (
-      UPDATE organization_members SET role = 'owner'
-       WHERE organization_id = ? AND user_id = ? AND status = 'active'
-      RETURNING user_id
-    ), liga AS (
-      UPDATE leagues SET owner_user_id = ? WHERE organization_id = ?
-      RETURNING id
-    )
-    UPDATE teams SET owner_user_id = ? WHERE organization_id = ?
-  `).run(
-    req.organization.id, req.user.id,
-    req.organization.id, nuevoUserId,
-    nuevoUserId, req.organization.id,
-    nuevoUserId, req.organization.id
-  );
+    `).run(role, organizationId, targetUserId);
+    if (role === 'owner') return { canceladas: 0 };
+    return {
+      canceladas: await soltarPuestoYLinks(tx, organizationId, targetUserId, rolesDeLinksQueSeCancelan(type, antes, role)),
+    };
+  });
+  if (r.motivo) return res.status(r.motivo.status).json({ error: r.motivo.error });
 
-  res.json({ ok: true });
+  res.json({
+    ok: true,
+    user_id: targetUserId,
+    role,
+    role_label: etiquetaDeRol(role, type),
+    canceled_invites: r.canceladas,
+  });
 }));
 
 export default router;
