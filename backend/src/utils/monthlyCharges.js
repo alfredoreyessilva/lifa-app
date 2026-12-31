@@ -44,7 +44,7 @@ const NOMBRE_INDICE = 'idx_club_ledger_auto_cycle';
 let indicePresente;
 
 // El índice es la única protección contra el doble cobro, y si su migración
-// falla el servidor arranca igual (ver el SAVEPOINT en config/db.js; desde
+// falla el servidor arranca igual (ver CORRER_PASOS en config/db.js; desde
 // PD-62 avisa, pero avisar no es detenerse). O sea: el índice podría no
 // existir. Antes que insertar sin protección, esto se niega a
 // insertar — una negativa ruidosa es mejor que una corrupción callada.

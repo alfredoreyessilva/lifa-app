@@ -74,9 +74,12 @@ Con la cadencia real del cron (PD-02), nada lo mantiene despierto.
 `cron.yml`, que despierta a Render: de las últimas 20, 14 tardaron de 31 a 58 s
 (lo encontraron dormido) y 6, de 8 a 10 s.
 
-**De qué está hecha la espera**, según el log de Render del 2026-12-31: desde que
-empieza a correr `npm start` pasan 31 s, y 18.8 son los 300 pasos del esquema
-(`config/schema/`), que viajan a la base uno por uno.
+**De qué estaba hecha la espera**, según el log de Render del 2026-12-31: desde que
+empezaba a correr `npm start` pasaban 31 s, y 18.8 eran los 300 pasos del esquema,
+que viajaban a la base uno por uno. Desde ese día viajan juntos (README, "Los 300
+pasos, en un viaje"): contra `desarrollo-local` pasaron de 12.6 s a 0.6. En Render la
+espera debería bajar de ~40 s a poco más de 20, y **falta medirlo**. No la quita:
+Render se sigue durmiendo.
 
 Salidas:
 

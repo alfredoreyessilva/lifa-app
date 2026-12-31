@@ -302,9 +302,9 @@ export default async function billing(run) {
   //     del índice y la siguiente corrida lo reviviría.
   //  2. La columna nace NULL en el 100% de las filas existentes, así que el
   //     índice se crea sobre CERO filas y no puede fallar por duplicados
-  //     históricos. Importa porque run() se traga los errores de cada
-  //     migración (ver el SAVEPOINT de initSchema): un índice que fallara
-  //     aquí no aparecería en ningún log y nadie se enteraría.
+  //     históricos. Importa porque un paso que falla no detiene el arranque
+  //     (ver CORRER_PASOS, en ../db.js): llega un correo, pero mientras tanto
+  //     la mensualidad no se genera (ver hayIndice() en utils/monthlyCharges.js).
   //
   // Sin CONCURRENTLY a propósito: no puede correr dentro de un bloque de
   // transacción, y initSchema() envuelve todo en BEGIN.

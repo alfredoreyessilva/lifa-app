@@ -47,8 +47,8 @@ function huellaDe(tipo, partes) {
 }
 
 // El arranque terminó. `guardado` es false cuando Postgres contestó ROLLBACK al
-// COMMIT, que no lanza error: ahí no se guardó nada. run() está hecho para que no
-// pase; si pasa, es lo más grave que puede decir este aviso.
+// COMMIT, que no lanza error: ahí no se guardó nada. initSchema() está hecho para que
+// no pase; si pasa, es lo más grave que puede decir este aviso.
 export function avisoDeFallas({ fallas, guardado }) {
   if (guardado && fallas.length === 0) return null;
 

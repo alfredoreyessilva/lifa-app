@@ -156,6 +156,37 @@ async function transaction(trabajo) {
 
 const db = { prepare, exec, transaction };
 
+// Corre los pasos del esquema uno tras otro, DENTRO de Postgres, y regresa solo los que
+// fallaron. Existe para no hacer un viaje por paso: son 300, y en Render tardaban 18.8 s
+// que casi todos eran espera de ida y vuelta (PD-03, README, "Los 300 pasos, en un viaje").
+//
+// Cada paso va en su propio bloque con EXCEPTION, que es un SAVEPOINT: el que falla se
+// deshace solo y los demás siguen. Sin eso, en Postgres UNA instrucción fallida echa a
+// perder la transacción entera. Un error de sintaxis también es de su paso y de nadie
+// más, porque EXECUTE revisa cada texto hasta que le toca.
+//
+// `n := i` no sobra: la variable de un FOR es del FOR y tapa a la que se devuelve, así
+// que usar `n` ahí regresaría NULL y no se sabría qué paso falló.
+//
+// Es temporal (`pg_temp`) y se borra antes del COMMIT: del otro lado hay un pooler que
+// reusa la sesión, y el siguiente arranque la encontraría ya creada.
+const CORRER_PASOS = `
+  CREATE FUNCTION pg_temp.correr_pasos(pasos text[])
+  RETURNS TABLE (n int, codigo text, motivo text)
+  LANGUAGE plpgsql AS $f$
+  BEGIN
+    FOR i IN 1 .. array_length(pasos, 1) LOOP
+      BEGIN
+        EXECUTE pasos[i];
+      EXCEPTION WHEN OTHERS THEN
+        n := i;
+        codigo := SQLSTATE;
+        motivo := SQLERRM;
+        RETURN NEXT;
+      END;
+    END LOOP;
+  END $f$`;
+
 // Devuelve cómo le fue: `{ pasos, ms, fallas, guardado }`. Que un paso falle no
 // detiene el arranque; server.js se lo pasa a config/avisoDeArranque.js para que
 // llegue un correo.
@@ -185,47 +216,18 @@ export async function initSchema() {
   // la transacción, que es justo lo que este candado necesita.
   const MIGRATION_LOCK_KEY = 727272; // número arbitrario, solo debe ser el mismo en todas las instancias
 
-  const client = await getPool().connect();
-
-  // Cada migración va dentro de su propio SAVEPOINT. Sin esto, meter todo en
-  // una transacción cambiaría el comportamiento: en Postgres, UNA instrucción
-  // fallida aborta la transacción entera y todas las siguientes revientan con
-  // "current transaction is aborted". Con savepoint, una migración que falla
-  // (porque ya se había aplicado, típicamente) se deshace sola y el resto
-  // sigue igual que antes.
+  // Aquí todavía no se corre nada: run() solo junta los pasos, en orden, y viajan juntos
+  // más abajo. Por eso un paso no puede preguntarle algo a la base para decidir el que
+  // sigue: esa decisión va dentro de su SQL.
   //
-  // La falla se anota en `fallas`. Un paso que falla en TODOS los arranques y no
-  // importa lo dice con `seEspera` y su código de Postgres; con cualquier otro
-  // código, ese mismo paso sí se anota.
-  const inicio = Date.now();
-  const fallas = [];
-  let pasos = 0;
+  // Un paso que falla en TODOS los arranques y no importa lo dice con `seEspera` y su
+  // código de Postgres; con cualquier otro código, ese mismo paso sí se anota.
+  const pasos = [];
+  const run = async (sql, { seEspera } = {}) => { pasos.push({ sql, seEspera }); };
+  for (const tramo of ESQUEMA) await tramo(run);
 
-  async function run(sql, { seEspera } = {}) {
-    pasos += 1;
-    try {
-      // El SAVEPOINT del paso siguiente se crea al final de este, y el del
-      // primero, antes de empezar. No puede ir en el mensaje de su propio paso:
-      // Postgres revisa la sintaxis del mensaje completo antes de correrlo, así
-      // que con un error de sintaxis tampoco se creaba, y el regreso se iba hasta
-      // el último que hubiera quedado —o a ninguno—, deshaciendo en silencio
-      // pasos que ya habían salido bien.
-      //
-      // Las tres instrucciones viajan en UN solo mensaje, no en tres. No es
-      // microoptimización: son ~300 migraciones y cada viaje de ida y vuelta a
-      // Neon cuesta ~100ms, así que separarlas le sumaba medio minuto a cada
-      // arranque en frío. Se puede porque ninguna migración lleva parámetros
-      // (todas son SQL literal), que es lo que habilita el protocolo simple.
-      await client.query(`${sql}; RELEASE SAVEPOINT paso; SAVEPOINT paso;`);
-    } catch (err) {
-      // Si una migración puntual falla (ej. ya existía), no se detiene el resto
-      // del arranque. Deshacer hasta el SAVEPOINT deja la transacción sana para la
-      // migración siguiente, y no lo gasta: le sirve también a ella.
-      await client.query('ROLLBACK TO SAVEPOINT paso').catch(() => {});
-      const falla = anotarFalla(sql, err, seEspera);
-      if (falla) fallas.push(falla);
-    }
-  }
+  const client = await getPool().connect();
+  const inicio = Date.now();
 
   try {
     await client.query('BEGIN');
@@ -235,11 +237,19 @@ export async function initSchema() {
     // error que se vea en los logs a quedarse esperando sin decir nada.
     await client.query("SET LOCAL lock_timeout = '60s'");
     await client.query('SELECT pg_advisory_xact_lock($1)', [MIGRATION_LOCK_KEY]);
-    await client.query('SAVEPOINT paso'); // el del primer paso; ver run()
 
-    for (const tramo of ESQUEMA) await tramo(run);
+    await client.query(CORRER_PASOS);
+    const { rows } = await client.query(
+      'SELECT n, codigo, motivo FROM pg_temp.correr_pasos($1)', [pasos.map((p) => p.sql)],
+    );
+    await client.query('DROP FUNCTION pg_temp.correr_pasos(text[])');
 
-    // Si la transacción se hubiera perdido a pesar de run(), Postgres contesta
+    const fallas = rows.map(({ n, codigo, motivo }) => {
+      const { sql, seEspera } = pasos[n - 1];
+      return anotarFalla(sql, { code: codigo, message: motivo }, seEspera);
+    }).filter(Boolean);
+
+    // Si la transacción se hubiera perdido a pesar de todo, Postgres contesta
     // ROLLBACK a este COMMIT y no lanza ningún error: sin mirar la respuesta,
     // parecería que todo se guardó.
     const { command } = await client.query('COMMIT');
@@ -247,10 +257,10 @@ export async function initSchema() {
     const ms = Date.now() - inicio;
 
     for (const f of fallas.slice(0, 10)) console.error(`[db] Falló un paso del arranque: ${f.paso} — ${f.motivo}`);
-    if (guardado) console.log(`[db] Esquema al día: ${pasos} pasos en ${(ms / 1000).toFixed(1)} s, ${fallas.length} con falla.`);
-    else console.error(`[db] NINGUNO de los ${pasos} pasos del arranque se guardó: la transacción se deshizo.`);
+    if (guardado) console.log(`[db] Esquema al día: ${pasos.length} pasos en ${(ms / 1000).toFixed(1)} s, ${fallas.length} con falla.`);
+    else console.error(`[db] NINGUNO de los ${pasos.length} pasos del arranque se guardó: la transacción se deshizo.`);
 
-    return { pasos, ms, fallas, guardado };
+    return { pasos: pasos.length, ms, fallas, guardado };
   } catch (err) {
     // El ROLLBACK suelta el candado por sí solo (es de transacción). Se
     // registra el error en vez de tragárselo: una migración que no se aplicó

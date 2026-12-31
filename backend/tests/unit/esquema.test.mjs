@@ -1,7 +1,7 @@
 // El esquema vive en varios archivos (config/schema/, PD-28) y se corre en el orden de
 // su index.js. Lo que se arriesga al partirlo no da error al arrancar: un archivo que
 // nadie importó no se corre, y uno fuera de lugar pide una columna de una tabla que
-// todavía no existe. run() anota la falla y el servidor sirve igual. Esto lo ve antes.
+// todavía no existe. La falla se anota y el servidor sirve igual. Esto lo ve antes.
 //
 // Los pasos se piden con un `run` de mentira que solo los guarda: no hace falta Postgres.
 

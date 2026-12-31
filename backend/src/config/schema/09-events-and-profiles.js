@@ -304,7 +304,7 @@ export default async function eventsAndProfiles(run) {
   //
   // Mismo patrón que `finished`: el CHECK se rehace con DROP + ADD. El ADD
   // de arriba, sin 'published', va a fallar en cuanto exista una fila de este
-  // tipo; su SAVEPOINT lo deshace sin tocar lo demás (ver run()), y este par
+  // tipo; se deshace solo, sin tocar lo demás (ver CORRER_PASOS), y este par
   // deja el CHECK completo.
   await run(`ALTER TABLE match_events DROP CONSTRAINT IF EXISTS match_events_type_check`);
   await run(`ALTER TABLE match_events ADD CONSTRAINT match_events_type_check CHECK (type IN ('final_score', 'schedule_change', 'finished', 'published'))`);

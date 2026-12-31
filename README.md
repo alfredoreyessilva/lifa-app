@@ -4950,20 +4950,41 @@ Ahora usa `pg_advisory_xact_lock()`, que se suelta solo al terminar la
 transacción pase lo que pase (commit, rollback, o que se caiga el proceso), y
 el pooler mantiene la misma conexión de servidor mientras dura. Para no perder
 la tolerancia a fallos de antes —una migración que ya se había aplicado no
-detiene el arranque— cada instrucción va en su propio `SAVEPOINT`; sin eso,
+detiene el arranque— cada instrucción se deshace sola si falla; sin eso,
 dentro de una transacción la primera que fallara abortaría todas las
-siguientes. Las tres instrucciones del savepoint viajan en **un solo mensaje**:
-entonces eran ~150 migraciones y separarlas le sumaba medio minuto a cada
-arranque en frío. Medido contra la base real: 9s, igual que antes del cambio, y
-corriéndolo dos veces seguidas no queda ningún candado colgado. El 2026-12-31
-son 300 pasos y tardan de 11 a 15 s contra `desarrollo-local`, medidos desde
-México, y 18.8 s en Render, que lo dice en su log en cada arranque.
+siguientes. Corriéndolo dos veces seguidas no queda ningún candado colgado.
+
+### Los 300 pasos, en un viaje
+
+Hasta el 2026-12-31 cada paso del esquema era un viaje de ida y vuelta a la base.
+Con ~150 costaban 9 s; ya eran 300, y en Render tardaban **18.8 s** de los ~40 que
+tarda en despertar (`PD-03`). Casi todo era espera: la base los corre en menos de un
+segundo.
+
+Ahora `run()` solo junta los pasos y viajan en un mensaje. Los corre uno por uno una
+función temporal que vive en la base mientras dura la transacción (`CORRER_PASOS`, en
+`config/db.js`), y que regresa solo los que fallaron. Medido contra
+`desarrollo-local`: de 12.6 s a 0.6.
+
+- **Un paso roto pierde solo ese paso**, igual que antes. Se comprobó corriendo el
+  código de antes y el nuevo con las mismas siete fallas a propósito —sintaxis, un
+  dato repetido, un paso de dos instrucciones donde falla la segunda, y otras—: los
+  dos dicen lo mismo de cada una y dejan el mismo esquema.
+- **Un paso ya no puede preguntarle nada a la base para decidir el siguiente**, porque
+  al armarlos todavía no se ha corrido ninguno. Ninguno lo hacía; si hace falta, la
+  decisión va dentro de su SQL.
+- **Las tablas se quedan bloqueadas mucho menos.** Un `ALTER TABLE` aparta la tabla
+  hasta que termina la transacción, aunque no cambie nada. Si el servidor de antes
+  sigue atendiendo mientras arranca el nuevo, que es lo que pasa en un despliegue, sus
+  consultas esperaban a que acabaran los 300: una de `teams` esperó 12.3 s, y ahora
+  0.3. Es muy probable que de ahí salieran los 500 de levantar un segundo backend
+  (ver "Cómo correrlo en local"). La regla de no levantarlo sigue igual.
 
 ### El esquema, por partes
 
 Hasta el 2026-12-31 todo vivía en `config/db.js`: 2,845 líneas, de las que 2,580
-eran el esquema (`PD-28`). Ahora `db.js` tiene 266 y se queda con la conexión, el
-candado contra producción y **cómo** se corre un paso; **qué** se corre está en once
+eran el esquema (`PD-28`). Ahora `db.js` tiene menos de 300 y se queda con la
+conexión, el candado contra producción y **cómo** se corren los pasos; **qué** se corre está en once
 archivos de `config/schema/`, y `schema/index.js` dice en qué orden.
 
 **Van en el orden en que se fueron creando, no ordenados por tabla.** Juntar todo lo
@@ -4980,10 +5001,10 @@ Lo cuida `tests/unit/esquema.test.mjs`, que también revisa que ningún paso use
 tabla que todavía no existe.
 
 **Lo que no se hizo es congelar los pasos viejos** en un esquema base para no
-correrlos cada vez. Se pensó para que el arranque tardara menos, y tiene un costo: los
-`CHECK` de roles se rehacen en cada arranque con la lista de `utils/orgRoles.js`, así
-que congelados rechazarían un rol nuevo. Lo que tarda el arranque es parte de
-`PD-03`.
+correrlos cada vez. Se pensó para que el arranque tardara menos, y desde que viajan
+juntos ya no hace falta. Además tenía un costo: los `CHECK` de roles se rehacen en cada
+arranque con la lista de `utils/orgRoles.js`, así que congelados rechazarían un rol
+nuevo.
 
 ### Cuando falla un paso del arranque
 
@@ -5026,9 +5047,8 @@ Postgres revisa la sintaxis del mensaje entero antes de correrlo: con un error d
 sintaxis no se creaba, el regreso se iba hasta el de alguna falla anterior —o a
 ninguno— y se deshacían en silencio pasos que ya habían salido bien. En una base
 vacía, un solo error de sintaxis dejaba 308 de las 1,419 piezas del esquema
-(columnas, restricciones e índices), y el servidor arrancaba. Ahora el
-`SAVEPOINT` de un paso lo crea el anterior: los mismos viajes, y un error de
-sintaxis pierde solo su paso.
+(columnas, restricciones e índices), y el servidor arrancaba. Ahora la base revisa
+cada paso hasta que le toca, y un error de sintaxis pierde solo el suyo.
 
 **Para comprobar que el correo llega**: `node scripts/probar-aviso-de-arranque.mjs`,
 desde `backend/`, enseña qué mandaría, y con `--confirm` manda una falla de

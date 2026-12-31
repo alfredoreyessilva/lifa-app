@@ -1,5 +1,7 @@
 // El esquema COMPLETO, en el orden en que se fue creando. Cada archivo recibe `run`, y
-// cada `run()` es un paso del arranque (initSchema(), en ../db.js).
+// cada `run()` es un paso del arranque (initSchema(), en ../db.js). `run()` no corre nada
+// todavía: junta los pasos, que viajan todos en un mensaje. Un paso no puede leer de la
+// base para decidir el siguiente; esa decisión va dentro de su SQL.
 //
 // El orden es la historia, no un índice por tema: una tabla nace en un archivo y sus
 // columnas nuevas pueden estar en otro más adelante. Para ver todo lo de una tabla,

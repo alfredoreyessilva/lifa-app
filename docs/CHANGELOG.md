@@ -15,6 +15,24 @@ entradas traen el post-mortem del bug que las provocó.
 
 ### Cambios
 
+- **El servidor arranca más rápido: los 300 pasos del esquema van en un solo viaje (2026-12-31,
+  parte de PD-03).** Cada paso era una ida y vuelta a la base, y en Render sumaban 18.8 s de los ~40
+  que tarda en despertar. README, "Los 300 pasos, en un viaje".
+  - **Cuánto baja.** Contra `desarrollo-local`, de 12.6 s a 0.6. En Render debería quedar en poco más
+    de 20 s en total; falta medirlo. PD-03 sigue abierto porque Render se sigue durmiendo.
+  - **Lo que encontró medirlo.** Mientras un servidor arranca, las consultas de otro que ya está
+    atendiendo se quedaban esperando a que acabaran los pasos: 12.3 s una consulta de equipos. Le
+    podía pasar a quien entrara durante un despliegue. Ahora, 0.3.
+  - **Qué no cambia.** Un paso que falla sigue perdiendo solo ese paso, y el correo de Sentry dice lo
+    mismo. No se tocó ningún paso.
+  - **Verificado en `desarrollo-local`.** El código de antes y el nuevo, en bases vacías y con las
+    mismas siete fallas a propósito: mismo esquema, mismas fallas con el mismo texto. Sobre los datos
+    de la rama, por el pooler y tres arranques seguidos: del segundo en adelante no se mueve una fila
+    (el primero movió las de los rellenos que corren siempre, en ligas de las suites). Tres servidores
+    a la vez se esperan y los tres quedan bien. Las once suites: 1,320 comprobaciones y 0 fallas, en
+    119 s (antes 185). Unitarias: 1060 (550 + 510), 5 nuevas.
+  - En producción desde el 2026-12-31.
+
 - **`styles.css` y `db.js` se parten en tramos (2026-12-31, cierra PD-28).** Eran los dos archivos
   más largos que quedaban, con 7,344 y 2,845 líneas. Nada cambia en la app. README, "Los estilos,
   por partes" y "El esquema, por partes".

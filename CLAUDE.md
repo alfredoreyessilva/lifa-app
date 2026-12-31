@@ -132,10 +132,11 @@ Ninguna ruta toma a un jugador por su id sin comprobar antes que está, o estuvo
 en un roster que quien pregunta puede ver.
 
 **8. El esquema se agrega, no se edita.** `db.js` corre los 300 pasos de
-`config/schema/`, idempotentes, en cada arranque, protegidos con
-`pg_advisory_xact_lock()` y un `SAVEPOINT` por migración. Una migración ya aplicada
-no se toca ni se cambia de lugar: se agrega otra al final del último archivo con su
-`ALTER`.
+`config/schema/`, idempotentes, en cada arranque, en un solo viaje y protegidos con
+`pg_advisory_xact_lock()`; el que falla se deshace solo. Una migración ya aplicada no
+se toca ni se cambia de lugar: se agrega otra al final del último archivo con su
+`ALTER`. `run()` solo junta los pasos: ninguno puede leer de la base para decidir el
+siguiente.
 
 **9. A quien solo viene a pagar o a ver, no se le pide cuenta.** El estado de
 cuenta del papá (`/cuenta/:token`) vive fuera de `ProtectedRoute` y el token *es*
