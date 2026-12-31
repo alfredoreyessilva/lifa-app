@@ -7,7 +7,8 @@
 // equipo tiene que poder probarse sin Postgres. Las consultas las hace
 // `routes/organizations.js`, con la organización bloqueada, y le pasa aquí las
 // filas.
-import { etiquetaDeRol, rolesQueReparte } from './orgRoles.js';
+import { etiquetaDeRol, puede, rolesQueReparte } from './orgRoles.js';
+import { listaDeNombres } from './accesoSinLink.js';
 
 const esDueno = (m) => m.role === 'owner';
 
@@ -95,18 +96,34 @@ export function rolesDeLinksQueSeCancelan(tipo, antes, despues = null) {
   return rolesQueReparte(tipo, antes).filter((rol) => !sigueViendo.includes(rol));
 }
 
+// ¿Deja de poder entregar equipos al pasar de `antes` a `despues` (null es salir)?
+// Entonces se cancelan también los links de entrega vivos de su liga, que veía desde
+// la fila de cada equipo. En un equipo o una tienda nadie tiene ese permiso.
+export function dejaDeEntregar(tipo, antes, despues = null) {
+  return puede(tipo, antes, 'entregar_equipos') && !(despues && puede(tipo, despues, 'entregar_equipos'));
+}
+
 // El aviso a quienes se quedan (`org_member_left`).
 //
 //   nombre          de quien salió
 //   organizacion    el nombre de la liga o el equipo
 //   quien           el nombre de quien le quitó el acceso, o null si se retiró
 //   canceladas      cuántas invitaciones se fueron con su salida
-export function avisoDeSalida({ nombre, organizacion, tipo, rol, quien = null, canceladas = 0 }) {
+//   entregas        los nombres de los equipos cuyo link de entrega se canceló. Van
+//                   todos: este aviso es lo único que después dice a quién hay que
+//                   mandarle otro
+export function avisoDeSalida({ nombre, organizacion, tipo, rol, quien = null, canceladas = 0, entregas = [] }) {
   const frases = [
     quien ? `${quien} le quitó el acceso.` : 'Se retiró por su cuenta.',
     `Su rol era ${etiquetaDeRol(rol, tipo) ?? rol}.`,
   ];
   if (canceladas === 1) frases.push('Se canceló 1 invitación pendiente que pudo copiar.');
   if (canceladas > 1) frases.push(`Se cancelaron ${canceladas} invitaciones pendientes que pudo copiar.`);
+  if (entregas.length === 1) {
+    frases.push(`Se canceló el link de entrega de ${entregas[0]}: si ya se había mandado, hay que generar otro.`);
+  }
+  if (entregas.length > 1) {
+    frases.push(`Se cancelaron los links de entrega de ${listaDeNombres(entregas)}: si ya se habían mandado, hay que generar otros.`);
+  }
   return { titulo: `${nombre} ya no tiene acceso a ${organizacion}`, cuerpo: frases.join(' ') };
 }

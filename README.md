@@ -3459,6 +3459,8 @@ Por eso es el único link del que puede haber uno solo.
   tiene la liga, esa es la puerta trasera al padrón que "entregado es entregado"
   vino a cerrar. Con este candado, el primero entrega el equipo y el segundo ya
   no sirve.
+- **Se cancela sola si quitan de la liga a quien la pudo copiar**, un dueño o un
+  administrador, y la ventana dice de qué equipos (ver "Salir de una organización").
 - **Antes de la entrega no hay invitaciones con rol a ese equipo.**
   `POST /invites/organizations/:id/admins` sobre la organización de un equipo
   sin miembros contesta 409 ("primero se entrega el perfil"). Ninguna liga llega
@@ -3644,7 +3646,7 @@ Las reglas, y por qué:
   hecho —alguien entró— con otra causa, y lo ven los mismos roles. En la
   entrega, la liga recibe `team_claimed` con *"CFBAMX le entregó el perfil a Ana
   López, que ahora administra su información."*, porque el del link dice
-  "inició sesión con el link que le compartiste", y aquí eso no pasó. A un medio
+  "recibió el perfil con el link de entrega", y aquí eso no pasó. A un medio
   o a una tienda no les llega nada, igual que con un link: la bandeja solo
   recibe avisos de ligas y equipos.
 - **La persona** no recibe nada de la app: la bandeja no tiene avisos por
@@ -3766,7 +3768,8 @@ siguiente despliegue o la siguiente vez que Render despertara.
    cancelan los que esa persona podía ver: todos si era dueño, y los que no son de
    dueño si era administrador, que esos nunca los ve. Los demás roles no ven
    ninguno. **Si se retira por su cuenta, los links siguen vivos**: nadie la está
-   sacando, y pueden estar en el WhatsApp de veinte coaches.
+   sacando, y pueden estar en el WhatsApp de veinte coaches. Los links de entrega de
+   los equipos de una liga siguen la misma regla (abajo, "Los links de entrega").
 4. **Se avisa a quienes se quedan**: "Ana López ya no tiene acceso a Liga del Valle"
    (`org_member_left`), con quién la quitó o que se retiró, el rol que tenía y cuántas
    invitaciones se cancelaron con su salida. Lo ven los mismos que ven quién entra:
@@ -3791,15 +3794,38 @@ siguiente despliegue o la siguiente vez que Render despertara.
 - **Quien se retira sale del panel** y llega a "Mi panel", que ya no lo enseña. Antes
   se quedaba en una pantalla que contestaba "No tienes permiso".
 
+**Los links de entrega.** Decidido por Alfredo el 2026-12-30. Cierra `PD-60`. El dueño
+y el administrador de una liga ven también el link de entrega de cada equipo sin
+entregar, y con ese link alguien se queda de dueño del equipo una sola vez, sin vuelta.
+
+- **Al quitar a esa persona se cancelan los que sigan vivos, y la ventana dice de qué
+  equipos.** Con sus nombres y no con un número, y todos aunque sean muchos: ese link
+  suele estar ya en el WhatsApp de un representante, y quien se queda tiene que saber
+  a quién mandarle otro. No se pregunta uno por uno, porque quien quita a alguien no
+  tiene cómo saber cuáles copió.
+- **Bajarla a tesorero o a visor también los cancela**: deja de poder entregar equipos.
+  De dueño a administrador no, que los sigue viendo. Y si se retira por su cuenta
+  siguen vivos, igual que las invitaciones con rol.
+- **Un equipo ya entregado no se nombra**, aunque le haya quedado un link sin usar: ese
+  link ya no abre nada, y pedirle a alguien que genere otro sería mandarlo a un botón
+  que no existe.
+- **El aviso a quienes se quedan dice de qué equipos**, para que lo sepa también quien
+  no hizo el cambio y sí había mandado el link.
+- **El aviso de la entrega dice quién recibió el equipo** (`team_claimed`): *"Ana López
+  recibió el perfil con el link de entrega y ahora administra su información."* Antes
+  decía que "el equipo" había iniciado sesión, sin nombre, y ese aviso es lo único con
+  lo que una liga se da cuenta de que su link lo usó otra persona.
+
 | Método | Ruta | Qué hace |
 |-|-|-|
-| GET | `/organizations/:id/members` | Suma `invite_roles` (de qué roles ve los links cada quien) y, en una tienda, `connected_payments` |
-| DELETE | `/organizations/:id/members/:userId` | Quita a alguien, o se retira uno mismo. 403 si es dueño y quien quita no lo es; 409 si es el único dueño. Contesta `canceled_invites` |
-| PATCH | `/organizations/:id/members/:userId` | Cambia el rol, también el de un dueño, con las mismas dos respuestas. Contesta `canceled_invites` |
+| GET | `/organizations/:id/members` | Suma `invite_roles` (de qué roles ve los links cada quien), `hands_over_teams` (si ve los de entrega) y, en una tienda, `connected_payments` |
+| DELETE | `/organizations/:id/members/:userId` | Quita a alguien, o se retira uno mismo. 403 si es dueño y quien quita no lo es; 409 si es el único dueño. Contesta `canceled_invites` (cuántas) y `canceled_handovers` (los nombres de los equipos) |
+| PATCH | `/organizations/:id/members/:userId` | Cambia el rol, también el de un dueño, con las mismas dos respuestas. Contesta lo mismo |
+| GET | `/invites/organizations/:id` | Suma `handovers`: los equipos de la liga con un link de entrega vivo, sin el link |
 
 Las reglas que no necesitan la base viven en `utils/salidaDeMiembros.js`, con sus
 pruebas; lo que la pantalla ofrece sobre cada persona, en `utils/miembros.js` del
-frontend; el recorrido completo, en la sección 24 de `invites-roles.e2e.mjs`.
+frontend; el recorrido completo, en las secciones 24 y 25 de `invites-roles.e2e.mjs`.
 
 **En producción desde el 2026-12-30.** Antes se verificó contra `desarrollo-local`:
 `invites-roles.e2e.mjs`, 460 ok y 0 fallas; contra el código de antes marca 28. La
@@ -3809,14 +3835,20 @@ ninguna de 15. En el navegador, a 1280 y a 360 px: la lista como la ven un dueñ
 administrador, cada ventana con sus avisos, retirarse y llegar a "Mi panel", y el aviso
 en la bandeja de quien se queda.
 
+**Los links de entrega, en producción desde el 2026-12-30.** Con ellos la suite llega a
+487 ok y 0 fallas; el código de antes falla en 18 de las 27 nuevas. Entre ellas, usar el
+link y quitar a quien lo pudo copiar en el mismo instante: en 8 de 8 o se entregó o se
+canceló, nunca las dos (4 y 4). En el navegador, a 1280 y a 360 px: las ventanas de
+"Quitar acceso" y "Cambiar rol" con dos equipos y con catorce, volver a generar el link en
+Equipos, usarlo, y los dos avisos en la bandeja.
+
 **Fuera de esta versión.**
 
 - **Avisar cuando el admin de CFBAMX borra una cuenta.** Ahí la persona sale de todas
-  sus organizaciones a la vez, y hoy no se le dice a ninguna.
+  sus organizaciones a la vez, y hoy no se le dice a ninguna. Sus links tampoco se
+  cancelan (`PD-61`).
 - **Que un tesorero, un visor, un editor de roster o un coach se retire solo.** No ven
   "Quién tiene acceso": lo quita un dueño o un administrador.
-- **Los links de entrega de un equipo**, que genera la liga: no se cancelan al quitar a
-  alguien de la liga (`PD-60`).
 
 ### Cómo está hoy, y qué falta
 

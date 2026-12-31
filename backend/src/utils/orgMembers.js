@@ -1,6 +1,7 @@
 import db from '../config/db.js';
 import { esPrivadaAlPublico } from './orgVisibility.js';
 import { rolesConPermiso } from './orgRoles.js';
+import { vigenteSql } from './invitaciones.js';
 
 // Reemplaza la comparación repetida "owner_user_id === req.user.id" que hoy
 // vive en las 10 funciones de middleware/ownership.js. En vez de reescribir
@@ -68,6 +69,17 @@ export function orgTieneMiembrosSql(aliasOrganizacion = 'o') {
     SELECT 1 FROM organization_members om
     WHERE om.organization_id = ${aliasOrganizacion}.id AND om.status = 'active'
   )`;
+}
+
+// ¿Este link de entrega todavía entrega algo? Sin usar, sin caducar y de un equipo
+// que sigue sin nadie adentro: a uno ya entregado —desde el Panel Admin, o por el
+// otro link de un doble clic— le puede quedar una fila sin usar que ya no abre nada.
+//
+// La hacen dos rutas con la misma respuesta: la lista que le dice a la pantalla qué
+// se va a cancelar, y la que lo cancela (README, "Salir de una organización").
+export function entregaVivaSql(aliasInvitacion = 'i', aliasOrganizacion = 'o') {
+  return `${aliasInvitacion}.type = 'team' AND ${aliasInvitacion}.used_at IS NULL
+    AND ${vigenteSql(aliasInvitacion)} AND NOT ${orgTieneMiembrosSql(aliasOrganizacion)}`;
 }
 
 // ¿Puede esta persona ver la página de esta organización (y su catálogo)?

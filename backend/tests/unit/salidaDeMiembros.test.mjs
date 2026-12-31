@@ -8,7 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  avisoDeSalida, motivoParaNoCambiarRol, motivoParaNoSalir, rolesDeLinksQueSeCancelan,
+  avisoDeSalida, dejaDeEntregar, motivoParaNoCambiarRol, motivoParaNoSalir, rolesDeLinksQueSeCancelan,
 } from '../../src/utils/salidaDeMiembros.js';
 
 const gente = (...roles) => roles.map((role, i) => ({ user_id: i + 1, role }));
@@ -98,7 +98,38 @@ test('al bajar de rol, solo los que ya no va a ver', () => {
   assert.deepEqual(rolesDeLinksQueSeCancelan('team', 'coach', 'admin'), []);
 });
 
+test('los links de entrega se cancelan si sale, o baja, alguien que podía entregar equipos', () => {
+  assert.equal(dejaDeEntregar('league', 'owner'), true);
+  assert.equal(dejaDeEntregar('league', 'admin'), true);
+  assert.equal(dejaDeEntregar('league', 'owner', 'treasurer'), true);
+  assert.equal(dejaDeEntregar('league', 'admin', 'editor'), true);
+});
+
+test('y no se tocan si sigue pudiendo, si nunca pudo o si no es una liga', () => {
+  assert.equal(dejaDeEntregar('league', 'owner', 'admin'), false);
+  assert.equal(dejaDeEntregar('league', 'treasurer'), false);
+  assert.equal(dejaDeEntregar('league', 'treasurer', 'admin'), false);
+  for (const tipo of ['team', 'media', 'store', 'un tipo que no existe']) assert.equal(dejaDeEntregar(tipo, 'owner'), false, tipo);
+});
+
 // ── El aviso ──────────────────────────────────────────────────────────────
+
+test('el aviso dice de qué equipos se canceló el link de entrega, con todos sus nombres', () => {
+  const base = { nombre: 'Ana López', organizacion: 'Liga del Valle', tipo: 'league', rol: 'admin', quien: 'Luis Pérez' };
+  assert.equal(
+    avisoDeSalida({ ...base, entregas: ['Halcones'] }).cuerpo,
+    'Luis Pérez le quitó el acceso. Su rol era Administrador. '
+      + 'Se canceló el link de entrega de Halcones: si ya se había mandado, hay que generar otro.'
+  );
+  assert.equal(
+    avisoDeSalida({ ...base, canceladas: 2, entregas: ['Halcones', 'Osos', 'Toros'] }).cuerpo,
+    'Luis Pérez le quitó el acceso. Su rol era Administrador. Se cancelaron 2 invitaciones pendientes que pudo copiar. '
+      + 'Se cancelaron los links de entrega de Halcones, Osos y Toros: si ya se habían mandado, hay que generar otros.'
+  );
+  const muchos = Array.from({ length: 14 }, (_, i) => `Equipo ${i + 1}`);
+  const { cuerpo } = avisoDeSalida({ ...base, entregas: muchos });
+  for (const equipo of muchos) assert.ok(cuerpo.includes(equipo), equipo);
+});
 
 test('el aviso dice quién, cómo salió, su rol y cuántas invitaciones se cancelaron', () => {
   const base = { nombre: 'Ana López', organizacion: 'Liga del Valle', tipo: 'league' };

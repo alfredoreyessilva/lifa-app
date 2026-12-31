@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { accionesDeMiembro, linksQueSeCancelan } from '../../src/utils/miembros.js';
+import { accionesDeMiembro, entregasQueSeCancelan, linksQueSeCancelan } from '../../src/utils/miembros.js';
 
 const gente = (...roles) => roles.map((role, i) => ({ user_id: i + 1, role }));
 const comoDueno = { puedeInvitar: true, puedeTocarDuenos: true };
@@ -55,4 +55,14 @@ test('cuántas invitaciones se cancelan: las que veía y ya no', () => {
 test('con el servidor de antes, que no manda de quién ve los links, no se promete nada', () => {
   assert.equal(linksQueSeCancelan([{ role: 'coach' }], undefined), 0);
   assert.equal(linksQueSeCancelan(null, ['coach']), 0);
+  assert.deepEqual(entregasQueSeCancelan(undefined, true), []);
+  assert.deepEqual(entregasQueSeCancelan([{ team_id: 1, team_name: 'Osos' }], undefined), []);
+});
+
+test('de qué equipos se cancela el link de entrega: de todos, si deja de poder entregar', () => {
+  const entregas = [{ team_id: 1, team_name: 'Halcones' }, { team_id: 2, team_name: 'Osos' }];
+  assert.deepEqual(entregasQueSeCancelan(entregas, true), ['Halcones', 'Osos'], 'sale');
+  assert.deepEqual(entregasQueSeCancelan(entregas, true, false), ['Halcones', 'Osos'], 'baja a tesorero');
+  assert.deepEqual(entregasQueSeCancelan(entregas, true, true), [], 'de dueño a administrador sigue entregando');
+  assert.deepEqual(entregasQueSeCancelan(entregas, false), [], 'un tesorero nunca los vio');
 });

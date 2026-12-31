@@ -4,7 +4,7 @@ import db from '../config/db.js';
 import { authRequired } from '../middleware/auth.js';
 import { teamLeagueOwnerRequired, organizationAdminRequired } from '../middleware/ownership.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { orgTieneMiembros } from '../utils/orgMembers.js';
+import { entregaVivaSql, orgTieneMiembros } from '../utils/orgMembers.js';
 import { esRolValido, rolesDeTipo, etiquetaDeRol, puede, rolDeInvitacion } from '../utils/orgRoles.js';
 import { VIGENCIA_DIAS, vigenteSql, segundosRestantesSql, motivoInvalido, limpiarNota } from '../utils/invitaciones.js';
 
@@ -242,7 +242,21 @@ router.get('/organizations/:organizationId', authRequired, organizationAdminRequ
     };
   });
 
-  res.json({ invites });
+  // En una liga, además, de qué equipos hay un link de entrega vivo. Es para que
+  // "Quitar acceso" diga cuáles se van a cancelar (README, "Salir de una
+  // organización"). Van sin el link: ese se copia desde la fila de cada equipo.
+  const handovers = req.organization.type !== 'league' ? [] : await db.prepare(`
+    SELECT DISTINCT t.id AS team_id, t.name AS team_name
+    FROM invites i
+    JOIN teams t ON t.id = i.team_id
+    JOIN leagues l ON l.id = t.league_id
+    LEFT JOIN organizations o ON o.id = t.organization_id
+    WHERE l.organization_id = ? AND ${entregaVivaSql('i', 'o')}
+  `).all(req.organization.id);
+  // Aquí y no con ORDER BY: la base manda los acentos al final.
+  handovers.sort((a, b) => a.team_name.localeCompare(b.team_name, 'es'));
+
+  res.json({ invites, handovers });
 }));
 
 // Cancelar un link con rol que nadie ha usado. Misma regla que generarlo: el
@@ -454,6 +468,9 @@ router.post('/:token/claim', authRequired, asyncHandler(async (req, res) => {
   // (es decir, que alguien reclamó el magic link que le habían entregado).
   // Solo aplica a invitaciones de tipo 'team', que son las únicas que hoy
   // tienen una liga dueña a quien avisarle.
+  //
+  // Dice quién lo recibió: la liga sabe a quién se lo mandó, y con el nombre se da
+  // cuenta de que lo usó otra persona.
   if (invite.type === 'team' && team) {
     await db.prepare(`
       INSERT INTO notifications (recipient_type, recipient_id, type, title, body, data)
@@ -461,8 +478,8 @@ router.post('/:token/claim', authRequired, asyncHandler(async (req, res) => {
     `).run(
       team.league_id,
       `${team.name} tomó control de su perfil`,
-      'El equipo ya inició sesión con el link que le compartiste y ahora administra su propia información.',
-      JSON.stringify({ team_id: team.id, team_name: team.name })
+      `${req.user.name} recibió el perfil con el link de entrega y ahora administra su información.`,
+      JSON.stringify({ team_id: team.id, team_name: team.name, user_id: req.user.id, user_name: req.user.name })
     );
   }
 

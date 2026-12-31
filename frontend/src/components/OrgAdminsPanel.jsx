@@ -4,7 +4,8 @@ import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { puede } from '../utils/permisos.js';
 import { caducaEn, linkDeInvitacion, enlaceWhatsApp, mensajeDeInvitacion } from '../utils/invitaciones.js';
-import { accionesDeMiembro, linksQueSeCancelan } from '../utils/miembros.js';
+import { accionesDeMiembro, entregasQueSeCancelan, linksQueSeCancelan } from '../utils/miembros.js';
+import { joinWithAnd } from '../utils/storePanel.js';
 import Modal from './Modal.jsx';
 import InviteAdminModal from './InviteAdminModal.jsx';
 
@@ -25,6 +26,9 @@ export default function OrgAdminsPanel({ organizationId, organizationName, organ
   const navigate = useNavigate();
   const [members, setMembers] = useState(null);
   const [pendientes, setPendientes] = useState(null);
+  // En una liga: los equipos con un link de entrega vivo. Aquí no se enseñan —eso
+  // vive en Equipos—, solo se dice cuáles se cancelan al quitar a alguien.
+  const [entregas, setEntregas] = useState(null);
   const [error, setError] = useState('');
   const [expanded, setExpanded] = useState(siempreAbierto);
   const [modal, setModal] = useState(null);
@@ -47,7 +51,7 @@ export default function OrgAdminsPanel({ organizationId, organizationName, organ
     // Render), la sección simplemente no aparece.
     if (puedeInvitar) {
       api.getOrganizationInvites(organizationId, token)
-        .then((d) => setPendientes(d.invites))
+        .then((d) => { setPendientes(d.invites); setEntregas(d.handovers); })
         .catch(() => setPendientes([]));
     }
   }
@@ -300,6 +304,7 @@ export default function OrgAdminsPanel({ organizationId, organizationName, organ
           organizationName={organizationName}
           member={modal.member}
           pendientes={pendientes}
+          entregas={entregas}
           token={token}
           onClose={() => setModal(null)}
           onDone={() => { load(); setModal(null); }}
@@ -313,6 +318,7 @@ export default function OrgAdminsPanel({ organizationId, organizationName, organ
             sobre {organizationName}? Puedes volver a invitar a esta persona más adelante, con el rol que quieras.
           </p>
           <AvisoDeLinks n={linksQueSeCancelan(pendientes, modal.member.invite_roles)} />
+          <AvisoDeEntregas equipos={entregasQueSeCancelan(entregas, modal.member.hands_over_teams)} />
           {modal.member.connected_payments && (
             <p style={{ color: 'var(--ink-dim)', fontSize: 13 }}>
               Los cobros de la tienda <strong>siguen llegando a la cuenta de Mercado Pago que conectó</strong>.
@@ -366,11 +372,26 @@ function AvisoDeLinks({ n }) {
   );
 }
 
+// Los links de entrega que se cancelan por lo mismo, con el nombre de cada equipo:
+// suelen estar ya en el WhatsApp de un representante, y hay que mandarle otro.
+function AvisoDeEntregas({ equipos }) {
+  if (equipos.length === 0) return null;
+  return (
+    <p style={{ color: 'var(--ink-dim)', fontSize: 13 }}>
+      {equipos.length === 1 ? (
+        <><strong>Se cancela el link de entrega de {equipos[0]}</strong>, porque esta persona lo pudo copiar. Si ya se lo mandaste a su representante, genera otro en Equipos.</>
+      ) : (
+        <><strong>Se cancelan los links de entrega de {joinWithAnd(equipos)}</strong>, porque esta persona los pudo copiar. Si ya se los mandaste a sus representantes, genera otros en Equipos.</>
+      )}
+    </p>
+  );
+}
+
 // Cambiar el rol de alguien que ya está adentro, también el de un dueño si lo
 // hace otro. Los roles salen del mismo catálogo que el selector de invitar
 // (`getOrganizationRoles`), ya sabiendo cuáles puede repartir quien pregunta: un
 // administrador ve el de dueño pero no lo puede elegir, igual que al invitar.
-function CambiarRolModal({ organizationId, organizationName, member, pendientes, token, onClose, onDone }) {
+function CambiarRolModal({ organizationId, organizationName, member, pendientes, entregas, token, onClose, onDone }) {
   const [roles, setRoles] = useState(null);
   const [rol, setRol] = useState(member.role);
   const [error, setError] = useState('');
@@ -381,6 +402,8 @@ function CambiarRolModal({ organizationId, organizationName, member, pendientes,
       .then((d) => setRoles(d.roles))
       .catch((e) => setError(e.message));
   }, [organizationId]);
+
+  const elegido = roles?.find((r) => r.value === rol);
 
   async function guardar() {
     setError('');
@@ -439,9 +462,10 @@ function CambiarRolModal({ organizationId, organizationName, member, pendientes,
         </p>
       )}
       {rol !== member.role && (
-        <AvisoDeLinks
-          n={linksQueSeCancelan(pendientes, member.invite_roles, roles?.find((r) => r.value === rol)?.invite_roles)}
-        />
+        <>
+          <AvisoDeLinks n={linksQueSeCancelan(pendientes, member.invite_roles, elegido?.invite_roles)} />
+          <AvisoDeEntregas equipos={entregasQueSeCancelan(entregas, member.hands_over_teams, elegido?.hands_over_teams)} />
+        </>
       )}
       {rol !== member.role && member.role === 'owner' && member.connected_payments && (
         <p style={{ color: 'var(--ink-dim)', fontSize: 13 }}>

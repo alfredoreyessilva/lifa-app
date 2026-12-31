@@ -3,13 +3,13 @@ import db from '../config/db.js';
 import { authRequired, optionalAuth } from '../middleware/auth.js';
 import { isValidUrl, isValidEmail, isNonEmptyString } from '../utils/validation.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { administraOrganizacion, isOrgMember, puedeVerOrganizacion } from '../utils/orgMembers.js';
+import { administraOrganizacion, entregaVivaSql, isOrgMember, puedeVerOrganizacion } from '../utils/orgMembers.js';
 import { camposDeFichaSql, organizacionParaQuienLaVe } from '../utils/orgVisibility.js';
 import { organizationAdminRequired } from '../middleware/ownership.js';
 import { rolesDeTipo, etiquetaDeRol, puede, esRolValido, rolesQueReparte } from '../utils/orgRoles.js';
 import { vigenteSql } from '../utils/invitaciones.js';
 import {
-  avisoDeSalida, motivoParaNoCambiarRol, motivoParaNoSalir, rolesDeLinksQueSeCancelan,
+  avisoDeSalida, dejaDeEntregar, motivoParaNoCambiarRol, motivoParaNoSalir, rolesDeLinksQueSeCancelan,
 } from '../utils/salidaDeMiembros.js';
 
 const router = express.Router();
@@ -221,9 +221,10 @@ router.get('/:id/roles', authRequired, organizationAdminRequired, asyncHandler(a
     value,
     label: etiquetaDeRol(value, req.organization.type),
     grantable: reparte.includes(value),
-    // De qué roles ve los links quien tenga este: la ventana de "Cambiar rol" dice
-    // con esto cuántas invitaciones se cancelan al bajar a alguien.
+    // De qué roles ve los links quien tenga este, y si ve los de entrega: la ventana
+    // de "Cambiar rol" dice con esto qué se cancela al bajar a alguien.
     invite_roles: rolesQueReparte(req.organization.type, value),
+    hands_over_teams: puede(req.organization.type, value, 'entregar_equipos'),
   }));
   res.json({ roles });
 }));
@@ -254,12 +255,14 @@ router.get('/:id/members', authRequired, organizationAdminRequired, asyncHandler
   // lo que identifica la fila; la etiqueta es para pintarla.
   //
   // `invite_roles` son los roles cuyos links esta persona ve en la lista de
-  // pendientes: con eso la pantalla dice cuántos se cancelan al quitarla.
+  // pendientes, y `hands_over_teams`, si ve los de entrega de los equipos de la
+  // liga: con eso la pantalla dice qué se cancela al quitarla.
   res.json({
     members: members.map((m) => ({
       ...m,
       role_label: etiquetaDeRol(m.role, req.organization.type),
       invite_roles: rolesQueReparte(req.organization.type, m.role),
+      hands_over_teams: puede(req.organization.type, m.role, 'entregar_equipos'),
       ...(cobros ? { connected_payments: cobros.connected_by_user_id === m.user_id } : {}),
     })),
   });
@@ -295,11 +298,14 @@ function conMiembrosBloqueados(organizationId, trabajo) {
 //      persona (middleware/ownership.js), y `db.js` la vuelve a dar de alta como
 //      dueña en cada arranque. Sin moverla, quien se fue regresaría sola. Una
 //      organización es de una liga o de un equipo: la otra toca cero filas.
-//   2. Se cancelan los links de los roles que se piden, si siguen vivos. Los
-//      viejos sin rol valen 'admin' (utils/orgRoles.js, `rolDeInvitacion`).
+//   2. Se cancelan los links que se piden, si siguen vivos: los de los roles en
+//      `rolesDeLinks` —los viejos sin rol valen 'admin' (utils/orgRoles.js,
+//      `rolDeInvitacion`)— y, con `entregas`, los de entrega de los equipos de esta
+//      liga. Si alguien está usando uno en este instante, el DELETE lo espera y ya no
+//      lo cuenta: la entrega ganó.
 //
-// Devuelve cuántos links canceló.
-async function soltarPuestoYLinks(tx, organizationId, userId, rolesDeLinks) {
+// Devuelve cuántas invitaciones canceló y de qué equipos era cada entrega.
+async function soltarPuestoYLinks(tx, organizationId, userId, { rolesDeLinks, entregas }) {
   for (const tabla of ['leagues', 'teams']) {
     await tx.prepare(`
       UPDATE ${tabla} SET owner_user_id = (
@@ -312,14 +318,38 @@ async function soltarPuestoYLinks(tx, organizationId, userId, rolesDeLinks) {
       WHERE organization_id = ? AND owner_user_id = ?
     `).run(userId, organizationId, userId);
   }
-  if (rolesDeLinks.length === 0) return 0;
-  const { changes } = await tx.prepare(`
+  const canceladas = rolesDeLinks.length === 0 ? 0 : (await tx.prepare(`
     DELETE FROM invites
      WHERE organization_id = ? AND type = 'org_admin' AND used_at IS NULL
        AND ${vigenteSql('invites')} AND COALESCE(role, 'admin') = ANY(?)
-  `).run(organizationId, rolesDeLinks);
-  return changes;
+  `).run(organizationId, rolesDeLinks)).changes;
+
+  // Por equipo y no por link: un doble clic en "Entregar perfil" deja dos.
+  const equipos = !entregas ? [] : await tx.prepare(`
+    WITH canceladas AS (
+      DELETE FROM invites i
+       USING teams t
+        JOIN leagues l ON l.id = t.league_id
+        LEFT JOIN organizations o ON o.id = t.organization_id
+       WHERE i.team_id = t.id AND l.organization_id = ? AND ${entregaVivaSql('i', 'o')}
+      RETURNING t.id, t.name
+    )
+    SELECT DISTINCT id, name FROM canceladas
+  `).all(organizationId);
+  return { canceladas, entregas: equipos.map((e) => e.name).sort(enEspanol) };
 }
+
+// En JavaScript y no con ORDER BY: la base manda los acentos al final, y "Águilas"
+// saldría después de "Zorros".
+const enEspanol = (a, b) => a.localeCompare(b, 'es');
+
+const NADA_CANCELADO = { canceladas: 0, entregas: [] };
+
+// Qué links se cancelan cuando alguien pasa de un rol a otro, o sale.
+const linksDe = (type, antes, despues = null) => ({
+  rolesDeLinks: rolesDeLinksQueSeCancelan(type, antes, despues),
+  entregas: dejaDeEntregar(type, antes, despues),
+});
 
 const quienLlama = (req) => ({
   id: req.user.id,
@@ -343,11 +373,11 @@ router.delete('/:id/members/:userId', authRequired, organizationAdminRequired, a
     const objetivo = miembros.find((m) => m.user_id === targetUserId);
     await tx.prepare('DELETE FROM organization_members WHERE organization_id = ? AND user_id = ?')
       .run(organizationId, targetUserId);
-    const canceladas = await soltarPuestoYLinks(
+    const cancelado = await soltarPuestoYLinks(
       tx, organizationId, targetUserId,
-      esYoMismo ? [] : rolesDeLinksQueSeCancelan(type, objetivo.role)
+      esYoMismo ? { rolesDeLinks: [], entregas: false } : linksDe(type, objetivo.role)
     );
-    return { objetivo, canceladas, llamaDesdeAdentro: miembros.some((m) => m.user_id === req.user.id) };
+    return { objetivo, ...cancelado, llamaDesdeAdentro: miembros.some((m) => m.user_id === req.user.id) };
   });
   if (r.motivo) return res.status(r.motivo.status).json({ error: r.motivo.error });
 
@@ -368,6 +398,7 @@ router.delete('/:id/members/:userId', authRequired, organizationAdminRequired, a
       rol: r.objetivo.role,
       quien: esYoMismo ? null : firma,
       canceladas: r.canceladas,
+      entregas: r.entregas,
     });
     await db.prepare(`
       INSERT INTO notifications (recipient_type, recipient_id, type, title, body, data)
@@ -381,7 +412,7 @@ router.delete('/:id/members/:userId', authRequired, organizationAdminRequired, a
     );
   }
 
-  res.json({ ok: true, canceled_invites: r.canceladas });
+  res.json({ ok: true, canceled_invites: r.canceladas, canceled_handovers: r.entregas });
 }));
 
 // Cambia el rol de alguien que ya está adentro (2026-09-23). Hasta aquí la
@@ -412,15 +443,13 @@ router.patch('/:id/members/:userId', authRequired, organizationAdminRequired, as
     if (motivo) return { motivo };
 
     const { role: antes } = miembros.find((m) => m.user_id === targetUserId);
-    if (antes === role) return { canceladas: 0 };
+    if (antes === role) return NADA_CANCELADO;
     await tx.prepare(`
       UPDATE organization_members SET role = ?
        WHERE organization_id = ? AND user_id = ? AND status = 'active'
     `).run(role, organizationId, targetUserId);
-    if (role === 'owner') return { canceladas: 0 };
-    return {
-      canceladas: await soltarPuestoYLinks(tx, organizationId, targetUserId, rolesDeLinksQueSeCancelan(type, antes, role)),
-    };
+    if (role === 'owner') return NADA_CANCELADO;
+    return soltarPuestoYLinks(tx, organizationId, targetUserId, linksDe(type, antes, role));
   });
   if (r.motivo) return res.status(r.motivo.status).json({ error: r.motivo.error });
 
@@ -430,6 +459,7 @@ router.patch('/:id/members/:userId', authRequired, organizationAdminRequired, as
     role,
     role_label: etiquetaDeRol(role, type),
     canceled_invites: r.canceladas,
+    canceled_handovers: r.entregas,
   });
 }));
 

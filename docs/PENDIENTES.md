@@ -55,7 +55,7 @@ del README y ninguna tenía prioridad; así fue como un pendiente cerrado el
 | PD-57 | P2 | Las estadísticas de un partido sin publicar se leen sin cuenta | código |
 | PD-58 | P2 | La tarjeta de un jugador trae una parte de "perfil reclamado" que ya no va a existir | código |
 | PD-59 | P2 | Un partido que se cambia de rama se lleva la fase de la anterior | código |
-| PD-60 | P2 | Los links de entrega de un equipo no se cancelan al quitar a alguien de su liga | decisión |
+| PD-61 | P2 | Borrar una cuenta desde el Panel Admin no cancela los links que esa persona pudo ver | código |
 
 ---
 
@@ -457,21 +457,18 @@ sin nada de eso, y porque se corrige eligiendo la fase en la ventana de la rama 
 soltando, al cambiar de rama, lo que era de la anterior: `lugarDelPartido()` ya sabe de quién es
 cada cosa.
 
-### PD-60 · Los links de entrega de un equipo no se cancelan al quitar a alguien de su liga
+### PD-61 · Borrar una cuenta desde el Panel Admin no cancela los links que esa persona pudo ver
 
-Encontrado el 2026-12-30 al cerrar PD-32, leyendo el código. Desde ese día, quitar a alguien de
-una liga cancela las invitaciones con rol que pudo copiar (README, "Salir de una organización").
-Los links de **entrega** de los equipos de esa liga, que también pudo ver, siguen vivos hasta que
-se usan, se cancelan a mano o cumplen siete días.
+Encontrado el 2026-12-30 al cerrar PD-60, leyendo el código. Quitar a alguien desde "Quién tiene
+acceso" cancela las invitaciones y los links de entrega que pudo copiar (README, "Salir de una
+organización"). Borrar su cuenta desde Panel Admin → Usuarios la saca de todas sus organizaciones
+a la vez, y ahí los links siguen vivos hasta que se usan, se cancelan a mano o cumplen siete días.
 
-No se resolvió igual porque el caso es otro: ese link suele estar ya en el WhatsApp de un
-representante, y cancelarlo lo deja con uno que no abre. Falta decidir: cancelarlos también y
-avisarlo en la ventana, enseñarle a quien quita cuáles siguen vivos para que elija, o dejarlo así.
-
-Es P2 porque un equipo sin entregar todavía no tiene padrón y porque a la liga le llega el aviso
-cuando un equipo se entrega.
-Mientras tanto: después de quitar a alguien, "Entregar perfil" en cada equipo pendiente enseña el
-link que sigue vivo y deja generar otro, que cancela el anterior.
+Es P2 porque solo CFBAMX borra cuentas y casi nunca pasa.
+Se cierra haciendo lo mismo en cada organización donde era dueño o administrador:
+`soltarPuestoYLinks()` ya lo hace para una (`routes/organizations.js`).
+Mientras tanto: antes de borrar la cuenta, quitarla desde "Quién tiene acceso" en cada
+organización.
 
 ---
 

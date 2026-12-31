@@ -1231,7 +1231,10 @@ const avisos = async (tipo, id, type) => (await pool.query(
   'SELECT title, body FROM notifications WHERE recipient_type=$1 AND recipient_id=$2 AND type=$3 ORDER BY id',
   [tipo, id, type]
 )).rows;
-const totalDeAvisos = async () => Number((await pool.query('SELECT COUNT(*)::int n FROM notifications')).rows[0].n);
+// Los que nacieron de esa tienda, aunque le hubieran llegado a otra bandeja. Contar
+// todos los de la rama falla en cuanto corre otra suite al lado.
+const totalDeAvisos = async () => Number((await pool.query(
+  "SELECT COUNT(*)::int n FROM notifications WHERE (data->>'organization_id')::int = $1", [TIENDA])).rows[0].n);
 const NOMBRE_LIGA = `Liga Roles ${stamp}`;
 
 // ── Quién puede ──
@@ -1532,6 +1535,123 @@ await pool.query('DELETE FROM store_payment_accounts WHERE organization_id=$1', 
 // ── Lo que se quitó ──
 ok((await call(`/organizations/${ORG}/transfer-owner`, { method: 'POST', token: FAN, body: { userId: idAdmin } })).status === 404,
   'ceder el puesto ya no existe');
+
+console.log('\n=== 25. Los links de entrega que pudo copiar quien sale de la liga (PD-60) ===');
+// También sin altas ni entradas nuevas. ORGLIGA quedó con NUEVO de dueña y FAN de
+// tesorera; REP y LIGA ya no están. A REP se le regresa con "Agregar a una organización".
+const equipoNuevo = async (nombre, liga = LEAGUE, token = NUEVO) => {
+  const r = await call(`/manage/leagues/${liga}/teams`, { method: 'POST', token, body: { name: `${nombre} ${stamp}` } });
+  const id = r.data.team?.id ?? r.data.id;
+  const { rows: [t] } = await pool.query('SELECT id, name, organization_id FROM teams WHERE id=$1', [id]);
+  return t;
+};
+const entregaDe = async (equipo, token) => (await call(`/invites/teams/${equipo.id}`, { method: 'POST', token })).data.token;
+const reclamar = (link, token) => call(`/invites/${link}/claim`, { method: 'POST', token });
+const pendientesDe = async (orgId, token) => (await call(`/invites/organizations/${orgId}`, { token })).data;
+const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const NOMBRE_NUEVO = (await pool.query('SELECT name FROM users WHERE id=$1', [idNuevo])).rows[0].name;
+
+// El acento es a propósito: ordenados por la base, ÁLFA saldría después de BETA.
+const [ALFA, BETA, ENTREGADO, VIEJITO] = [await equipoNuevo('Álfa'), await equipoNuevo('Beta'), await equipoNuevo('Entregado'), await equipoNuevo('Viejito')];
+ok([ALFA, BETA, ENTREGADO, VIEJITO].every((t) => t?.id), 'cuatro equipos de la liga, sin entregar');
+ok((await agregarSinLink(ORGLIGA, idRep, 'admin')).status === 201, 'REP vuelve a la liga de administrador');
+let lAlfa = await entregaDe(ALFA, NUEVO);
+let lBeta = await entregaDe(BETA, REP);
+ok(!!lAlfa && !!lBeta, 'dos links de entrega: uno lo generó la dueña y otro el administrador');
+// Uno ya entregado, con un link sin usar que se quedó en la tabla, y uno caducado.
+const lEntregado = await entregaDe(ENTREGADO, NUEVO);
+ok((await agregarSinLink(ENTREGADO.organization_id, idViejo, 'owner')).status === 201 && !!lEntregado, 'el tercero lo entrega CFBAMX sin usar el link');
+await entregaDe(VIEJITO, NUEVO);
+await pool.query("UPDATE invites SET created_at = created_at - INTERVAL '8 days' WHERE team_id=$1", [VIEJITO.id]);
+// Otra liga, que no tiene nada que ver.
+const otra = await call('/leagues', { method: 'POST', token: LIGA, body: { name: `Otra Liga ${stamp}`, state: 'CIUDAD DE MEXICO' } });
+const AJENO = await equipoNuevo('Ajeno', otra.data.league?.id ?? otra.data.id, LIGA);
+const lAjeno = await entregaDe(AJENO, LIGA);
+ok(!!lAjeno && await vive(lAjeno), 'y otra liga tiene el suyo');
+
+// ── Lo que lee la ventana antes de confirmar ──
+const loPendiente = await pendientesDe(ORGLIGA, NUEVO);
+ok(igual(loPendiente.handovers, [{ team_id: ALFA.id, team_name: ALFA.name }, { team_id: BETA.id, team_name: BETA.name }]),
+  'la lista dice de qué equipos hay un link vivo: ni el entregado, ni el caducado, ni el de otra liga', JSON.stringify(loPendiente.handovers));
+ok(![lAlfa, lBeta].some((l) => JSON.stringify(loPendiente).includes(l)), 'y no trae ninguno de los links');
+ok(igual((await pendientesDe(TIENDA, NUEVO)).handovers, []), 'en una tienda, ninguno');
+ok((await call(`/invites/organizations/${ORGLIGA}`, { token: FAN })).status === 403, 'la tesorera no la ve');
+const entregan = (await call(`/organizations/${ORGLIGA}/members`, { token: NUEVO })).data.members;
+const entrega25 = (id) => entregan?.find((m) => m.user_id === id)?.hands_over_teams;
+ok(entrega25(idNuevo) === true && entrega25(idRep) === true && entrega25(idFan) === false,
+  'la lista dice quién puede entregar equipos: dueña y administrador sí, tesorera no');
+const rolesLiga = (await call(`/organizations/${ORGLIGA}/roles`, { token: NUEVO })).data.roles;
+ok(igual(rolesLiga?.filter((r) => r.hands_over_teams).map((r) => r.value).sort(), ['admin', 'owner']), 'y el catálogo, qué roles', JSON.stringify(rolesLiga));
+
+// ── Cuándo no se cancelan ──
+const deFanFuera = await quitar(ORGLIGA, idFan, NUEVO);
+ok(deFanFuera.status === 200 && igual(deFanFuera.data.canceled_handovers, []) && await vive(lAlfa) && await vive(lBeta),
+  'al quitar a la tesorera no se cancela ninguno: nunca los vio', `=${deFanFuera.status} ${JSON.stringify(deFanFuera.data)}`);
+const seVaSolo = await quitar(ORGLIGA, idRep, REP);
+ok(seVaSolo.status === 200 && igual(seVaSolo.data.canceled_handovers, []) && await vive(lAlfa) && await vive(lBeta),
+  'si el administrador se retira por su cuenta, siguen vivos', `=${seVaSolo.status} ${JSON.stringify(seVaSolo.data)}`);
+ok((await agregarSinLink(ORGLIGA, idRep, 'owner')).status === 201, 'vuelve, ahora de dueño');
+const aAdmin = await cambiarRol(ORGLIGA, idRep, 'admin', NUEVO);
+ok(aAdmin.status === 200 && igual(aAdmin.data.canceled_handovers, []) && await vive(lAlfa) && await vive(lBeta),
+  'de dueño a administrador tampoco: sigue entregando equipos', `=${aAdmin.status} ${JSON.stringify(aAdmin.data)}`);
+
+// ── Bajar a alguien que ya no va a poder entregar ──
+const aTesorero = await cambiarRol(ORGLIGA, idRep, 'treasurer', NUEVO);
+ok(aTesorero.status === 200 && igual(aTesorero.data.canceled_handovers, [ALFA.name, BETA.name]),
+  'de administrador a tesorero sí, y contesta de qué equipos', `=${aTesorero.status} ${JSON.stringify(aTesorero.data)}`);
+ok(!(await vive(lAlfa)) && !(await vive(lBeta)), 'los dos links dejaron de servir');
+ok(await vive(lAjeno), 'el de la otra liga, no');
+ok(igual((await pendientesDe(ORGLIGA, NUEVO)).handovers, []), 'y la lista queda vacía');
+const denuevo = await cambiarRol(ORGLIGA, idRep, 'admin', NUEVO);
+ok(denuevo.status === 200 && igual(denuevo.data.canceled_handovers, []), 'al subirlo no se cancela nada');
+
+// ── Quitar a quien los pudo copiar ──
+lAlfa = await entregaDe(ALFA, NUEVO);
+lBeta = await entregaDe(BETA, NUEVO);
+const loQuitan = await quitar(ORGLIGA, idRep, NUEVO);
+ok(loQuitan.status === 200 && igual(loQuitan.data.canceled_handovers, [ALFA.name, BETA.name]),
+  'la dueña quita al administrador, y se cancelan los dos aunque los haya generado ella', `=${loQuitan.status} ${JSON.stringify(loQuitan.data)}`);
+const conGuardado = await reclamar(lAlfa, REP);
+ok(conGuardado.status === 404 && (await miembros(ALFA.organization_id)).length === 0, 'con el link guardado ya no se queda con el equipo', `=${conGuardado.status}`);
+const avisoConEquipos = (await avisos('league', LEAGUE, 'org_member_left')).at(-1);
+ok(avisoConEquipos?.body === `${NOMBRE_NUEVO} le quitó el acceso. Su rol era Administrador. Se cancelaron los links de entrega de ${ALFA.name} y ${BETA.name}: si ya se habían mandado, hay que generar otros.`,
+  'el aviso dice de qué equipos hay que generar otro', JSON.stringify(avisoConEquipos));
+
+// ── El link nuevo sirve, y el aviso dice quién lo usó ──
+lAlfa = await entregaDe(ALFA, NUEVO);
+const recibe = await reclamar(lAlfa, FAN);
+ok(recibe.status === 200 && (await duenosDe(ALFA.organization_id))[0] === idFan, 'con el link nuevo el equipo se entrega', `=${recibe.status} ${recibe.data.error ?? ''}`);
+const { rows: [avisoEntrega] } = await pool.query(
+  "SELECT title, body, data FROM notifications WHERE recipient_type='league' AND recipient_id=$1 AND type='team_claimed' ORDER BY id DESC LIMIT 1", [LEAGUE]);
+ok(avisoEntrega?.title === `${ALFA.name} tomó control de su perfil`
+  && avisoEntrega.body === 'Fan recibió el perfil con el link de entrega y ahora administra su información.',
+  'y a la liga le llega quién lo recibió', JSON.stringify(avisoEntrega));
+const datosEntrega = typeof avisoEntrega?.data === 'string' ? JSON.parse(avisoEntrega.data) : avisoEntrega?.data;
+ok(datosEntrega?.user_id === idFan && datosEntrega?.user_name === 'Fan', 'también en los datos del aviso', JSON.stringify(datosEntrega));
+
+// ── Usar el link y quitar a quien lo pudo copiar, al mismo tiempo ──
+// El retraso crece para que unas veces gane el link y otras la cancelación: si
+// siempre ganara el mismo, esto no probaría nada.
+let parejas = 0;
+const desenlaces = { entregado: 0, cancelado: 0 };
+for (let i = 0; i < 8; i++) {
+  const T = await equipoNuevo(`Carrera${i}`);
+  await agregarSinLink(ORGLIGA, idRep, 'admin');
+  const link = await entregaDe(T, NUEVO);
+  const [usa, sale] = await Promise.all([
+    new Promise((listo) => setTimeout(listo, i * 60)).then(() => reclamar(link, VIEJO)),
+    quitar(ORGLIGA, idRep, NUEVO),
+  ]);
+  const cancelado = sale.data.canceled_handovers?.includes(T.name);
+  const entregado = (await miembros(T.organization_id)).length === 1;
+  // O se entregó y no se dice cancelado, o se canceló y el equipo sigue sin nadie.
+  if (sale.status === 200 && (usa.status === 200) === entregado && cancelado === !entregado) {
+    parejas++;
+    desenlaces[entregado ? 'entregado' : 'cancelado']++;
+  }
+  else console.log('        carrera', i, usa.status, sale.status, JSON.stringify(sale.data), entregado);
+}
+ok(parejas === 8, `si alguien lo usa en ese instante, o se entrega o se cancela, nunca las dos (8 de 8: ${desenlaces.entregado} entregados, ${desenlaces.cancelado} cancelados)`, `=${parejas}`);
 
 await pool.query("UPDATE users SET role='rep' WHERE id=$1", [idPlat]);
 

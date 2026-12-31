@@ -46,3 +46,12 @@ export function linksQueSeCancelan(pendientes, antes, despues = []) {
   if (!pendientes || !antes) return 0;
   return pendientes.filter((inv) => antes.includes(inv.role) && !despues.includes(inv.role)).length;
 }
+
+// De qué equipos se cancela el link de entrega: todos los que lo tienen vivo si esa
+// persona podía entregar equipos (`antes`) y ya no va a poder (`despues`), y ninguno
+// si no. Son nombres y no una cuenta, porque a cada representante hay que mandarle
+// otro. Lo que no venga del servidor cuenta como que no: tampoco aquí se promete nada.
+export function entregasQueSeCancelan(entregas, antes, despues = false) {
+  if (!entregas || !antes || despues) return [];
+  return entregas.map((e) => e.team_name);
+}

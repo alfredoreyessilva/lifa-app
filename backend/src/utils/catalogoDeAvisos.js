@@ -782,13 +782,14 @@ export const CATALOGO_DE_AVISOS = [
     cuando: 'Cuando un equipo abre el link de entrega que le mandó su liga y se queda con su perfil, o cuando CFBAMX se lo entrega desde el Panel Admin.',
     sinRepetir: ['Una sola vez por equipo: la entrega no se repite.'],
     ojo: [
+      'Dice quién lo recibió: con eso la liga se da cuenta de que el link lo usó otra persona.',
       'No trae botón: no lleva a ninguna pantalla.',
       'Si lo entregó CFBAMX, el texto lo dice: no hubo link (README, «Sin link: el Panel Admin agrega a una cuenta que ya existe»).',
     ],
     muestra: {
       de: LIGA,
       titulo: 'Halcones tomó control de su perfil',
-      cuerpo: 'El equipo ya inició sesión con el link que le compartiste y ahora administra su propia información.',
+      cuerpo: 'Ana López recibió el perfil con el link de entrega y ahora administra su información.',
       boton: false,
     },
     variantes: [
@@ -798,7 +799,7 @@ export const CATALOGO_DE_AVISOS = [
       [INVITACIONES]: [
         "'team_claimed'",
         ' tomó control de su perfil',
-        'El equipo ya inició sesión con el link que le compartiste y ahora administra su propia información.',
+        ' recibió el perfil con el link de entrega y ahora administra su información.',
       ],
       [ADMIN]: ["'team_claimed'", ' tomó control de su perfil', 'CFBAMX le entregó el perfil a ', ', que ahora administra su información.'],
     },
@@ -854,10 +855,11 @@ export const CATALOGO_DE_AVISOS = [
     variantes: [
       { titulo: 'Ana López ya no tiene acceso a Liga del Valle', cuerpo: 'Se retiró por su cuenta. Su rol era Dueño.' },
       { titulo: 'Ana López ya no tiene acceso a Liga del Valle', cuerpo: 'CFBAMX le quitó el acceso. Su rol era Tesorero de liga.' },
+      { titulo: 'Ana López ya no tiene acceso a Liga del Valle', cuerpo: 'Luis Pérez le quitó el acceso. Su rol era Administrador. Se cancelaron los links de entrega de Halcones y Osos: si ya se habían mandado, hay que generar otros.' },
     ],
     fuentes: {
       [ORGANIZACIONES]: ["'org_member_left'", "'CFBAMX'"],
-      [SALIDA]: [' ya no tiene acceso a ', ' le quitó el acceso.', 'Se retiró por su cuenta.', 'Su rol era ', ' invitaciones pendientes que pudo copiar.'],
+      [SALIDA]: [' ya no tiene acceso a ', ' le quitó el acceso.', 'Se retiró por su cuenta.', 'Su rol era ', ' invitaciones pendientes que pudo copiar.', 'Se cancelaron los links de entrega de ', ': si ya se habían mandado, hay que generar otros.'],
     },
   },
   {

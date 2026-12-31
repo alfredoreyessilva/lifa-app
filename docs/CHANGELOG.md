@@ -15,6 +15,30 @@ entradas traen el post-mortem del bug que las provocó.
 
 ### Cambios
 
+- **Quien sale de una liga ya no se lleva los links de entrega (2026-12-30, PD-60).** Desde el
+  cambio de abajo, quitar a alguien cancela las invitaciones pendientes que pudo copiar. Los
+  links de "Entregar perfil" de los equipos de esa liga, que también veía, seguían vivos. README,
+  "Salir de una organización".
+  - **Lo que decidió Alfredo.** Se cancelan también, y la ventana dice de qué equipos, con sus
+    nombres: a cada representante hay que mandarle otro. Lo mismo al bajar a alguien a tesorero o
+    a visor. Si se retira por su cuenta, siguen vivos.
+  - **Los avisos.** El de quien salió dice de qué equipos se canceló el link. El de un equipo que
+    toma control de su perfil dice quién lo recibió: antes decía "el equipo ya inició sesión", y
+    es lo único con lo que una liga se da cuenta de que su link lo usó otra persona. Son los
+    mismos avisos: el catálogo sigue en 34.
+  - **Lo que encontró el navegador**: con nombres reales, la lista salía "Zorros y Águilas". La
+    base ordena los acentos al final; ahora se ordena en español, y la suite trae un equipo con
+    acento para que no regrese.
+  - **Verificado contra `desarrollo-local`**: `invites-roles` pasa de 460 a 487 comprobaciones, 0
+    fallas, y el código de antes falla en 18. Usar el link y quitar a esa persona en el mismo
+    instante: 8 de 8 terminan en una sola de las dos cosas. Las otras diez suites no se corrieron:
+    ninguna toca estas rutas. Unitarias: 1029 (522 + 507), 4 nuevas. En el navegador, a 1280 y a
+    360 px. Sin probar con cuentas reales.
+  - **De paso**, la suite ya no cuenta los avisos de toda la rama para decir que a una tienda no
+    le llega ninguno: fallaba si corría otra al lado.
+  - **Lo que dejó a la vista**, sin arreglar aquí: PD-61.
+  - En producción desde el 2026-12-30.
+
 - **Un dueño se puede retirar (2026-12-30, PD-32).** El README decía que todos los dueños son
   iguales y que quien quiera se retira; la pantalla le pedía a cualquiera "ceder el puesto", y a
   otro dueño no se le podía quitar. Alfredo decidió las cuatro preguntas que faltaban. README,
@@ -40,7 +64,7 @@ entradas traen el post-mortem del bug que las provocó.
     el candado de la base, 14 de 15 veces la organización se quedaba sin nadie; con él, 0 de 15.
     Las otras diez suites no se corrieron: ninguna toca estas rutas. Unitarias: 1025 (519 + 506),
     25 nuevas. En el navegador, a 1280 y a 360 px. Sin probar con cuentas reales.
-  - **Lo que dejó a la vista**, sin arreglar aquí: PD-60.
+  - **Lo que dejó a la vista**, sin arreglar aquí: PD-60, que se cerró el mismo día (arriba).
   - En producción desde el 2026-12-30.
 
 - **Un partido no sale de su liga (2026-12-29, PD-56).** Era P0. README, "Un partido no sale
